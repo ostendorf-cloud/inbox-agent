@@ -68,15 +68,28 @@ tests:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_MODEL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_API_KEY }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_MESSAGES }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REPLY_TIMEOUT }, any: true }
       - notExists: { path: spec.template.spec.volumes }
 
   - it: has no AI variable without an address, whatever else is set
-    set: { api.aiModel: local, api.aiApiKeySecretName: ai, api.aiDailyMessages: 5 }
+    set: { api.aiModel: local, api.aiApiKeySecretName: ai, api.aiDailyMessages: 5, api.aiReplyTimeout: 60s }
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_BASE_URL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_MODEL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_API_KEY }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_MESSAGES }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REPLY_TIMEOUT }, any: true }
+
+  - it: sets the wait for a reply only when it has a value
+    set: { api.aiBaseUrl: "http://llm.example.com/v1", api.aiModel: local, api.aiReplyTimeout: "" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_BASE_URL, value: "http://llm.example.com/v1" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REPLY_TIMEOUT }, any: true }
+
+  - it: sets the wait for a reply
+    set: { api.aiBaseUrl: "http://llm.example.com/v1", api.aiModel: local, api.aiReplyTimeout: 60s }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REPLY_TIMEOUT, value: "60s" } }
 
   - it: renders a daily number of 0
     set: { api.aiBaseUrl: "http://llm.example.com/v1", api.aiModel: local, api.aiDailyMessages: 0 }

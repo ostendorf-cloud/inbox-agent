@@ -55,6 +55,7 @@ Kubernetes: `>=1.30.0-0`
 | api.aiBaseUrl | string | `""` | Address of an OpenAI compatible API (`INBOX_AGENT_AI_BASE_URL`), for example `https://llm.example.com/v1`. Empty means that no mail goes to a model. |
 | api.aiDailyMessages | int | `300` | Most mails of one person and day that the model summarizes (`INBOX_AGENT_AI_DAILY_MESSAGES`), 0 to 100000. Replies a person asks for do not count. Used with `api.aiBaseUrl`. |
 | api.aiModel | string | `""` | Name of the model (`INBOX_AGENT_AI_MODEL`). Required with `api.aiBaseUrl`. |
+| api.aiReplyTimeout | string | `""` | How long a proposed reply waits for the model (`INBOX_AGENT_AI_REPLY_TIMEOUT`), `1s` to `90s`. Summaries are not affected. Empty uses the default of the server. Used with `api.aiBaseUrl`. |
 | api.allowedEmails | list | `[]` | E-mail addresses that may sign in (`INBOX_AGENT_ALLOWED_EMAILS`). Required. |
 | api.allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`INBOX_AGENT_ALLOWED_HOSTS`). |
 | api.databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
