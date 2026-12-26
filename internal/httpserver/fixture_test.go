@@ -202,6 +202,9 @@ type options struct {
 	noPush  bool
 	// limit is the most mails a rule changes by itself per look.
 	limit int
+	// replyTimeout is 90 seconds when 0, replyDeadline the default of the server.
+	replyTimeout  time.Duration
+	replyDeadline time.Duration
 }
 
 func connect(t *testing.T, url string) *pgxpool.Pool {
@@ -221,6 +224,9 @@ func newEnv(t *testing.T, o options) *env {
 	}
 	if o.allowed == nil {
 		o.allowed = []string{ada, grace}
+	}
+	if o.replyTimeout == 0 {
+		o.replyTimeout = 90 * time.Second
 	}
 	o.mail.Username, o.mail.Password = mailUser, mailPass
 	mail, err := mailstub.Start(o.mail)
@@ -287,7 +293,8 @@ func newEnv(t *testing.T, o options) *env {
 	})
 	e.handler = httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: provider, Pool: e.app, Auth: signIn, Cipher: cipher, Dialer: dialer,
-		Triage: model, Metrics: counters, Events: e.bus, Push: sender, KeepAlive: 50 * time.Millisecond, Now: e.clock.Now, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
+		Triage: model, ReplyTimeout: o.replyTimeout, ReplyDeadline: o.replyDeadline,
+		Metrics: counters, Events: e.bus, Push: sender, KeepAlive: 50 * time.Millisecond, Now: e.clock.Now, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
 	})
 	return e
 }

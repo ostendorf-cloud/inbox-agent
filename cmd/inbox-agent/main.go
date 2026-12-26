@@ -201,7 +201,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	handler := httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: tel.MeterProvider, Lifecycle: lifecycle,
 		Pool: pool, Auth: signIn, Cipher: cipher, Dialer: dialer, Events: bus,
-		Triage: model, Metrics: counters, Push: sender,
+		Triage: model, ReplyTimeout: service.AI.ReplyTimeout, Metrics: counters, Push: sender,
 		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
 	})
 

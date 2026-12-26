@@ -274,7 +274,7 @@
       "note": "Hinweis an das Modell",
       "noteHint": "Schreibe, was in der Antwort stehen soll, zum Beispiel: Sag zu, aber um 15 Uhr. Ohne Hinweis beantwortet das Modell die Mail, wie sie ist.",
       "propose": "Antwort vorschlagen",
-      "waiting": "Das Modell schreibt. Das kann bis zu zwei Minuten dauern.",
+      "waiting": "Das Modell schreibt. Das kann bis zu 100 Sekunden dauern.",
       "recipient": "An",
       "subject": "Betreff",
       "differs": "Die Antwort geht an {recipient}, nicht an den Absender {sender}. Prüfe die Adresse, bevor du speicherst.",

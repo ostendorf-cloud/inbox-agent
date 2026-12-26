@@ -20,8 +20,6 @@ import (
 )
 
 const (
-	// modelTimeout bounds the wait for the turn and the answer of the model together.
-	modelTimeout = ai.CallTimeout
 	// maxDraftText is the most characters of the text of a draft.
 	maxDraftText = 20000
 )
@@ -55,9 +53,12 @@ func (a *api) toAnswer(ctx context.Context, m sqlcgen.GetMessageRow, box sqlcgen
 	return original, text, nil
 }
 
-// askModel asks for the text of a reply and counts how it ended.
-func (a *api) askModel(ctx context.Context, mail triage.ReplyMail) (string, error) {
-	limited, cancel := context.WithTimeout(ctx, modelTimeout)
+// askModel asks for the text of a reply and counts how it ended. The wait for the turn and the answer
+// of the model ends after ReplyTimeout, and at end at the latest.
+func (a *api) askModel(ctx context.Context, end time.Time, mail triage.ReplyMail) (string, error) {
+	whole, cancelWhole := context.WithDeadline(ctx, end)
+	defer cancelWhole()
+	limited, cancel := context.WithTimeout(whole, a.s.ReplyTimeout)
 	defer cancel()
 	text, err := a.s.Triage.Reply(limited, mail)
 	switch {
@@ -79,6 +80,8 @@ func (a *api) askModel(ctx context.Context, mail triage.ReplyMail) (string, erro
 
 // ProposeReply implements gen.StrictServerInterface. Nothing of it is stored.
 func (a *api) ProposeReply(ctx context.Context, r gen.ProposeReplyRequestObject) (gen.ProposeReplyResponseObject, error) {
+	// The real clock: a context measures against it, not against Now.
+	end := time.Now().Add(a.s.ReplyDeadline)
 	var note string
 	if r.Body.Note != nil {
 		note = *r.Body.Note
@@ -100,7 +103,7 @@ func (a *api) ProposeReply(ctx context.Context, r gen.ProposeReplyRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	reply, err := a.askModel(ctx, triage.ReplyMail{
+	reply, err := a.askModel(ctx, end, triage.ReplyMail{
 		SenderName: m.SenderName, SenderAddress: m.SenderAddress, Subject: m.Subject, Date: m.ReceivedAt, Text: text, Note: note,
 	})
 	if err != nil {

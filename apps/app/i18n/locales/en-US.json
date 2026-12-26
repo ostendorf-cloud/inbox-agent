@@ -274,7 +274,7 @@
       "note": "Note for the model",
       "noteHint": "Say what the reply shall say, for example: Accept, but at 15:00. With an empty field, the model answers the mail as it is.",
       "propose": "Propose reply",
-      "waiting": "The model is writing. This can take up to two minutes.",
+      "waiting": "The model is writing. This can take up to 100 seconds.",
       "recipient": "To",
       "subject": "Subject",
       "differs": "The reply goes to {recipient}, not to the sender {sender}. Check the address before you save.",

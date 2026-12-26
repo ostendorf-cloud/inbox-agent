@@ -109,12 +109,18 @@ func TestLoadServiceModel(t *testing.T) {
 		"INBOX_AGENT_AI_BASE_URL": "http://10.0.0.5:11434/v1", "INBOX_AGENT_AI_MODEL": "local",
 		"INBOX_AGENT_AI_API_KEY_FILE": file, "INBOX_AGENT_AI_DAILY_MESSAGES": "0",
 		"INBOX_AGENT_PRIVATE_MAIL_HOSTS": "mail.internal, mail-stub", "INBOX_AGENT_SYNC_INTERVAL": "1h",
+		"INBOX_AGENT_AI_REPLY_TIMEOUT": "45s",
 	})
 	got, err := load(env)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.AI.Model != "local" || got.AI.Key.Reveal() != "from-a-file" || got.AI.DailyMessages != 0 || got.SyncInterval != time.Hour {
+	unset := maps.Clone(env)
+	delete(unset, "INBOX_AGENT_AI_REPLY_TIMEOUT")
+	if d, err := load(unset); err != nil || d.AI.ReplyTimeout != 90*time.Second {
+		t.Errorf("default: %s %v", d.AI.ReplyTimeout, err)
+	}
+	if got.AI.Model != "local" || got.AI.Key.Reveal() != "from-a-file" || got.AI.DailyMessages != 0 || got.AI.ReplyTimeout != 45*time.Second || got.SyncInterval != time.Hour {
 		t.Errorf("%+v", got.AI)
 	}
 	if diff := cmp.Diff([]string{"mail.internal", "mail-stub"}, got.PrivateMailHosts); diff != "" {
@@ -134,6 +140,9 @@ func TestLoadServiceRefusesModelSettings(t *testing.T) {
 		{"INBOX_AGENT_AI_BASE_URL", "https://user:hunter2@llm.example.com"}, //nolint:gosec // Made up.
 		{"INBOX_AGENT_AI_DAILY_MESSAGES", "-1"},
 		{"INBOX_AGENT_AI_DAILY_MESSAGES", "many"},
+		{"INBOX_AGENT_AI_REPLY_TIMEOUT", "0s"},
+		{"INBOX_AGENT_AI_REPLY_TIMEOUT", "91s"},
+		{"INBOX_AGENT_AI_REPLY_TIMEOUT", "soon"},
 		{"INBOX_AGENT_SYNC_INTERVAL", "1s"},
 		{"INBOX_AGENT_MAIL_CA_FILE", "/does/not/exist"},
 	} {
