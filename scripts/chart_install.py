@@ -9,7 +9,8 @@ all, so a start-up that fails in that gap passes on kind and fails in production
 The check loads the images that the task built and starts PostgreSQL, the sign-in stub and the mail
 server and model stub from `ci/backing-fixture.yaml` in a namespace of their own. It creates the
 Secrets and the ConfigMap with the certificate of the mail stub, and installs the chart with the
-NetworkPolicies and the Ingresses on. The install runs with `--wait`, `--wait-for-jobs` and
+NetworkPolicies and the Ingresses on, with the landing page and the documentation site and an
+invented operator. The install runs with `--wait`, `--wait-for-jobs` and
 `--rollback-on-failure` (the new name of `--atomic` in Helm 4).
 
 The check then proves:
@@ -19,11 +20,12 @@ The check then proves:
 - The policy of the database: it admits the own namespace only.
 - Real use: it signs in, connects the mailbox of the stub and waits for a summary of the model.
 
-It runs `helm test`, loads the probes of the API and the settings of the web app through the
-Services, and upgrades twice, with a changed log level and with the container hardening switched
-off. `helm test` runs after each upgrade. A test that did not run, or did not pass, fails the
-check. The cluster is deleted at the end, also after a failure. A failure prints the pods, the
-events and the logs of the API, of the migration and of the backing services.
+It runs `helm test`, loads the probes of the API, the settings of the web app, the imprint of the
+landing page and the probe of the documentation site through the Services, and upgrades twice, with
+a changed log level and with the container hardening switched off. `helm test` runs after each
+upgrade. A test that did not run, or did not pass, fails the check. The cluster is deleted at the
+end, also after a failure. A failure prints the pods, the events and the logs of the API, of the
+migration and of the backing services.
 
 Usage:
     python scripts/chart_install.py "<compose command>"
@@ -55,6 +57,8 @@ BACKING = "inbox-agent-backing"
 RELEASE = "inbox-agent"
 API = f"{RELEASE}-api"
 WEB = f"{RELEASE}-app"
+LANDING = f"{RELEASE}-landing"
+DOCS = f"{RELEASE}-docs"
 # The cluster image, by tag and digest. The tag is the Kubernetes version of `kubectl` in mise.toml.
 K3S_IMAGE = (
     "rancher/k3s:v1.37.4-k3s1@sha256:"
@@ -65,10 +69,14 @@ K3S_IMAGE = (
 BUILT_IMAGES = (
     "inbox-agent-api:local",
     "inbox-agent-web:local",
+    "inbox-agent-landing:local",
+    "inbox-agent-docs:local",
     "inbox-agent-oidc-stub:local",
     "inbox-agent-mail-stub:local",
 )
-IMAGE, WEB_IMAGE, STUB_IMAGE, MAIL_IMAGE = (f"localhost/{built}" for built in BUILT_IMAGES)
+IMAGE, WEB_IMAGE, LANDING_IMAGE, DOCS_IMAGE, STUB_IMAGE, MAIL_IMAGE = (
+    f"localhost/{built}" for built in BUILT_IMAGES
+)
 # The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
 POSTGRES_SOURCE = (
     "docker.io/library/postgres:18.7-alpine3.25@sha256:"
@@ -199,11 +207,15 @@ class Step:
     replace: tuple[str, str] | None = None
 
 
+# The invented operator of the legal pages. The imprint shows the name.
+OPERATOR = "Example Operator"
 # The Service, the path below it and the text the answer must hold.
 ADDRESSES = (
     (API, "/healthz", "ok"),
     (API, "/readyz", "ready"),
     (WEB, "/config.json", f"http://{PUBLIC_HOST}"),
+    (LANDING, "/en-US/imprint/", OPERATOR),
+    (DOCS, "/healthz", "ok"),
 )
 
 
@@ -245,11 +257,29 @@ def install_arguments() -> list[str]:
         "app.imageRepository": WEB_IMAGE.rsplit(":", 1)[0],
         "app.imageTag": "local",
         "app.imagePullPolicy": "Never",
+        "landing.enabled": "true",
+        "landing.imageRepository": LANDING_IMAGE.rsplit(":", 1)[0],
+        "landing.imageTag": "local",
+        "landing.imagePullPolicy": "Never",
+        "docs.enabled": "true",
+        "docs.imageRepository": DOCS_IMAGE.rsplit(":", 1)[0],
+        "docs.imageTag": "local",
+        "docs.imagePullPolicy": "Never",
+        "operator.name": OPERATOR,
+        "operator.street": "Example Street 1",
+        # Not digits only: --set would read a number, and the schema wants text.
+        "operator.postalCode": "AB1 2CD",
+        "operator.city": "Example City",
+        "operator.email": "legal@example.com",
         "networkPolicyEnabled": "true",
         "api.ingressEnabled": "true",
         "api.ingressHost": "example.test",
         "app.ingressEnabled": "true",
         "app.ingressHost": "app.example.test",
+        "landing.ingressEnabled": "true",
+        "landing.ingressHost": "landing.example.test",
+        "docs.ingressEnabled": "true",
+        "docs.ingressHost": "docs.example.test",
         # The stubs have no TLS, which the server accepts with a public address on loopback only.
         "publicUrl": f"http://{PUBLIC_HOST}",
         "appUrl": APP_URL,
@@ -352,7 +382,7 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
         Step("pull curl", [engine, "pull", CURL_SOURCE]),
         Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
     ]
-    for image in (IMAGE, WEB_IMAGE, STUB_IMAGE, MAIL_IMAGE, POSTGRES_IMAGE, CURL_IMAGE):
+    for image in (*(f"localhost/{built}" for built in BUILT_IMAGES), POSTGRES_IMAGE, CURL_IMAGE):
         images += image_steps(engine, name, archive_dir, image)
     secret_steps = [
         Step(
@@ -477,7 +507,7 @@ def hardening_off_arguments() -> list[str]:
     pod = '{"runAsNonRoot":true,"runAsUser":65532,"fsGroup":65532}'
     container = '{"readOnlyRootFilesystem":true}'
     arguments: list[str] = []
-    for component in ("api", "app"):
+    for component in ("api", "app", "landing", "docs"):
         arguments += ["--set", f"{component}.hardeningEnabled=false"]
         arguments += ["--set-json", f"{component}.podSecurityContext={pod}"]
         arguments += ["--set-json", f"{component}.securityContext={container}"]

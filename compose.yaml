@@ -5,7 +5,7 @@
 # reload. The values here are for this machine only, and no outside account is needed.
 #
 # Ports are bound to 127.0.0.1: API 8080, metrics 9090, sign-in stub 8090, web app 3000,
-# landing page 3200, PostgreSQL 5432. `task dev` also publishes the mail stub on 993 and 8091.
+# landing page 3200, documentation 3100, PostgreSQL 5432. `task dev` also publishes the mail stub on 993 and 8091.
 
 x-api-build: &api-build
   context: .
@@ -161,8 +161,8 @@ services:
     environment:
       STATIC_SERVER_LISTEN_ADDR: ":8080"
       STATIC_SERVER_VAR_API_URL: http://localhost:${HTTP_PORT:-8080}
-      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-https://simon-ostendorf.de/imprint}
-      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-https://simon-ostendorf.de/privacy}
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-http://localhost:${LANDING_PORT:-3200}/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-http://localhost:${LANDING_PORT:-3200}/privacy}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:8080"
     healthcheck:
@@ -174,8 +174,8 @@ services:
       api:
         condition: service_healthy
 
-  # The landing page of the project. It calls nothing. Compose runs no documentation site, so the
-  # documentation links keep the public address of the image.
+  # The landing page of the project with the imprint and the privacy page. It calls nothing. The
+  # operator is invented: without one both legal pages show their title and one sentence.
   landing:
     <<: *hardening
     profiles: [app]
@@ -187,10 +187,37 @@ services:
       STATIC_SERVER_LISTEN_ADDR: ":8080"
       STATIC_SERVER_PUBLIC_URL: http://localhost:${LANDING_PORT:-3200}
       STATIC_SERVER_VAR_APP_URL: http://localhost:${WEB_PORT:-3000}
-      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-https://simon-ostendorf.de/imprint}
-      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-https://simon-ostendorf.de/privacy}
+      STATIC_SERVER_VAR_DOCS_URL: http://localhost:${DOCS_PORT:-3100}
+      STATIC_SERVER_VAR_OPERATOR_NAME: Example Operator
+      STATIC_SERVER_VAR_OPERATOR_STREET: Example Street 1
+      STATIC_SERVER_VAR_OPERATOR_POSTAL_CODE: "12345"
+      STATIC_SERVER_VAR_OPERATOR_CITY: Example City
+      STATIC_SERVER_VAR_OPERATOR_EMAIL: legal@example.com
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-http://localhost:${LANDING_PORT:-3200}/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-http://localhost:${LANDING_PORT:-3200}/privacy}
     ports:
       - "127.0.0.1:${LANDING_PORT:-3200}:8080"
+    healthcheck:
+      test: ["CMD", "/static-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # The documentation site of the project.
+  docs:
+    <<: *hardening
+    profiles: [app]
+    image: inbox-agent-docs:local
+    build:
+      context: .
+      dockerfile: build/docs/Containerfile
+    environment:
+      STATIC_SERVER_LISTEN_ADDR: ":8080"
+      STATIC_SERVER_PUBLIC_URL: http://localhost:${DOCS_PORT:-3100}
+      STATIC_SERVER_VAR_IMPRINT_URL: ${IMPRINT_URL:-http://localhost:${LANDING_PORT:-3200}/imprint}
+      STATIC_SERVER_VAR_PRIVACY_URL: ${PRIVACY_URL:-http://localhost:${LANDING_PORT:-3200}/privacy}
+    ports:
+      - "127.0.0.1:${DOCS_PORT:-3100}:8080"
     healthcheck:
       test: ["CMD", "/static-server", "healthcheck"]
       interval: 5s

@@ -107,7 +107,7 @@ def set_values(arguments: list[str]) -> dict[str, str]:
 class InstallArgumentsTest(unittest.TestCase):
     def test_points_the_chart_at_the_local_images_and_never_pulls(self) -> None:
         values = set_values(chart_install.install_arguments())
-        for component in ("api", "app"):
+        for component in ("api", "app", "landing", "docs"):
             self.assertTrue(values[f"{component}.imageRepository"].startswith("localhost/"))
             self.assertEqual(values[f"{component}.imageTag"], "local")
             self.assertEqual(values[f"{component}.imagePullPolicy"], "Never")
@@ -116,7 +116,18 @@ class InstallArgumentsTest(unittest.TestCase):
         values = set_values(chart_install.install_arguments())
         self.assertEqual(values["networkPolicyEnabled"], "true")
         self.assertEqual(values["api.ingressEnabled"], "true")
-        self.assertEqual(values["app.ingressEnabled"], "true")
+        for component in ("app", "landing", "docs"):
+            self.assertEqual(values[f"{component}.ingressEnabled"], "true")
+
+    def test_installs_both_sites_with_the_operator_that_the_imprint_is_read_for(self) -> None:
+        values = set_values(chart_install.install_arguments())
+        self.assertEqual(values["landing.enabled"], "true")
+        self.assertEqual(values["docs.enabled"], "true")
+        self.assertEqual(values["operator.name"], chart_install.OPERATOR)
+        self.assertIn(
+            (chart_install.LANDING, "/en-US/imprint/", chart_install.OPERATOR),
+            chart_install.ADDRESSES,
+        )
 
     def test_the_policy_admits_the_own_namespace_only(self) -> None:
         values = set_values(chart_install.install_arguments())
@@ -170,7 +181,7 @@ class RunInstallTest(unittest.TestCase):
         flat = run.flat()
         imports = [i for i, c in enumerate(flat) if " images import " in c]
         install = next(i for i, c in enumerate(flat) if c.startswith("helm install"))
-        self.assertEqual(len(imports), 6)
+        self.assertEqual(len(imports), 8)
         self.assertLess(max(imports), install)
 
     def test_saves_only_names_that_a_step_before_has_tagged(self) -> None:
@@ -326,7 +337,7 @@ class UpgradeAndTestPodTest(unittest.TestCase):
         upgrades = [c for c in run.flat() if c.startswith("helm upgrade")]
         self.assertEqual(len(upgrades), 2)
         self.assertIn("api.logLevel=debug", upgrades[0])
-        for component in ("api", "app"):
+        for component in ("api", "app", "landing", "docs"):
             self.assertIn(f"{component}.hardeningEnabled=false", upgrades[1])
         for upgrade in upgrades:
             self.assertIn("--wait", upgrade)

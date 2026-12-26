@@ -81,7 +81,11 @@
     "build/app/**",
     "package.json",
     "pnpm-lock.yaml",
-    "pnpm-workspace.yaml"
+    "pnpm-workspace.yaml",
+    "apps/landing/**",
+    "build/landing/**",
+    "apps/docs/**",
+    "build/docs/**"
   ],
   "chart-kubeconform": [
     "charts/**"
