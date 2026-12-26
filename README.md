@@ -50,4 +50,4 @@ Run `task setup` once, then `task check` before every push. CONTRIBUTING.md has 
 
 ## 📄 License
 
-[Elastic License 2.0](LICENSE).
+[Elastic License 2.0](LICENSE). The legal texts of the landing page are not part of it: [NOTICE](NOTICE).

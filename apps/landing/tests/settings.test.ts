@@ -95,4 +95,10 @@ describe('pageUrl', () => {
       'https://example.com/de-DE/',
     )
   })
+
+  it('ends the address of a page below the language with a slash', () => {
+    expect(pageUrl(readSettings({ [variables.siteUrl]: 'https://example.com' }), 'en-US', '/privacy')).toBe(
+      'https://example.com/en-US/privacy/',
+    )
+  })
 })
