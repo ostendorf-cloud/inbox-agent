@@ -2,7 +2,7 @@
 
 // Serves the build of the image for the browser tests, like static-server: it writes addresses into
 // the files in place of the placeholders of build/landing/build.env, and it sends a
-// Content-Security-Policy that allows inline scripts only by their hash.
+// Content-Security-Policy that allows inline scripts and style elements only by their hash.
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
@@ -26,6 +26,34 @@ const settings: [string, string][] = [
   ['https://__ss_privacy_url__.invalid', bare ? '' : 'https://example.com/privacy'],
   ['/__ss_base__', ''],
 ]
+
+// The operator, the privacy switches and the model provider of the legal pages, all invented. The
+// bare server has none. It does not remove the element of an empty value as static-server does,
+// which the image shows.
+const values: Record<string, string> = {
+  operator_name: 'Example Operator',
+  operator_street: 'Example Street 1',
+  operator_postal_code: '12345',
+  operator_city: 'Example City',
+  operator_email: 'legal@example.com',
+  operator_country: 'Exampleland',
+  operator_phone: '+49 30 000000',
+  operator_representative: 'Example Representative',
+  operator_register: 'Example Register 1',
+  operator_vat_id: 'DE000000000',
+  operator_content_responsible: 'Example Editor',
+  operator_data_protection: 'privacy@example.com',
+  privacy_self_hosting: 'on',
+  privacy_hetzner_hosting: 'on',
+  privacy_cloudflare: 'on',
+  privacy_hetzner_mail: 'on',
+  model_provider_name: 'Example Model Provider',
+  model_provider_country: 'Exampleland',
+}
+const fill = (text: string) =>
+  text.replace(/https:\/\/__ss_([a-z_]+?)__\.invalid/g, (_, name: string) =>
+    bare ? '' : (values[name] ?? ''),
+  )
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -52,13 +80,15 @@ async function find(pathname: string): Promise<string | null> {
 }
 
 function policy(html: string): string {
-  const hashes = [...html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g)]
+  const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
+  const scripts = [...html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g)]
     .filter((match) => !match[1]!.includes('application/'))
-    .map((match) => `'sha256-${createHash('sha256').update(match[2]!).digest('base64')}'`)
+    .map((match) => hash(match[2]!))
+  const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((match) => hash(match[1]!))
   return [
     "default-src 'self'",
-    `script-src 'self' ${hashes.join(' ')}`,
-    "style-src 'self'",
+    `script-src 'self' ${scripts.join(' ')}`,
+    `style-src 'self' ${styles.join(' ')}`,
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data:",
     "frame-ancestors 'none'",
@@ -71,7 +101,7 @@ createServer(async (request, response) => {
   const path = file ?? join(root, '404.html')
   let content: Buffer | string = await readFile(path)
   if (['.html', '.js', '.css', '.json', '.txt', '.xml'].includes(extname(path))) {
-    content = settings.reduce((text, [from, to]) => text.replaceAll(from, to), content.toString())
+    content = fill(settings.reduce((text, [from, to]) => text.replaceAll(from, to), content.toString()))
     // As static-server does: an element whose addresses are all empty leaves the page.
     content = content.replace(/<(li|nav)\b[^>]*\sdata-ss-any="\s*"[^>]*>[\s\S]*?<\/\1>/g, '')
   }
