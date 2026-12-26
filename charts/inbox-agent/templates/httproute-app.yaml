@@ -12,10 +12,11 @@ metadata:
     {{- . | nindent 4 }}
   {{- end }}
 spec:
-  {{- with .Values.app.httpRouteParentRefs }}
-  parentRefs:
-    {{- toYaml . | nindent 4 }}
+  {{- if not .Values.app.httpRouteParentRefs }}
+  {{- fail "set app.httpRouteParentRefs" }}
   {{- end }}
+  parentRefs:
+    {{- toYaml .Values.app.httpRouteParentRefs | nindent 4 }}
   hostnames:
     - {{ required "set app.ingressHost" .Values.app.ingressHost | quote }}
   rules:

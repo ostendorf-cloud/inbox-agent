@@ -82,3 +82,89 @@ tests:
     set: { api.unknown: true }
     asserts:
       - failedTemplate: {}
+
+  - it: fails the api route without parent references
+    templates: [templates/httproute-api.yaml]
+    set: { api.httpRouteEnabled: true, api.ingressHost: api.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "set api.httpRouteParentRefs" }
+
+  - it: fails the app route without parent references
+    templates: [templates/httproute-app.yaml]
+    set: { app.enabled: true, app.httpRouteEnabled: true, app.ingressHost: app.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "set app.httpRouteParentRefs" }
+
+  - it: fails the landing route without parent references
+    templates: [templates/httproute-landing.yaml]
+    set: { landing.enabled: true, landing.httpRouteEnabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "set landing.httpRouteParentRefs" }
+
+  - it: fails the docs route without parent references
+    templates: [templates/httproute-docs.yaml]
+    set: { docs.enabled: true, docs.httpRouteEnabled: true, docs.ingressHost: docs.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "set docs.httpRouteParentRefs" }
+
+  - it: creates the service and the service account of landing
+    templates: [templates/service-landing.yaml, templates/serviceaccount-landing.yaml]
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - equal: { path: spec.ports, value: [{ name: http, port: 8080, targetPort: http, protocol: TCP }] }
+        template: templates/service-landing.yaml
+      - equal: { path: automountServiceAccountToken, value: false }
+        template: templates/serviceaccount-landing.yaml
+
+  - it: creates an ingress for the host of landing
+    templates: [templates/ingress-landing.yaml]
+    set: { landing.enabled: true, landing.ingressEnabled: true, landing.ingressHost: landing.example.com, landing.ingressTlsSecret: landing-tls }
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: landing.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: inbox-agent-landing }
+      - equal: { path: 'spec.tls[0].secretName', value: landing-tls }
+
+  - it: creates a route for the host of landing
+    templates: [templates/httproute-landing.yaml]
+    set: { landing.enabled: true, landing.httpRouteEnabled: true, landing.ingressHost: landing.example.com, landing.httpRouteParentRefs: [{ name: gateway }] }
+    asserts:
+      - equal: { path: spec.hostnames, value: [landing.example.com] }
+      - equal: { path: spec.parentRefs, value: [{ name: gateway }] }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: inbox-agent-landing, port: 8080 } }
+
+  - it: creates the service and the service account of docs
+    templates: [templates/service-docs.yaml, templates/serviceaccount-docs.yaml]
+    set: { docs.enabled: true, docs.ingressHost: docs.example.com }
+    asserts:
+      - equal: { path: spec.ports, value: [{ name: http, port: 8080, targetPort: http, protocol: TCP }] }
+        template: templates/service-docs.yaml
+      - equal: { path: automountServiceAccountToken, value: false }
+        template: templates/serviceaccount-docs.yaml
+
+  - it: creates an ingress for the host of docs
+    templates: [templates/ingress-docs.yaml]
+    set: { docs.enabled: true, docs.ingressEnabled: true, docs.ingressHost: docs.example.com, docs.ingressTlsSecret: docs-tls }
+    asserts:
+      - equal: { path: 'spec.rules[0].host', value: docs.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: inbox-agent-docs }
+      - equal: { path: 'spec.tls[0].secretName', value: docs-tls }
+
+  - it: creates a route for the host of docs
+    templates: [templates/httproute-docs.yaml]
+    set: { docs.enabled: true, docs.httpRouteEnabled: true, docs.ingressHost: docs.example.com, docs.httpRouteParentRefs: [{ name: gateway }] }
+    asserts:
+      - equal: { path: spec.hostnames, value: [docs.example.com] }
+      - equal: { path: spec.parentRefs, value: [{ name: gateway }] }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: inbox-agent-docs, port: 8080 } }
+
+  - it: refuses an umlaut in the operator, which the image cannot show
+    templates: [templates/service-api.yaml]
+    set: { operator.city: "Köln" }
+    asserts:
+      - failedTemplate: {}
+
+  - it: refuses the removed legal address of the web app
+    templates: [templates/service-api.yaml]
+    set: { app.imprintUrl: "https://example.com/imprint" }
+    asserts:
+      - failedTemplate: {}

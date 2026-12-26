@@ -43,6 +43,28 @@ networkPolicyExtraEgress:
     ports:
       - port: 4318
         protocol: TCP
+imprintUrl: "https://example.com/imprint"
+privacyUrl: "https://example.com/privacy"
+privacySelfHosting: true
+privacyHetznerHosting: true
+privacyCloudflare: true
+privacyHetznerMail: true
+operator:
+  name: "Example Operator"
+  street: "Example Street 1"
+  postalCode: "12345"
+  city: "Example City"
+  email: "legal@example.com"
+  country: "Exampleland"
+  phone: "+49 30 000000"
+  representative: "Example Representative"
+  register: "Example Register 1"
+  vatId: "DE000000000"
+  contentResponsible: "Example Editor"
+  dataProtection: "privacy@example.com"
+modelProvider:
+  name: "Example Model Provider"
+  country: "Exampleland"
 api:
   imageTag: "1.2.3"
   imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
@@ -204,8 +226,150 @@ app:
   httpRouteAnnotations:
     example.com/note: "route"
   behindTlsProxy: true
-  imprintUrl: "https://example.com/imprint"
-  privacyUrl: "https://example.com/privacy"
+landing:
+  enabled: true
+  imageTag: "1.2.3"
+  imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  imagePullPolicy: "Always"
+  replicaCount: 2
+  extraEnv:
+    - name: EXAMPLE
+      value: "yes"
+  serviceType: "ClusterIP"
+  servicePort: 8081
+  serviceAnnotations:
+    example.com/scrape: "yes"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  podAnnotations:
+    example.com/note: "yes"
+  podLabels:
+    example.com/team: "platform"
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/arch
+                operator: In
+                values: [amd64]
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: landing
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: landing
+  priorityClassName: "system-cluster-critical"
+  extraVolumes:
+    - name: scratch
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  serviceAccountName: "inbox-agent-landing"
+  serviceAccountAnnotations:
+    example.com/role: "landing"
+  ingressEnabled: true
+  ingressClassName: "nginx"
+  ingressHost: "landing.example.com"
+  ingressPath: "/"
+  ingressTlsSecret: "landing-tls"
+  ingressAnnotations:
+    example.com/issuer: "letsencrypt"
+  httpRouteEnabled: true
+  httpRouteParentRefs:
+    - name: gateway
+      namespace: infra
+  httpRouteAnnotations:
+    example.com/note: "route"
+  behindTlsProxy: true
+  publicUrl: "https://landing.example.com"
+  docsUrl: "https://docs.example.com"
+  repositoryUrl: "https://git.example.com/inbox-agent"
+docs:
+  enabled: true
+  imageTag: "1.2.3"
+  imageDigest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  imagePullPolicy: "Always"
+  replicaCount: 2
+  extraEnv:
+    - name: EXAMPLE
+      value: "yes"
+  serviceType: "ClusterIP"
+  servicePort: 8081
+  serviceAnnotations:
+    example.com/scrape: "yes"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  podAnnotations:
+    example.com/note: "yes"
+  podLabels:
+    example.com/team: "platform"
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          preference:
+            matchExpressions:
+              - key: kubernetes.io/arch
+                operator: In
+                values: [amd64]
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: docs
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: docs
+  priorityClassName: "system-cluster-critical"
+  extraVolumes:
+    - name: scratch
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: scratch
+      mountPath: /scratch
+  serviceAccountName: "inbox-agent-docs"
+  serviceAccountAnnotations:
+    example.com/role: "docs"
+  ingressEnabled: true
+  ingressClassName: "nginx"
+  ingressHost: "docs.example.com"
+  ingressPath: "/"
+  ingressTlsSecret: "docs-tls"
+  ingressAnnotations:
+    example.com/issuer: "letsencrypt"
+  httpRouteEnabled: true
+  httpRouteParentRefs:
+    - name: gateway
+      namespace: infra
+  httpRouteAnnotations:
+    example.com/note: "route"
+  behindTlsProxy: true
+  publicUrl: "https://docs.example.com"
 migrate:
   databaseUrlSecretName: "inbox-agent-database-owner"
   databaseWait: "30s"

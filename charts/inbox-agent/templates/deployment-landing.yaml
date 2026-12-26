@@ -1,0 +1,108 @@
+{{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- if .Values.landing.enabled }}
+{{- $ctx := dict "root" . "component" "landing" "values" .Values.landing }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "inbox-agent.componentName" $ctx }}
+  labels:
+    {{- include "inbox-agent.labels" $ctx | nindent 4 }}
+  {{- with include "inbox-agent.annotations" (dict "root" .) }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ .Values.landing.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "inbox-agent.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      {{- with include "inbox-agent.annotations" (dict "root" . "extra" .Values.landing.podAnnotations) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "inbox-agent.labels" (dict "root" . "component" "landing" "extra" .Values.landing.podLabels) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "inbox-agent.serviceAccountName" $ctx }}
+      automountServiceAccountToken: false
+      {{- with include "inbox-agent.podSecurityContext" .Values.landing }}
+      securityContext:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: landing
+          image: {{ include "inbox-agent.image" $ctx | quote }}
+          imagePullPolicy: {{ .Values.landing.imagePullPolicy }}
+          {{- with include "inbox-agent.securityContext" .Values.landing }}
+          securityContext:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: STATIC_SERVER_LISTEN_ADDR
+              value: ":8080"
+            - name: STATIC_SERVER_PUBLIC_URL
+              value: {{ include "inbox-agent.landingUrl" . | quote }}
+            - name: STATIC_SERVER_VAR_APP_URL
+              value: {{ include "inbox-agent.appUrl" . | quote }}
+            {{- if .Values.landing.docsUrl }}
+            - name: STATIC_SERVER_VAR_DOCS_URL
+              value: {{ .Values.landing.docsUrl | quote }}
+            {{- else if .Values.docs.enabled }}
+            - name: STATIC_SERVER_VAR_DOCS_URL
+              value: {{ include "inbox-agent.docsUrl" . | quote }}
+            {{- end }}
+            {{- with .Values.landing.repositoryUrl }}
+            - name: STATIC_SERVER_VAR_REPOSITORY_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with include "inbox-agent.legalLinks" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with include "inbox-agent.legalVariables" . }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            - name: STATIC_SERVER_BEHIND_TLS_PROXY
+              value: {{ .Values.landing.behindTlsProxy | quote }}
+            {{- with .Values.landing.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.landing.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.landing.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.landing.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "inbox-agent.scheduling" .Values.landing | trim }}
+      {{- . | nindent 6 }}
+      {{- end }}
+{{- end }}
