@@ -442,7 +442,7 @@ export interface paths {
         put?: never;
         /**
          * Ask the model for a reply
-         * @description Reads the mail from the mailbox, asks the model and returns a proposed text with the recipient and the subject that a draft would get. Nothing is stored. The answer can take two minutes, so a proxy in front of the API has to wait at least 155 seconds. At most 10 proposals in 10 minutes for one person.
+         * @description Reads the mail from the mailbox, asks the model and returns a proposed text with the recipient and the subject that a draft would get. Nothing is stored. The answer can take up to 100 seconds, so a proxy in front of the API has to wait at least that long. At most 10 proposals in 10 minutes for one person.
          */
         post: operations["proposeReply"];
         delete?: never;

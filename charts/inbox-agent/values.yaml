@@ -186,6 +186,8 @@ api:
   aiModel: ""
   # -- Most mails of one person and day that the model summarizes (`INBOX_AGENT_AI_DAILY_MESSAGES`), 0 to 100000. Replies a person asks for do not count. Used with `api.aiBaseUrl`.
   aiDailyMessages: 300
+  # -- How long a proposed reply waits for the model (`INBOX_AGENT_AI_REPLY_TIMEOUT`), `1s` to `90s`. Summaries are not affected. Empty uses the default of the server. Used with `api.aiBaseUrl`.
+  aiReplyTimeout: ""
   # -- Name of the existing Secret with the key of the model API (`INBOX_AGENT_AI_API_KEY`). Empty sends no key.
   aiApiKeySecretName: ""
   # -- Key in that Secret.

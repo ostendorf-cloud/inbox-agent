@@ -376,3 +376,41 @@ func TestSlowProposalOutlivesTheTimeouts(t *testing.T) {
 		t.Errorf("content: %d after %s", status, time.Since(started))
 	}
 }
+
+// A model that is too slow ends in the error of the app, whichever of the two limits comes first.
+func TestSlowModelEndsInTheErrorOfTheApp(t *testing.T) {
+	t.Parallel()
+	for name, o := range map[string]options{
+		"the wait for the model": {replyTimeout: 500 * time.Millisecond},
+		"the whole request":      {replyDeadline: 500 * time.Millisecond},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e, c, _, m := replyEnv(t, o)
+			e.model.mu.Lock()
+			e.model.delay = 10 * time.Second
+			e.model.mu.Unlock()
+			started := time.Now()
+			c.refused(http.MethodPost, proposals(m), map[string]any{}, http.StatusServiceUnavailable, gen.ProblemCodeModelUnavailable)
+			if took := time.Since(started); took > 5*time.Second {
+				t.Errorf("the error came after %s", took)
+			}
+
+			e.model.mu.Lock()
+			e.model.delay = 0
+			e.model.mu.Unlock()
+			c.call(http.MethodPost, proposals(m), map[string]any{}, http.StatusOK, nil)
+		})
+	}
+}
+
+// Reading the mail counts against the whole request.
+func TestSlowMailServerShortensTheWaitForTheModel(t *testing.T) {
+	t.Parallel()
+	e, c, _, m := replyEnv(t, options{replyTimeout: 3 * time.Second, replyDeadline: 4 * time.Second})
+	e.mail.OnLogin(func() { time.Sleep(2 * time.Second) })
+	e.model.mu.Lock()
+	e.model.delay = 2500 * time.Millisecond
+	e.model.mu.Unlock()
+	c.refused(http.MethodPost, proposals(m), map[string]any{}, http.StatusServiceUnavailable, gen.ProblemCodeModelUnavailable)
+}

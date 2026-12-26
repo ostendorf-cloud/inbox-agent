@@ -31,9 +31,12 @@ const (
 	idleTimeout       = 2 * time.Minute
 	readTimeout       = 30 * time.Second
 	writeTimeout      = 30 * time.Second
-	// slowDeadline is the time of the one request that waits for the model: reading the mail and
-	// modelTimeout, with room for the answer.
-	slowDeadline = 155 * time.Second
+	// slowDeadline ends the connection of the one request that waits for the model. It is shorter
+	// than the time limit of a common proxy.
+	slowDeadline = 100 * time.Second
+	// replyDeadline is when that request stops waiting for the model, which leaves room to write the
+	// error before slowDeadline.
+	replyDeadline = 98 * time.Second
 	// maxBodyBytes is the largest request body the server reads.
 	maxBodyBytes = 1 << 20
 )
@@ -61,6 +64,11 @@ type Options struct {
 	Events *events.Bus
 	// Triage asks the model for replies. It is nil without a model.
 	Triage *triage.Triage
+	// ReplyTimeout is how long a request waits for the model. It is needed with Triage.
+	ReplyTimeout time.Duration
+	// ReplyDeadline is when a request stops waiting for the model, counted from its start.
+	// Default 98s.
+	ReplyDeadline time.Duration
 	// Metrics counts the requests to the model. It is needed with Triage.
 	Metrics *metrics.Metrics
 	// Push sends web push. It is nil when notifications are off.
@@ -95,6 +103,9 @@ func New(opts Options) http.Handler {
 	}
 	if opts.NewID == nil {
 		opts.NewID = newRequestID
+	}
+	if opts.ReplyDeadline == 0 {
+		opts.ReplyDeadline = replyDeadline
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now

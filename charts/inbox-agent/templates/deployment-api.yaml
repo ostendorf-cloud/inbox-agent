@@ -122,6 +122,10 @@ spec:
               value: {{ required "set api.aiModel" .Values.api.aiModel | quote }}
             - name: INBOX_AGENT_AI_DAILY_MESSAGES
               value: {{ int .Values.api.aiDailyMessages | quote }}
+            {{- with .Values.api.aiReplyTimeout }}
+            - name: INBOX_AGENT_AI_REPLY_TIMEOUT
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.api.aiApiKeySecretName }}
             - name: INBOX_AGENT_AI_API_KEY
               valueFrom:

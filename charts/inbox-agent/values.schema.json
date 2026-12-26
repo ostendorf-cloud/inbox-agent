@@ -333,6 +333,9 @@
           "minimum": 0,
           "maximum": 100000
         },
+        "aiReplyTimeout": {
+          "type": "string"
+        },
         "aiApiKeySecretName": {
           "type": "string"
         },

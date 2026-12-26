@@ -130,6 +130,7 @@ api:
   aiBaseUrl: "http://llm.example.com:11434/v1"
   aiModel: "llama3.2:3b"
   aiDailyMessages: 1000
+  aiReplyTimeout: "60s"
   aiApiKeySecretName: "inbox-agent-ai"
   vapidPrivateKeySecretName: "inbox-agent-vapid"
   vapidSubject: "mailto:user@example.com"

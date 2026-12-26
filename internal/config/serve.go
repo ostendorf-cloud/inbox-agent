@@ -27,6 +27,8 @@ const (
 	DefaultSyncInterval = 15 * time.Minute
 	// DefaultAIDailyMessages is the most mails of one person the model sees in a day.
 	DefaultAIDailyMessages = 300
+	// DefaultAIReplyTimeout is how long a proposed reply waits for the model.
+	DefaultAIReplyTimeout = 90 * time.Second
 )
 
 // Database holds what the migration and the server need to reach PostgreSQL.
@@ -51,6 +53,8 @@ type AI struct {
 	Key     secret.String
 	// DailyMessages is the most mails of one person and day.
 	DailyMessages int
+	// ReplyTimeout is how long a proposed reply waits for the model. Summaries have their own limit.
+	ReplyTimeout time.Duration
 }
 
 // Service holds the settings that only the server needs.
@@ -133,7 +137,7 @@ func (r *reader) optionalSecret(name string) secret.String {
 
 // model reads the settings of the model. There is no default address.
 func (r *reader) model() AI {
-	s := AI{BaseURL: r.value("AI_BASE_URL"), Model: r.value("AI_MODEL"), DailyMessages: DefaultAIDailyMessages}
+	s := AI{BaseURL: r.value("AI_BASE_URL"), Model: r.value("AI_MODEL"), DailyMessages: DefaultAIDailyMessages, ReplyTimeout: DefaultAIReplyTimeout}
 	if s.BaseURL == "" {
 		return s
 	}
@@ -145,6 +149,7 @@ func (r *reader) model() AI {
 	if u, err := url.Parse(s.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		r.fail("AI_BASE_URL", "want an address such as https://llm.example.com/v1")
 	}
+	s.ReplyTimeout = r.duration("AI_REPLY_TIMEOUT", DefaultAIReplyTimeout, time.Second, 90*time.Second)
 	if v := r.value("AI_DAILY_MESSAGES"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 || n > 100000 {
