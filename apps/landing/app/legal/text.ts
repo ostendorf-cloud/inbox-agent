@@ -81,7 +81,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'cookies',
       title: 'Cookies',
       paragraphs: [
-        'Die Startseite setzt keine Cookies. Die App setzt diese Cookies: „__Host-inbox_agent_session“ hält Sie angemeldet, gilt in der Voreinstellung 7 Tage und wird beim Abmelden gelöscht. „__Host-inbox_agent_login_…“ gilt 10 Minuten und merkt sich während der Anmeldung, zu welcher Anfrage die Antwort gehört. „inbox-agent_locale“ enthält Ihre Sprache. Die App setzt es schon beim ersten Aufruf, und es gilt 1 Jahr.',
+        'Die Startseite setzt keine Cookies. Die App setzt diese Cookies: „__Host-inbox_agent_session“ hält Sie angemeldet, gilt in der Voreinstellung 7 Tage und wird beim Abmelden gelöscht. „__Host-inbox_agent_login_…“ gilt 10 Minuten und merkt sich während der Anmeldung, zu welcher Anfrage die Antwort gehört. „inbox-agent_locale“ enthält Ihre Sprache. Die App setzt es schon beim ersten Aufruf, und es gilt 1 Jahr. „sidebar_state“ merkt sich, ob die Seitenleiste offen ist. Die App setzt es nur, wenn Sie die Seitenleiste auf einem breiten Bildschirm ein- oder ausklappen, und es gilt 7 Tage.',
         'Die Dokumentation setzt schon beim ersten Aufruf „duxt_locale“ mit der Sprache der Seite. Wenn Sie in der API-Referenz eine Auswahl treffen, setzt sie „duxt-request-sample“ für die Programmiersprache der Beispiele und „duxt-request-body-view“ für die Ansicht der Eingabe. Diese drei Cookies gelten 1 Jahr.',
         'Die Cookies sind für die Funktionen nötig, die Sie aufrufen (§ 25 Abs. 2 Nr. 2 TDDDG). Sie können sie in den Einstellungen Ihres Browsers löschen.',
       ],
@@ -156,7 +156,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'cookies',
       title: 'Cookies',
       paragraphs: [
-        'The start page sets no cookies. The app sets these cookies: "__Host-inbox_agent_session" keeps you signed in, lasts 7 days by default and is deleted when you sign out. "__Host-inbox_agent_login_…" lasts 10 minutes and remembers during the sign-in which request the answer belongs to. "inbox-agent_locale" holds your language. The app sets it on your first visit, and it lasts 1 year.',
+        'The start page sets no cookies. The app sets these cookies: "__Host-inbox_agent_session" keeps you signed in, lasts 7 days by default and is deleted when you sign out. "__Host-inbox_agent_login_…" lasts 10 minutes and remembers during the sign-in which request the answer belongs to. "inbox-agent_locale" holds your language. The app sets it on your first visit, and it lasts 1 year. "sidebar_state" remembers whether the sidebar is open. The app sets it only when you collapse or expand the sidebar on a wide screen, and it lasts 7 days.',
         'The documentation sets "duxt_locale" with the language of the page on your first visit. If you make a choice in the API reference, it sets "duxt-request-sample" for the programming language of the examples and "duxt-request-body-view" for the view of the input. These three cookies last 1 year.',
         'The cookies are necessary for the functions you call up (Section 25(2) no. 2 TDDDG). You can delete them in the settings of your browser.',
       ],
