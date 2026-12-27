@@ -189,7 +189,16 @@
     ".npmrc"
   ],
   "image-run": [
-    "build/api/**",
+    "compose.yaml",
+    "build/**",
+    "apps/**",
+    "packages/**",
+    "docs/**",
+    "api/openapi.yaml",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc",
     "cmd/**",
     "internal/**",
     "go.mod",

@@ -236,7 +236,7 @@ tasks:
       - task: image:landing
 
   check:image-run:
-    desc: Builds the API image, starts it read-only and without capabilities against a PostgreSQL of its own, calls the probes, the API and the metrics, and sends SIGTERM. Needs a container engine
+    desc: Builds the API image, starts it read-only and without capabilities against a PostgreSQL of its own, calls the probes, the API and the metrics, and sends SIGTERM. Starts the Compose app profile and checks migration, API readiness and the web page. Needs a container engine with Compose
     vars:
       COMPOSE: '{{.COMPOSE | default "podman compose"}}'
     cmds:

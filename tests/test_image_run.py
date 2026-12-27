@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: Elastic-2.0
 """Tests of the image run check, with the container engine replaced."""
 
+import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -117,6 +120,90 @@ class AnswerFindingsTest(unittest.TestCase):
         for name, value in cases.items():
             with self.subTest(name):
                 self.assertEqual(len(self.findings(**{name: value})), 1)
+
+
+class StackTest(unittest.TestCase):
+    def test_commands_match_the_documented_alternatives(self) -> None:
+        projects = set()
+        for engine in ("docker", "podman"):
+            with (
+                self.subTest(engine),
+                patch("image_run.subprocess.run") as run,
+                patch("image_run.wait_stack") as ready,
+                patch.dict(os.environ, COMPOSE_PROJECT_NAME="developer"),
+            ):
+                run.return_value.returncode = 0
+                run.return_value.stdout = b"0\n"
+                image_run.check_stack(f"{engine} compose")
+                prefix = [engine, "compose", "--profile", "app"]
+                start = [*prefix, "up", "--build", "--detach"]
+                calls = run.call_args_list
+                self.assertEqual(calls[0].args[0], start)
+                self.assertEqual(calls[-1].args[0], [*prefix, "down", "--volumes"])
+                project = calls[0].kwargs["env"]["COMPOSE_PROJECT_NAME"]
+                self.assertNotEqual(project, "developer")
+                self.assertNotIn(project, projects)
+                projects.add(project)
+                self.assertIn(f"label=com.docker.compose.project={project}", calls[1].args[0])
+                self.assertIn("label=com.docker.compose.service=migrate", calls[1].args[0])
+                for invocation in calls:
+                    self.assertEqual(invocation.kwargs["cwd"], ROOT)
+                    self.assertGreater(invocation.kwargs["timeout"], 0)
+                    self.assertEqual(invocation.kwargs["env"]["COMPOSE_PROJECT_NAME"], project)
+                ready.assert_called_once()
+                guide = "01.getting-started/1.run-inbox-agent.md"
+                for path in ("README.md", f"docs/{guide}", f"docs/de/{guide}"):
+                    lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
+                    self.assertIn(" ".join(start), [line.strip() for line in lines], path)
+
+    def test_project_override_never_reaches_cleanup(self) -> None:
+        with patch("image_run.subprocess.run") as run, self.assertRaises(RuntimeError):
+            image_run.check_stack("docker compose -p developer")
+        run.assert_not_called()
+
+    def test_partial_start_and_failed_migration_always_remove_volumes(self) -> None:
+        ok = subprocess.CompletedProcess([], 0, b"")
+        migration = subprocess.CompletedProcess([], 0, b"abc\n")
+        for reason, results in (
+            ("startup timed out", [subprocess.TimeoutExpired([], 900)]),
+            ("startup failed", [subprocess.CompletedProcess([], 1, b"private")]),
+            ("migration failed", [ok, migration, subprocess.CompletedProcess([], 0, b"1")]),
+        ):
+            with (
+                self.subTest(reason),
+                patch("image_run.subprocess.run", side_effect=[*results, ok]) as run,
+            ):
+                with self.assertRaisesRegex(RuntimeError, reason) as error:
+                    image_run.check_stack("docker compose")
+                self.assertNotIn("private", str(error.exception))
+                self.assertEqual(run.call_args.args[0][-2:], ["down", "--volumes"])
+                if reason == "migration failed":
+                    self.assertEqual(run.call_args_list[-2].args[0], ["docker", "wait", "abc"])
+
+    def test_wait_retries_until_both_endpoints_answer(self) -> None:
+        ready = (200, {}, '{"status":"ready"}')
+        request = Mock(
+            side_effect=[
+                ConnectionRefusedError(),
+                (503, {}, ""),
+                ready,
+                (200, {}, "wrong page"),
+                ready,
+                (200, {}, '<div id="__nuxt"></div>'),
+            ]
+        )
+        sleep = Mock()
+        image_run.wait_stack(request, lambda: 0, sleep)
+        api = call("http://127.0.0.1:8080/readyz")
+        web = call("http://127.0.0.1:3000/")
+        self.assertEqual(request.call_args_list, [api, api, api, web, api, web])
+        self.assertEqual(sleep.call_count, 3)
+
+    def test_wait_stops_at_deadline(self) -> None:
+        request = Mock(return_value=(200, {}, "not ready"))
+        with self.assertRaisesRegex(RuntimeError, "60s"):
+            image_run.wait_stack(request, Mock(side_effect=[0, 0, 60]), Mock())
+        request.assert_called_once_with("http://127.0.0.1:8080/readyz")
 
 
 class MainTest(unittest.TestCase):
