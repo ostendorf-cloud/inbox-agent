@@ -8,6 +8,7 @@ a network of its own, migrates it with the image and then runs the server with i
 on the loopback address. It reads real answers: the probes, that the API refuses a request without
 a sign-in, the metrics and the request ID header.
 
+The check also starts the app profile from the checkout and verifies migration, API and web.
 The image is built from the root of the repository with the Containerfile that ships.
 
 Usage:
@@ -19,19 +20,24 @@ The container engine is the first word of the Compose command.
 from __future__ import annotations
 
 import json
+import os
 import shlex
+import signal
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping, Sequence
+import uuid
+from collections.abc import Callable, Mapping, Sequence
+from http.client import HTTPException
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "inbox-agent"
 IMAGE = f"localhost/{PROGRAM}-api:check"
 HTTP_PORT = 8080
+STARTUP_TIMEOUT = 900
 METRICS_PORT = 9090
 REQUIRED_LABELS = (
     "org.opencontainers.image.title",
@@ -156,11 +162,11 @@ def answer_findings(
     """Findings in the answers of a published container."""
     findings = []
     if health[0] != 200 or '"ok"' not in health[1]:
-        findings.append(f"/healthz answers {health[0]} {health[1]!r}")
+        findings.append(f"/healthz answers {health[0]}")
     if ready[0] != 200 or '"ready"' not in ready[1]:
-        findings.append(f"/readyz answers {ready[0]} {ready[1]!r}")
+        findings.append(f"/readyz answers {ready[0]}")
     if anonymous[0] != 401 or "unauthenticated" not in anonymous[1]:
-        findings.append(f"/v1/me without a sign-in answers {anonymous[0]} {anonymous[1]!r}")
+        findings.append(f"/v1/me without a sign-in answers {anonymous[0]}")
     if post != 405:
         findings.append(f"POST /healthz answers {post}, want 405")
     if metrics[0] != 200 or "http_server_request_duration_seconds_count" not in metrics[1]:
@@ -172,12 +178,12 @@ def answer_findings(
 
 def run(command: Sequence[str], check: bool = True) -> subprocess.CompletedProcess[str]:
     """Runs a command in the repository and returns its output."""
-    print("+", " ".join(command), flush=True)
+    print("+", *command[:2], flush=True)
     result = subprocess.run(  # noqa: S603
         list(command), cwd=ROOT, check=False, text=True, capture_output=True
     )
     if check and result.returncode != 0:
-        raise RuntimeError(f"{command[0]} failed ({result.returncode}): {result.stderr.strip()}")
+        raise RuntimeError(f"{command[0]} failed ({result.returncode})")
     return result
 
 
@@ -198,10 +204,7 @@ def wait_healthy(engine: str, container: str) -> None:
         ):
             return
         time.sleep(0.5)
-    logs = run([engine, "logs", container], check=False)
-    raise RuntimeError(
-        f"{container} is not healthy after {HEALTH_WAIT_SECONDS}s\n{logs.stdout}{logs.stderr}"
-    )
+    raise RuntimeError(f"{container} is not healthy after {HEALTH_WAIT_SECONDS}s")
 
 
 def fetch(url: str, method: str = "GET") -> tuple[int, dict[str, str], str]:
@@ -211,6 +214,99 @@ def fetch(url: str, method: str = "GET") -> tuple[int, dict[str, str], str]:
             return response.status, dict(response.headers), response.read().decode()
     except urllib.error.HTTPError as error:
         return error.code, dict(error.headers), error.read().decode()
+
+
+def compose_command(compose: str, *args: str) -> list[str]:
+    return [*shlex.split(compose), "--profile", "app", *args]
+
+
+def wait_stack(
+    request: Callable[[str], tuple[int, dict[str, str], str]],
+    clock: Callable[[], float],
+    sleep: Callable[[float], None],
+) -> None:
+    deadline = clock() + 60
+    while clock() < deadline:
+        try:
+            status, _, body = request("http://127.0.0.1:8080/readyz")
+            if status == 200 and '"ready"' in body:
+                status, _, body = request("http://127.0.0.1:3000/")
+                if status == 200 and 'id="__nuxt"' in body:
+                    return
+        except OSError, HTTPException:
+            # A published port can refuse or close connections during startup.
+            pass
+        sleep(1)
+    raise RuntimeError("Compose API or web app did not become ready in 60s")
+
+
+def run_stack_command(
+    command: list[str], *, cwd: Path, env: Mapping[str, str], timeout: int
+) -> subprocess.CompletedProcess[bytes]:
+    # Compose can launch a separate provider. Stop both before project teardown.
+    with subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    ) as process:
+        try:
+            stdout, _ = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            raise
+        return subprocess.CompletedProcess(command, process.returncode, stdout)
+
+
+def check_stack(compose: str) -> None:
+    """Run the documented quick start with a fresh project and its own volumes."""
+    # A CLI project flag would override COMPOSE_PROJECT_NAME, including during teardown.
+    if shlex.split(compose)[1:] != ["compose"]:
+        raise RuntimeError("expected an engine and compose without extra options")
+    project = f"{PROGRAM}-check-{uuid.uuid4().hex}"
+    env = {
+        **os.environ,
+        "COMPOSE_PROJECT_NAME": project,
+        "COMPOSE_FILE": "compose.yaml",
+        "HTTP_PORT": str(HTTP_PORT),
+        "WEB_PORT": "3000",
+    }
+    engine = engine_of(compose)
+
+    def execute(command: list[str], step: str, timeout: int) -> str:
+        try:
+            result = run_stack_command(command, cwd=ROOT, env=env, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"Compose {step} timed out after {timeout}s") from None
+        if result.returncode:
+            raise RuntimeError(f"Compose {step} failed ({result.returncode})")
+        return result.stdout.decode().strip()
+
+    try:
+        execute(compose_command(compose, "up", "--build", "--detach"), "startup", STARTUP_TIMEOUT)
+        # Query the engine so exited jobs are visible with either Compose provider.
+        migration = execute(
+            [
+                engine,
+                "ps",
+                "-aq",
+                "--filter",
+                f"label=com.docker.compose.project={project}",
+                "--filter",
+                "label=com.docker.compose.service=migrate",
+            ],
+            "migration lookup",
+            15,
+        )
+        if len(migration.split()) != 1:
+            raise RuntimeError("expected one Compose migration container")
+        if execute([engine, "wait", migration], "migration", 60) != "0":
+            raise RuntimeError("Compose migration failed")
+        wait_stack(fetch, time.monotonic, time.sleep)
+    finally:
+        execute(compose_command(compose, "down", "--volumes"), "cleanup", 90)
 
 
 def published_address(engine: str, container: str, port: int) -> str:
@@ -261,8 +357,7 @@ def check_image(engine: str, image: str) -> list[str]:
         # The migration waits for the database itself.
         run(hardened_run_command(engine, migration, image, ["migrate"]))
         if run([engine, "wait", migration]).stdout.strip() != "0":
-            logs = run([engine, "logs", migration], check=False)
-            raise RuntimeError(f"the migration failed\n{logs.stdout}{logs.stderr}")
+            raise RuntimeError("the migration failed")
         run(hardened_run_command(engine, container, image))
         wait_healthy(engine, container)
         findings += container_findings(inspect_json(engine, "container", container))
@@ -284,8 +379,13 @@ def main(argv: Sequence[str]) -> int:
         print("usage: image_run.py <compose command>", file=sys.stderr)
         return 2
     engine = engine_of(argv[0])
-    run(build_command(engine))
-    findings = check_image(engine, IMAGE)
+    try:
+        run(build_command(engine))
+        findings = check_image(engine, IMAGE)
+        check_stack(argv[0])
+    except (OSError, RuntimeError) as error:
+        print(f"image run: {error}", file=sys.stderr)
+        return 1
     for finding in findings:
         print(f"image run: {finding}", file=sys.stderr)
     print("image run:", "failed" if findings else "ok")

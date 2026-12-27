@@ -75,14 +75,42 @@ for (const { locale, heading } of pages) {
       }
     })
 
-    test('fits a phone', async ({ page }) => {
-      await page.setViewportSize({ width: 360, height: 800 })
-      await page.goto(`/${locale}`)
-      await page.getByRole('tab', { name: 'Helm' }).click()
-      await expect(page.getByRole('tabpanel')).toContainText('helm install inbox-agent')
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
-      await expectAccessible(page)
-    })
+    for (const repository of ['https://git.example.com/inbox-agent', '']) {
+      test(`switches start commands on a phone ${repository ? 'with' : 'without'} a repository`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width: 360, height: 800 })
+        await page.goto(`/${locale}${repository ? '' : '?noRepository'}`)
+        const clone = repository ? `git clone ${repository}\ncd inbox-agent\n` : ''
+        const tabs = page.getByRole('tab')
+        const panel = page.getByRole('tabpanel')
+        await expect(tabs).toHaveText(['Docker Compose', 'Podman Compose', 'Helm'])
+        const commands = [
+          clone + 'docker compose --profile app up --build --detach',
+          clone + 'podman compose --profile app up --build --detach',
+          'helm install inbox-agent oci://ghcr.io/ostendorf-cloud/charts/inbox-agent \\\n  --namespace inbox-agent --values values.yaml',
+        ]
+        for (const [index, command] of commands.entries()) {
+          if (index) await tabs.nth(index - 1).press('ArrowRight')
+          const tab = tabs.nth(index)
+          await expect(tab).toHaveAttribute('aria-selected', 'true')
+          await expect(panel.locator('code')).toHaveJSProperty('textContent', command)
+          await expect(panel).not.toContainText(/\b(mise|task)\b|COMPOSE=/i)
+          expect(
+            await tab.evaluate(
+              (el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= 360,
+            ),
+          ).toBe(true)
+          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+        }
+        await expect(panel.locator('p')).toHaveText(
+          locale === 'de-DE'
+            ? 'Schreibe values.yaml und lege die Secrets an, wie die Dokumentation es beschreibt.'
+            : 'Write values.yaml and create the Secrets as the documentation describes.',
+        )
+        if (repository) await expectAccessible(page)
+      })
+    }
   })
 }
 

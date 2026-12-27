@@ -1,15 +1,13 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-// The two ways to run Inbox-Agent that exist, with the commands of the documentation.
 const { t } = useI18n()
 const links = useSiteLinks()
 
 const commands = computed(() => {
-  const clone = links.value.repository
-    ? [`git clone ${links.value.repository}`, 'cd inbox-agent', 'mise install']
-    : ['mise install']
+  const clone = links.value.repository ? [`git clone ${links.value.repository}`, 'cd inbox-agent'] : []
   return {
-    compose: [...clone, 'mise exec -- task up'].join('\n'),
+    docker: [...clone, 'docker compose --profile app up --build --detach'].join('\n'),
+    podman: [...clone, 'podman compose --profile app up --build --detach'].join('\n'),
     helm: [
       'helm install inbox-agent oci://ghcr.io/ostendorf-cloud/charts/inbox-agent \\',
       '  --namespace inbox-agent --values values.yaml',
@@ -17,15 +15,21 @@ const commands = computed(() => {
   }
 })
 const ways = [
-  { value: 'compose', label: 'run.compose', note: 'run.composeNote' },
+  { value: 'docker', label: 'run.docker', note: 'run.composeNote' },
+  { value: 'podman', label: 'run.podman', note: 'run.composeNote' },
   { value: 'helm', label: 'run.helm', note: 'run.helmNote' },
 ] as const
 </script>
 
 <template>
-  <UiTabs default-value="compose">
-    <UiTabsList :aria-label="t('run.label')" class="mx-auto">
-      <UiTabsTrigger v-for="way in ways" :key="way.value" :value="way.value" class="px-4">
+  <UiTabs default-value="docker">
+    <UiTabsList :aria-label="t('run.label')" class="mx-auto h-auto max-w-full">
+      <UiTabsTrigger
+        v-for="way in ways"
+        :key="way.value"
+        :value="way.value"
+        class="min-h-11 px-2 whitespace-normal sm:px-4 sm:whitespace-nowrap"
+      >
         {{ t(way.label) }}
       </UiTabsTrigger>
     </UiTabsList>
