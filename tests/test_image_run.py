@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Elastic-2.0
 """Tests of the image run check, with the container engine replaced."""
 
+import fcntl
 import os
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock, call, patch
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -128,9 +130,14 @@ class StackTest(unittest.TestCase):
         for engine in ("docker", "podman"):
             with (
                 self.subTest(engine),
-                patch("image_run.subprocess.run") as run,
+                patch("image_run.run_stack_command") as run,
                 patch("image_run.wait_stack") as ready,
-                patch.dict(os.environ, COMPOSE_PROJECT_NAME="developer"),
+                patch.dict(
+                    os.environ,
+                    COMPOSE_PROJECT_NAME="developer",
+                    HTTP_PORT="18080",
+                    WEB_PORT="13000",
+                ),
             ):
                 run.return_value.returncode = 0
                 run.return_value.stdout = b"0\n"
@@ -148,6 +155,8 @@ class StackTest(unittest.TestCase):
                 self.assertIn("label=com.docker.compose.service=migrate", calls[1].args[0])
                 for invocation in calls:
                     self.assertEqual(invocation.kwargs["cwd"], ROOT)
+                    self.assertEqual(invocation.kwargs["env"]["HTTP_PORT"], "8080")
+                    self.assertEqual(invocation.kwargs["env"]["WEB_PORT"], "3000")
                     self.assertGreater(invocation.kwargs["timeout"], 0)
                     self.assertEqual(invocation.kwargs["env"]["COMPOSE_PROJECT_NAME"], project)
                 ready.assert_called_once()
@@ -156,8 +165,34 @@ class StackTest(unittest.TestCase):
                     lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
                     self.assertIn(" ".join(start), [line.strip() for line in lines], path)
 
+    def test_startup_timeout_stops_the_provider_before_cleanup(self) -> None:
+        with TemporaryDirectory() as directory:
+            lock = Path(directory) / "provider"
+            launcher = """
+import fcntl, os, sys, time
+if os.fork() == 0:
+    with open(sys.argv[1], "w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        file.write("started")
+        file.flush()
+        time.sleep(10)
+else:
+    os.wait()
+"""
+            start = [sys.executable, "-S", "-c", launcher, str(lock)]
+            cleanup = [sys.executable, "-S", "-c", "pass"]
+            with (
+                patch("image_run.compose_command", side_effect=[start, cleanup]),
+                patch("image_run.STARTUP_TIMEOUT", 2),
+                self.assertRaisesRegex(RuntimeError, "startup timed out"),
+            ):
+                image_run.check_stack("podman compose")
+            with lock.open(encoding="utf-8") as file:
+                self.assertEqual(file.read(), "started")
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
     def test_project_override_never_reaches_cleanup(self) -> None:
-        with patch("image_run.subprocess.run") as run, self.assertRaises(RuntimeError):
+        with patch("image_run.run_stack_command") as run, self.assertRaises(RuntimeError):
             image_run.check_stack("docker compose -p developer")
         run.assert_not_called()
 
@@ -171,7 +206,7 @@ class StackTest(unittest.TestCase):
         ):
             with (
                 self.subTest(reason),
-                patch("image_run.subprocess.run", side_effect=[*results, ok]) as run,
+                patch("image_run.run_stack_command", side_effect=[*results, ok]) as run,
             ):
                 with self.assertRaisesRegex(RuntimeError, reason) as error:
                     image_run.check_stack("docker compose")

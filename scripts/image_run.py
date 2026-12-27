@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import time
@@ -36,6 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "inbox-agent"
 IMAGE = f"localhost/{PROGRAM}-api:check"
 HTTP_PORT = 8080
+STARTUP_TIMEOUT = 900
 METRICS_PORT = 9090
 REQUIRED_LABELS = (
     "org.opencontainers.image.title",
@@ -238,26 +240,44 @@ def wait_stack(
     raise RuntimeError("Compose API or web app did not become ready in 60s")
 
 
+def run_stack_command(
+    command: list[str], *, cwd: Path, env: Mapping[str, str], timeout: int
+) -> subprocess.CompletedProcess[bytes]:
+    # Compose can launch a separate provider. Stop both before project teardown.
+    with subprocess.Popen(
+        command,
+        cwd=cwd,
+        env=env,
+        start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    ) as process:
+        try:
+            stdout, _ = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+            raise
+        return subprocess.CompletedProcess(command, process.returncode, stdout)
+
+
 def check_stack(compose: str) -> None:
     """Run the documented quick start with a fresh project and its own volumes."""
     # A CLI project flag would override COMPOSE_PROJECT_NAME, including during teardown.
     if shlex.split(compose)[1:] != ["compose"]:
         raise RuntimeError("expected an engine and compose without extra options")
     project = f"{PROGRAM}-check-{uuid.uuid4().hex}"
-    env = {**os.environ, "COMPOSE_PROJECT_NAME": project, "COMPOSE_FILE": "compose.yaml"}
+    env = {
+        **os.environ,
+        "COMPOSE_PROJECT_NAME": project,
+        "COMPOSE_FILE": "compose.yaml",
+        "HTTP_PORT": str(HTTP_PORT),
+        "WEB_PORT": "3000",
+    }
     engine = engine_of(compose)
 
     def execute(command: list[str], step: str, timeout: int) -> str:
         try:
-            result = subprocess.run(
-                command,
-                cwd=ROOT,
-                env=env,
-                timeout=timeout,
-                check=False,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-            )
+            result = run_stack_command(command, cwd=ROOT, env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise RuntimeError(f"Compose {step} timed out after {timeout}s") from None
         if result.returncode:
@@ -265,7 +285,7 @@ def check_stack(compose: str) -> None:
         return result.stdout.decode().strip()
 
     try:
-        execute(compose_command(compose, "up", "--build", "--detach"), "startup", 900)
+        execute(compose_command(compose, "up", "--build", "--detach"), "startup", STARTUP_TIMEOUT)
         # Query the engine so exited jobs are visible with either Compose provider.
         migration = execute(
             [
