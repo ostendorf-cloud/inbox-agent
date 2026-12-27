@@ -13,6 +13,8 @@ variables:
   privacy_hetzner_hosting: {type: text}
   privacy_cloudflare: {type: text}
   privacy_hetzner_mail: {type: text}
+  # A number of days, which the privacy page shows with the database copies at Hetzner.
+  privacy_hetzner_database_backup_days: {type: text}
   # The provider of the language model, which the privacy page names as the recipient.
   model_provider_name: {type: text}
   model_provider_country: {type: text}

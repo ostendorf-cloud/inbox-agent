@@ -115,6 +115,10 @@
     "privacyHetznerMail": {
       "type": "boolean"
     },
+    "privacyHetznerDatabaseBackupDays": {
+      "type": "integer",
+      "minimum": 0
+    },
     "operator": {
       "type": "object",
       "additionalProperties": false,

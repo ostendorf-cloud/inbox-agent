@@ -4,8 +4,8 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
 import { browserStorage, privacySections } from '../app/legal/text'
 
-// The server of this suite has an invented operator and model provider, and every privacy switch
-// is on. Every test fails on a console error or a warning, and a violation of the
+// The server of this suite has an invented operator and model provider, every privacy switch is on,
+// and the database copies are kept for 31 days. Every test fails on a console error or a warning, and a violation of the
 // Content-Security-Policy is one.
 const test = base.extend({
   page: async ({ page }, use) => {
@@ -28,6 +28,7 @@ const blocks = {
   'en-US': ['Hosting on a rented server', 'Delivery through Cloudflare', 'Server log files'],
   'de-DE': ['Hosting auf einem gemieteten Server', 'Auslieferung über Cloudflare', 'Server-Log-Dateien'],
 }
+const copies = { 'en-US': 'up to 31 days', 'de-DE': 'bis zu 31 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 /** The address of a page. The file server adds a slash to the address of a folder. */
 const address = (locale: string, path: string) => new RegExp(`/${locale}${path}/?$`)
@@ -96,6 +97,26 @@ for (const locale of locales) {
     for (const paragraph of browserStorage[locale]) {
       await expect(page.locator('section#local-storage')).toContainText(paragraph)
     }
+  })
+}
+
+for (const locale of locales) {
+  test(`the privacy page names the database copies once in ${locale}`, async ({ page }) => {
+    await page.goto(`/${locale}/privacy`)
+    await hydrated(page)
+    const section = page.locator('section#copies-at-hetzner')
+    await expect(section).toHaveCount(1)
+    await expect(section.locator('p')).toHaveCount(3)
+    await expect(section).toContainText(copies[locale])
+  })
+
+  test(`the privacy page names no copies without a number of days in ${locale}`, async ({ page }) => {
+    const server = `http://127.0.0.1:${process.env.E2E_LANDING_NO_COPIES_PORT}`
+    const response = await page.goto(`${server}/${locale}/privacy/`)
+    expect(await response!.text()).not.toContain('copies-at-hetzner')
+    await hydrated(page)
+    await expect(page.getByRole('main').getByText('Example Operator').first()).toBeVisible()
+    await expect(page.locator('#copies-at-hetzner')).toHaveCount(0)
   })
 }
 
