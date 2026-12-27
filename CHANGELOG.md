@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.2.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.1.0...v0.2.0) (2026-12-27)
+
+### Features
+
+- name the database copies at Hetzner on the privacy page ([#14](https://github.com/ostendorf-cloud/inbox-agent/pull/14))
+
 ## v0.1.0 (2026-12-27)
 
 ### Features
