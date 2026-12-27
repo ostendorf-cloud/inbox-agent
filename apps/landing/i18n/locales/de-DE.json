@@ -35,9 +35,10 @@
   },
   "run": {
     "label": "Wege, Inbox-Agent zu starten",
-    "compose": "Compose",
+    "docker": "Docker Compose",
+    "podman": "Podman Compose",
     "helm": "Helm",
-    "composeNote": "Startet mit erfundener Mail und mit Stubs für Anmeldung, Mailserver und Modell. Du brauchst mise und Podman oder Docker. Mit Docker hängst du COMPOSE=\"docker compose\" an den letzten Befehl an.",
+    "composeNote": "Du siehst erfundene Mails. Stubs ersetzen den Anmeldedienst, den Mailserver und das Modell.",
     "helmNote": "Schreibe values.yaml und lege die Secrets an, wie die Dokumentation es beschreibt."
   },
   "features": {

@@ -118,10 +118,14 @@ function withoutEmpty(html: string): string {
 
 createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
-  const file = await find(url.pathname)
+  // The image requires a repository URL. Exercise the component fallback in Nuxt's
+  // client-only entry so no prerendered repository links survive the empty setting.
+  const noRepository = url.searchParams.has('noRepository')
+  const file = await find(noRepository ? '/200.html' : url.pathname)
   const path = file ?? join(root, '404.html')
   let content: Buffer | string = await readFile(path)
   if (['.html', '.js', '.css', '.json', '.txt', '.xml'].includes(extname(path))) {
+    if (noRepository) content = content.toString().replaceAll('https://__ss_repository_url__.invalid', '')
     content = fill(settings.reduce((text, [from, to]) => text.replaceAll(from, to), content.toString()))
     content = withoutEmpty(content)
   }

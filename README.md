@@ -29,16 +29,30 @@ The source is available under the Elastic License 2.0.
 
 ## 🚀 Quick start
 
-To run it in a Kubernetes cluster, follow [Install Inbox-Agent with Helm](docs/01.getting-started/2.install-with-helm.md). To try it from the source, with invented mail and no outside account, you need [mise](https://mise.jdx.dev) and Podman.
+You need Git and either Docker with Compose or Podman with a Compose provider. Try Inbox-Agent with invented mail and no outside account.
 
 ```sh
 git clone https://github.com/ostendorf-cloud/inbox-agent.git
 cd inbox-agent
-mise install
-task up
+```
+
+Choose one command to start Inbox-Agent.
+
+Docker Compose
+
+```sh
+docker compose --profile app up --build --detach
+```
+
+Podman Compose
+
+```sh
+podman compose --profile app up --build --detach
 ```
 
 Open http://localhost:3000 and follow [Run Inbox-Agent](docs/01.getting-started/1.run-inbox-agent.md).
+
+For Kubernetes, follow [Install Inbox-Agent with Helm](docs/01.getting-started/2.install-with-helm.md).
 
 ## 📚 Documentation
 
@@ -46,7 +60,7 @@ The [documentation](docs/index.md) covers the first run, mailboxes, models, sett
 
 ## 🛠️ Development
 
-Run `task setup` once, then `task check` before every push. CONTRIBUTING.md has the rest.
+Install [mise](https://mise.jdx.dev). Run `task setup` once, then `task check` before every push. CONTRIBUTING.md has the rest.
 
 ## 📄 License
 

@@ -35,9 +35,10 @@
   },
   "run": {
     "label": "Ways to run Inbox-Agent",
-    "compose": "Compose",
+    "docker": "Docker Compose",
+    "podman": "Podman Compose",
     "helm": "Helm",
-    "composeNote": "Runs with invented mail and stubs for sign-in, mail server and model. You need mise and Podman or Docker. With Docker, add COMPOSE=\"docker compose\" to the last command.",
+    "composeNote": "Try Inbox-Agent with invented mail. Stubs take the place of the sign-in service, mail server and model.",
     "helmNote": "Write values.yaml and create the Secrets as the documentation describes."
   },
   "features": {
