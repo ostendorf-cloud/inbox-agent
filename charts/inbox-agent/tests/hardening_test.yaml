@@ -3,6 +3,8 @@ suite: container hardening switch
 templates:
   - templates/deployment-api.yaml
   - templates/deployment-app.yaml
+  - templates/deployment-landing.yaml
+  - templates/deployment-docs.yaml
   - templates/job-migrate.yaml
   - templates/tests/test-health.yaml
 values:
@@ -43,6 +45,42 @@ tests:
   - it: sets no security context on deployment-app with the hardening off and no values
     template: templates/deployment-app.yaml
     set: { api.hardeningEnabled: false, app.hardeningEnabled: false }
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
+
+  - it: hardens deployment-landing by default
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true }
+
+  - it: sets no security context on deployment-landing with the hardening off and no values
+    template: templates/deployment-landing.yaml
+    set: { landing.enabled: true, landing.ingressHost: landing.example.com, landing.hardeningEnabled: false }
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+      - notExists: { path: 'spec.template.spec.containers[0].securityContext' }
+
+  - it: hardens deployment-docs by default
+    template: templates/deployment-docs.yaml
+    set: { docs.enabled: true, docs.ingressHost: docs.example.com }
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value: { fsGroup: 65532, runAsGroup: 65532, runAsNonRoot: true, runAsUser: 65532, seccompProfile: { type: RuntimeDefault } }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] }, readOnlyRootFilesystem: true }
+
+  - it: sets no security context on deployment-docs with the hardening off and no values
+    template: templates/deployment-docs.yaml
+    set: { docs.enabled: true, docs.ingressHost: docs.example.com, docs.hardeningEnabled: false }
     asserts:
       - notExists: { path: spec.template.spec.securityContext }
       - notExists: { path: 'spec.template.spec.containers[0].securityContext' }

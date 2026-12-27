@@ -177,3 +177,87 @@ https://{{ required "set appUrl or app.ingressHost" .Values.app.ingressHost }}
     {{- toYaml . | nindent 4 }}
   {{- end }}
 {{- end }}
+
+{{/* The public address of the landing page. Never the default of its image, which is the address of the project. */}}
+{{- define "inbox-agent.landingUrl" -}}
+{{- if .Values.landing.publicUrl -}}
+{{- .Values.landing.publicUrl -}}
+{{- else -}}
+https://{{ required "set landing.publicUrl or landing.ingressHost" .Values.landing.ingressHost }}
+{{- end -}}
+{{- end }}
+
+{{- define "inbox-agent.docsUrl" -}}
+{{- if .Values.docs.publicUrl -}}
+{{- .Values.docs.publicUrl -}}
+{{- else -}}
+https://{{ required "set docs.publicUrl or docs.ingressHost" .Values.docs.ingressHost }}
+{{- end -}}
+{{- end }}
+
+{{/* "true" when the values are set without which the legal pages show no text, else empty. */}}
+{{- define "inbox-agent.operatorComplete" -}}
+{{- with .Values.operator -}}
+{{- if and .name .street .postalCode .city .email }}true{{ end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The links to the imprint and the privacy policy, for the three static sites: the own addresses,
+else the pages of the landing page once the operator is complete, else nothing.
+*/}}
+{{- define "inbox-agent.legalLinks" -}}
+{{- $pages := "" -}}
+{{- if and .Values.landing.enabled (include "inbox-agent.operatorComplete" .) -}}
+{{- $pages = include "inbox-agent.landingUrl" . | trimSuffix "/" -}}
+{{- end -}}
+{{- $imprint := .Values.imprintUrl -}}
+{{- if and (not $imprint) $pages -}}{{- $imprint = printf "%s/imprint" $pages -}}{{- end -}}
+{{- $privacy := .Values.privacyUrl -}}
+{{- if and (not $privacy) $pages -}}{{- $privacy = printf "%s/privacy" $pages -}}{{- end -}}
+{{- with $imprint }}
+- name: STATIC_SERVER_VAR_IMPRINT_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- with $privacy }}
+- name: STATIC_SERVER_VAR_PRIVACY_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+
+{{/*
+What the legal pages of the landing page show. The image takes any text of a privacy switch as on,
+also `false`, so a switch that is off gives no variable.
+*/}}
+{{- define "inbox-agent.legalVariables" -}}
+{{- if .Values.privacySelfHosting }}
+- name: STATIC_SERVER_VAR_PRIVACY_SELF_HOSTING
+  value: "true"
+{{- end }}
+{{- if .Values.privacyHetznerHosting }}
+- name: STATIC_SERVER_VAR_PRIVACY_HETZNER_HOSTING
+  value: "true"
+{{- end }}
+{{- if .Values.privacyCloudflare }}
+- name: STATIC_SERVER_VAR_PRIVACY_CLOUDFLARE
+  value: "true"
+{{- end }}
+{{- if .Values.privacyHetznerMail }}
+- name: STATIC_SERVER_VAR_PRIVACY_HETZNER_MAIL
+  value: "true"
+{{- end }}
+{{- with .Values.modelProvider.name }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.modelProvider.country }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY
+  value: {{ . | quote }}
+{{- end }}
+{{- range $key, $value := .Values.operator }}
+{{- with $value }}
+- name: STATIC_SERVER_VAR_OPERATOR_{{ $key | snakecase | upper }}
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -93,6 +93,7 @@ test('takes its links from the settings', async ({ page }) => {
     'href',
     'https://app.example.com',
   )
+  await expect(footer.getByRole('link', { name: 'Impressum' })).not.toHaveAttribute('target')
   await expect(footer.getByRole('link', { name: /Impressum/ })).toHaveAttribute(
     'href',
     'https://example.com/imprint',
@@ -116,6 +117,8 @@ test('switches the language and keeps the choice at the root address', async ({ 
   await page.getByRole('button', { name: 'Language: English' }).click()
   await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
   await expect(page).toHaveURL(/\/de-DE\/?$/)
+  expect(await page.evaluate(() => localStorage.getItem('ui-locale'))).toBe('de-DE')
+  expect(await page.context().cookies()).toEqual([])
   await page.goto('/')
   await expect(page).toHaveURL(/\/de-DE\/?$/)
 })

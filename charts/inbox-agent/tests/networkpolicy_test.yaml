@@ -3,6 +3,8 @@ suite: network policies
 templates:
   - templates/networkpolicy-api.yaml
   - templates/networkpolicy-app.yaml
+  - templates/networkpolicy-landing.yaml
+  - templates/networkpolicy-docs.yaml
   - templates/networkpolicy-migrate.yaml
 values:
   - ../ci/minimal-values.yaml
@@ -16,6 +18,8 @@ tests:
     templates:
       - templates/networkpolicy-api.yaml
       - templates/networkpolicy-app.yaml
+      - templates/networkpolicy-landing.yaml
+      - templates/networkpolicy-docs.yaml
       - templates/networkpolicy-migrate.yaml
     asserts:
       - hasDocuments: { count: 0 }
@@ -159,3 +163,19 @@ tests:
       - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
       - notExists: { path: spec.egress }
       - lengthEqual: { path: spec.ingress, count: 1 }
+
+  - it: allows the landing page ingress on the HTTP port and no egress
+    template: templates/networkpolicy-landing.yaml
+    set: { networkPolicyEnabled: true, landing.enabled: true }
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - notExists: { path: spec.egress }
+      - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }] }] }
+
+  - it: allows the documentation site ingress on the HTTP port and no egress
+    template: templates/networkpolicy-docs.yaml
+    set: { networkPolicyEnabled: true, docs.enabled: true }
+    asserts:
+      - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
+      - notExists: { path: spec.egress }
+      - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }] }] }

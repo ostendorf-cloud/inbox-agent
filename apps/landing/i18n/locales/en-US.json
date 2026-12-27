@@ -106,12 +106,22 @@
     "licenseLink": "License",
     "app": "Open the app",
     "imprint": "Imprint",
-    "privacy": "Privacy policy",
-    "newTab": "(opens in a new tab)"
+    "privacy": "Privacy policy"
   },
   "error": {
     "title": "This page does not exist",
     "text": "The address has no page on this site. Go to the start page and continue from there.",
     "home": "Go to the start page"
+  },
+  "imprint": {
+    "title": "Imprint",
+    "description": "Who is responsible for this website of Inbox-Agent and how to reach them."
+  },
+  "privacy": {
+    "title": "Privacy policy",
+    "description": "Which data the start page, the app and the documentation of Inbox-Agent process, and for how long."
+  },
+  "legal": {
+    "missing": "The operator of this installation has not entered the details for this page."
   }
 }

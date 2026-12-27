@@ -65,6 +65,54 @@ networkPolicyAiTo: []
 # -- More egress rules of the API, as complete `NetworkPolicy` `egress` entries, for example for an OTLP collector.
 networkPolicyExtraEgress: []
 
+# The imprint and the privacy policy. The web app, the landing page and the documentation link them.
+
+# -- Address of the imprint. Empty means the page of the landing page, when `landing.enabled` and the five required `operator` values are set, else no link.
+imprintUrl: ""
+# -- Address of the privacy policy. Empty means the page of the landing page, under the same condition as `imprintUrl`.
+privacyUrl: ""
+# -- The privacy page of the landing page says that you host on own hardware in Germany. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacySelfHosting: false
+# -- The privacy page says that you host on a rented server in the European Union. It wins over `privacySelfHosting`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacyHetznerHosting: false
+# -- The privacy page describes that requests pass through the proxy of Cloudflare. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacyCloudflare: false
+# -- The privacy page says that your mail server runs on a server rented from Hetzner Online GmbH. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+privacyHetznerMail: false
+# The operator that the imprint and the privacy page of the landing page name. The five first values are
+# required: without them both pages show their title and one sentence.
+operator:
+  # -- Name of the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  name: ""
+  # -- Street and house number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  street: ""
+  # -- Postal code. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  postalCode: ""
+  # -- City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  city: ""
+  # -- Email address. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  email: ""
+  # -- Country, shown in the English text only. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  country: ""
+  # -- Phone number. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  phone: ""
+  # -- Who represents the operator. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  representative: ""
+  # -- Register entry. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  register: ""
+  # -- VAT ID. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  vatId: ""
+  # -- Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  contentResponsible: ""
+  # -- Contact for data protection. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+  dataProtection: ""
+# The provider of the model. The privacy page of the landing page names it as the recipient of what the model gets.
+modelProvider:
+  # -- Name of the provider, for example the company that runs the model of `api.aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`.
+  name: ""
+  # -- Country of the provider or of where it processes. Shown only with a name. ASCII only.
+  country: ""
+
 # The API server.
 api:
   # -- Repository of the API image.
@@ -280,10 +328,180 @@ app:
 
   # -- A proxy in front of the web app ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
   behindTlsProxy: true
-  # -- Address of the imprint, which the web app links. Empty means no link.
-  imprintUrl: ""
-  # -- Address of the privacy policy, which the web app links. Empty means no link.
-  privacyUrl: ""
+
+# The landing page, a static site with the imprint and the privacy page.
+landing:
+  # -- Install the landing page.
+  enabled: false
+  # -- Repository of the landing page image.
+  imageRepository: "ghcr.io/ostendorf-cloud/inbox-agent-landing"
+  # -- Tag of the landing page image. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Digest of the landing page image, for example `sha256:...`. It replaces the tag.
+  imageDigest: ""
+  # -- Pull policy of the landing page image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of landing page pods.
+  replicaCount: 1
+  # -- More environment variables of the container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+
+  # -- Type of the Service.
+  serviceType: "ClusterIP"
+  # -- Port of the Service.
+  servicePort: 8080
+  # -- Annotations of the Service.
+  serviceAnnotations: {}
+
+  # -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+  hardeningEnabled: true
+  # -- Pod security context. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Container security context. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+  # -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod, added to the labels of the chart.
+  podLabels: {}
+  # -- Node selector of the pod.
+  nodeSelector: {}
+  # -- Affinity of the pod.
+  affinity: {}
+  # -- Tolerations of the pod.
+  tolerations: []
+  # -- Topology spread constraints of the pod.
+  topologySpreadConstraints: []
+  # -- Name of the PriorityClass of the pod. Empty sets none.
+  priorityClassName: ""
+  # -- More volumes of the pod, in the form of a pod `volumes` list.
+  extraVolumes: []
+  # -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+  extraVolumeMounts: []
+
+  # -- Create a ServiceAccount. The pod mounts no token.
+  serviceAccountCreate: true
+  # -- Name of the ServiceAccount. Empty means the name of the component.
+  serviceAccountName: ""
+  # -- Annotations of the ServiceAccount.
+  serviceAccountAnnotations: {}
+
+  # -- Create an Ingress. It needs `landing.ingressHost`.
+  ingressEnabled: false
+  # -- Class of the Ingress. Empty uses the default class of the cluster.
+  ingressClassName: ""
+  # -- Host name of the Ingress and the HTTPRoute.
+  ingressHost: ""
+  # -- Path of the Ingress and the HTTPRoute.
+  ingressPath: "/"
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  ingressAnnotations: {}
+  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+  ingressTlsSecret: ""
+
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `landing.ingressHost`.
+  httpRouteEnabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  httpRouteParentRefs: []
+  # -- Annotations of the HTTPRoute.
+  httpRouteAnnotations: {}
+
+  # -- A proxy in front of the landing page ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+
+  # -- Address of the landing page as browsers reach it (`STATIC_SERVER_PUBLIC_URL`). Empty means `https://` plus `landing.ingressHost`. One of both is required with `landing.enabled`.
+  publicUrl: ""
+  # -- Address of the documentation that the landing page links. Empty means the one of `docs`, when `docs.enabled`, else the default of the image.
+  docsUrl: ""
+  # -- Address of the source repository that the landing page links. Empty means the default of the image.
+  repositoryUrl: ""
+
+# The documentation site, a static site.
+docs:
+  # -- Install the documentation site.
+  enabled: false
+  # -- Repository of the documentation site image.
+  imageRepository: "ghcr.io/ostendorf-cloud/inbox-agent-docs"
+  # -- Tag of the documentation site image. Empty means the `appVersion` of the chart.
+  imageTag: ""
+  # -- Digest of the documentation site image, for example `sha256:...`. It replaces the tag.
+  imageDigest: ""
+  # -- Pull policy of the documentation site image.
+  imagePullPolicy: "IfNotPresent"
+  # -- Number of documentation site pods.
+  replicaCount: 1
+  # -- More environment variables of the container, in the form of a container `env` list. An entry may use `valueFrom`.
+  extraEnv: []
+
+  # -- Type of the Service.
+  serviceType: "ClusterIP"
+  # -- Port of the Service.
+  servicePort: 8080
+  # -- Annotations of the Service.
+  serviceAnnotations: {}
+
+  # -- Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are.
+  hardeningEnabled: true
+  # -- Pod security context. Used only with `hardeningEnabled: false`.
+  podSecurityContext: {}
+  # -- Container security context. Used only with `hardeningEnabled: false`.
+  securityContext: {}
+
+  # -- Resource requests and limits of the container. Empty by default, for example `{requests: {cpu: 50m, memory: 32Mi}, limits: {memory: 128Mi}}`.
+  resources: {}
+  # -- Annotations of the pod.
+  podAnnotations: {}
+  # -- Labels of the pod, added to the labels of the chart.
+  podLabels: {}
+  # -- Node selector of the pod.
+  nodeSelector: {}
+  # -- Affinity of the pod.
+  affinity: {}
+  # -- Tolerations of the pod.
+  tolerations: []
+  # -- Topology spread constraints of the pod.
+  topologySpreadConstraints: []
+  # -- Name of the PriorityClass of the pod. Empty sets none.
+  priorityClassName: ""
+  # -- More volumes of the pod, in the form of a pod `volumes` list.
+  extraVolumes: []
+  # -- More volume mounts of the container, in the form of a container `volumeMounts` list.
+  extraVolumeMounts: []
+
+  # -- Create a ServiceAccount. The pod mounts no token.
+  serviceAccountCreate: true
+  # -- Name of the ServiceAccount. Empty means the name of the component.
+  serviceAccountName: ""
+  # -- Annotations of the ServiceAccount.
+  serviceAccountAnnotations: {}
+
+  # -- Create an Ingress. It needs `docs.ingressHost`.
+  ingressEnabled: false
+  # -- Class of the Ingress. Empty uses the default class of the cluster.
+  ingressClassName: ""
+  # -- Host name of the Ingress and the HTTPRoute.
+  ingressHost: ""
+  # -- Path of the Ingress and the HTTPRoute.
+  ingressPath: "/"
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  ingressAnnotations: {}
+  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
+  ingressTlsSecret: ""
+
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `docs.ingressHost`.
+  httpRouteEnabled: false
+  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
+  httpRouteParentRefs: []
+  # -- Annotations of the HTTPRoute.
+  httpRouteAnnotations: {}
+
+  # -- A proxy in front of the documentation site ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`).
+  behindTlsProxy: true
+
+  # -- Address of the documentation site as browsers reach it (`STATIC_SERVER_PUBLIC_URL`). Empty means `https://` plus `docs.ingressHost`. One of both is required with `docs.enabled`.
+  publicUrl: ""
 
 # The migration of the database, a Job before an install and an upgrade. It takes the image, the
 # hardening, the labels, the volumes and the scheduling of `api`.

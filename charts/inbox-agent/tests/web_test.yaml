@@ -24,10 +24,41 @@ tests:
 
   - it: links the imprint and the privacy policy only when set
     template: templates/deployment-app.yaml
-    set: { app.imprintUrl: "https://example.com/imprint" }
+    set: { imprintUrl: "https://example.com/imprint" }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL }, any: true }
+
+  - it: links the pages of the landing page once the operator is complete
+    template: templates/deployment-app.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: example.com
+      operator: { name: Example Operator, street: Example Street 1, postalCode: "12345", city: Example City, email: legal@example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.com/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
+
+  - it: links no page without text, so no link with an incomplete operator
+    template: templates/deployment-app.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: example.com
+      operator: { name: Example Operator, street: Example Street 1, postalCode: "12345", city: Example City }
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL }, any: true }
+
+  - it: takes an explicit address before the page of the landing page
+    template: templates/deployment-app.yaml
+    set:
+      imprintUrl: "https://example.org/imprint"
+      landing.enabled: true
+      landing.ingressHost: example.com
+      operator: { name: Example Operator, street: Example Street 1, postalCode: "12345", city: Example City, email: legal@example.com }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_IMPRINT_URL, value: "https://example.org/imprint" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_PRIVACY_URL, value: "https://example.com/privacy" } }
 
   - it: can leave the web app out
     set:

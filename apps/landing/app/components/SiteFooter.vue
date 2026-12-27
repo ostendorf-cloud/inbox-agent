@@ -6,8 +6,8 @@ const links = useSiteLinks()
 const linkClass =
   'rounded-sm underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none'
 
-// The imprint and the privacy policy are hosted by the operator. They show when the settings of
-// the running image name them, and they are absent otherwise. What the file server can take out of
+// The imprint and the privacy policy are the pages of this site or own ones of the operator. They
+// show when the settings of the running image name them, and they are absent otherwise. What the file server can take out of
 // the page is rendered with v-for and not with v-if: only then the page it sends and the page the
 // browser renders agree.
 const legal = computed(() =>
@@ -55,9 +55,7 @@ const legalSettings = computed(() => legal.value.map((item) => item.href).join('
         >
           <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
             <li v-for="item in items" :key="item.href" :data-ss-any="item.href">
-              <a :class="linkClass" :href="item.href" target="_blank" rel="noopener noreferrer"
-                >{{ item.label }}<span class="sr-only"> {{ t('footer.newTab') }}</span></a
-              >
+              <a :class="linkClass" :href="item.href">{{ item.label }}</a>
             </li>
           </ul>
         </nav>

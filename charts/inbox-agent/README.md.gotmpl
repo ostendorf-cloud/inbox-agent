@@ -6,7 +6,7 @@
 
 {{ template "chart.homepageLine" . }}
 
-The chart installs the API server and the web app, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database, no sign-in provider and no model: you need a PostgreSQL 18 database with its [two roles](https://docs.inbox-agent.de/operations/database-roles) and an OpenID Connect client. The documentation site has an image of its own and is not part of the chart.
+The chart installs the API server and the web app, on request also the landing page and the documentation site, each as a Deployment with a Service, and runs the database migration as a Job before an install and before an upgrade. Both probes are on, the containers are hardened by default, and the chart can create Ingresses or Gateway API HTTPRoutes, ServiceAccounts and NetworkPolicies. It installs no database, no sign-in provider and no model: you need a PostgreSQL 18 database with its [two roles](https://docs.inbox-agent.de/operations/database-roles) and an OpenID Connect client.
 
 Create the four Secrets first. The values name them, and the chart never holds their content:
 
@@ -32,6 +32,10 @@ Notifications by web push are off until a Secret holds a VAPID key. Create it, t
 ```sh
 kubectl --namespace my-namespace create secret generic inbox-agent-vapid --from-literal=privateKey="$(openssl rand -base64 32)"
 ```
+
+Set `landing.enabled` and `docs.enabled` to install the landing page and the documentation site. Each needs `publicUrl` or `ingressHost`. The landing page has an imprint and a privacy page, filled by `operator`, the `privacy…` switches and `modelProvider`. Their legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
+
+An HTTPRoute needs `httpRouteParentRefs` of its component.
 
 The file `ci/minimal-values.yaml` in the source of the chart shows the values an install needs. The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them through the NetworkPolicy.
 
