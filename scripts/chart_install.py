@@ -215,6 +215,8 @@ ADDRESSES = (
     (API, "/readyz", "ready"),
     (WEB, "/config.json", f"http://{PUBLIC_HOST}"),
     (LANDING, "/en-US/imprint/", OPERATOR),
+    (LANDING, "/en-US/privacy/", "up to 31 days"),
+    (LANDING, "/de-DE/privacy/", "bis zu 31 Tage"),
     (DOCS, "/healthz", "ok"),
 )
 
@@ -258,6 +260,7 @@ def install_arguments() -> list[str]:
         "app.imageTag": "local",
         "app.imagePullPolicy": "Never",
         "landing.enabled": "true",
+        "privacyHetznerDatabaseBackupDays": "31",
         "landing.imageRepository": LANDING_IMAGE.rsplit(":", 1)[0],
         "landing.imageTag": "local",
         "landing.imagePullPolicy": "Never",

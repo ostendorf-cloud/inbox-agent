@@ -16,6 +16,9 @@ const root = fileURLToPath(new URL('../.output/public', import.meta.url))
 // that has none set.
 const bare = process.env.E2E_LANDING_BARE === '1'
 
+// A third one has the operator, but no number of days for the database copies.
+const noCopies = process.env.E2E_LANDING_NO_COPIES === '1'
+
 // The longer placeholder first: it holds the shorter one.
 const settings: [string, string][] = [
   ['https://__ss_origin__.invalid/__ss_base__', 'https://inbox-agent.de'],
@@ -27,9 +30,8 @@ const settings: [string, string][] = [
   ['/__ss_base__', ''],
 ]
 
-// The operator, the privacy switches and the model provider of the legal pages, all invented. The
-// bare server has none. It does not remove the element of an empty value as static-server does,
-// which the image shows.
+// The operator, the privacy values and the model provider of the legal pages, all invented. The
+// bare server has none.
 const values: Record<string, string> = {
   operator_name: 'Example Operator',
   operator_street: 'Example Street 1',
@@ -47,6 +49,7 @@ const values: Record<string, string> = {
   privacy_hetzner_hosting: 'on',
   privacy_cloudflare: 'on',
   privacy_hetzner_mail: 'on',
+  privacy_hetzner_database_backup_days: noCopies ? '' : '31',
   model_provider_name: 'Example Model Provider',
   model_provider_country: 'Exampleland',
 }
@@ -95,6 +98,24 @@ function policy(html: string): string {
   ].join('; ')
 }
 
+/** As static-server does: an element whose variables are all empty leaves the page, with what it holds. */
+function withoutEmpty(html: string): string {
+  for (;;) {
+    const start = /<([a-z]+)\b[^>]*\sdata-ss-any="\s*"[^>]*>/.exec(html)
+    if (!start) return html
+    let depth = 0
+    let end = html.length
+    for (const tag of html.slice(start.index).matchAll(new RegExp(`<(/?)${start[1]}\\b[^>]*>`, 'g'))) {
+      depth += tag[1] ? -1 : 1
+      if (depth === 0) {
+        end = start.index + tag.index + tag[0].length
+        break
+      }
+    }
+    html = html.slice(0, start.index) + html.slice(end)
+  }
+}
+
 createServer(async (request, response) => {
   const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
   const file = await find(url.pathname)
@@ -102,8 +123,7 @@ createServer(async (request, response) => {
   let content: Buffer | string = await readFile(path)
   if (['.html', '.js', '.css', '.json', '.txt', '.xml'].includes(extname(path))) {
     content = fill(settings.reduce((text, [from, to]) => text.replaceAll(from, to), content.toString()))
-    // As static-server does: an element whose addresses are all empty leaves the page.
-    content = content.replace(/<(li|nav)\b[^>]*\sdata-ss-any="\s*"[^>]*>[\s\S]*?<\/\1>/g, '')
+    content = withoutEmpty(content)
   }
   response.writeHead(file ? 200 : 404, {
     'Content-Type': types[extname(path)] ?? 'application/octet-stream',
