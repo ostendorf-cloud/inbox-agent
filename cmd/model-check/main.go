@@ -23,7 +23,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/inbox-agent/internal/config"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailstub"
@@ -101,7 +102,10 @@ func run(ctx context.Context, getenv config.Getenv, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	model := triage.NewWithEffort(ai.NewOpenAICompatible(ai.NewHTTPClient(), settings.BaseURL, settings.Model, settings.Key), settings.ReasoningEffort)
+	model, err := triage.ForCheck(settings)
+	if err != nil {
+		return err
+	}
 	if err := summaries(ctx, model, out); err != nil {
 		return err
 	}

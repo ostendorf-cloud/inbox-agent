@@ -82,8 +82,8 @@ func TestProposeAndSaveADraft(t *testing.T) {
 		t.Error(diff)
 	}
 	asked := e.model.asked()
-	if last := asked[len(asked)-1]; !strings.Contains(last.User, note) || !strings.Contains(last.User, "Lunch on Friday?") {
-		t.Errorf("the model got %q", last.User)
+	if last := asked[len(asked)-1]; !strings.Contains(last.Messages[1].Content, note) || !strings.Contains(last.Messages[1].Content, "Lunch on Friday?") {
+		t.Errorf("the model got %q", last.Messages[1].Content)
 	}
 	if len(e.mail.Saved()) != 0 {
 		t.Fatal("a proposal wrote into the mailbox")

@@ -13,10 +13,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	"github.com/google/uuid"
+	ai "github.com/ostendorf-cloud/ai-go"
 )
 
 // The size limits of a request. Ollama gives a card with less than 24 GiB 4k tokens of context,
@@ -51,15 +53,9 @@ const (
 //go:embed system.txt
 var system string
 
-var schema = json.RawMessage(`{"type":"object","additionalProperties":false,` +
-	`"required":["category","summary","action","folder"],"properties":{` +
-	`"category":{"type":"string","enum":["needs_you","info","newsletter","automated"]},` +
-	`"summary":{"type":"string","maxLength":400},` +
-	`"action":{"type":"string","enum":["none","archive","mark_read","move"]},` +
-	`"folder":{"type":"integer","minimum":0,"maximum":20}}}`)
-
 // Mail is what the model gets to see of one mail.
 type Mail struct {
+	Ticket        Ticket
 	SenderName    string
 	SenderAddress string
 	Subject       string
@@ -73,6 +69,7 @@ type Mail struct {
 
 // Verdict is a checked answer.
 type Verdict struct {
+	Model    string
 	Category string
 	Summary  string
 	Action   string
@@ -80,17 +77,18 @@ type Verdict struct {
 	Folder string
 }
 
-// Model answers a request. *ai.OpenAICompatible is one.
+// Model answers a request.
 type Model interface {
 	Complete(ctx context.Context, req ai.Request) (string, error)
 	Model() string
 }
 
-// Triage asks the model, one request at a time in the whole process, because a model on one card
-// answers one request at a time.
+// Triage serializes calls to the installation model and separately to each personal model.
 type Triage struct {
-	model           Model
-	reasoningEffort string
+	model    Model
+	Manager  Manager
+	mu       sync.Mutex
+	personal map[uuid.UUID]*personalTurn
 	// turn holds one token while nobody asks. urgent has no buffer: only a waiting reply takes
 	// from it.
 	turn, urgent chan struct{}
@@ -98,25 +96,73 @@ type Triage struct {
 
 // New builds a Triage.
 func New(model Model) *Triage {
-	return NewWithEffort(model, "")
-}
-
-// NewWithEffort sets the optional reasoning effort for summaries only.
-func NewWithEffort(model Model, effort string) *Triage {
-	t := &Triage{model: model, reasoningEffort: effort, turn: make(chan struct{}, 1), urgent: make(chan struct{})}
+	t := &Triage{model: model, personal: make(map[uuid.UUID]*personalTurn), turn: make(chan struct{}, 1), urgent: make(chan struct{})}
 	t.turn <- struct{}{}
 	return t
 }
 
-// wait takes the turn. A summary passes a nil channel for urgent.
-func (t *Triage) wait(ctx context.Context, urgent <-chan struct{}) error {
+type personalTurn struct {
+	busy  chan struct{}
+	users int
+}
+
+var errBusy = errors.New("personal model busy")
+
+type callKind int
+
+const (
+	summary callKind = iota
+	reply
+	probe
+)
+
+// acquire gives replies priority on the shared model. A mailbox worker never
+// waits behind another call to the same personal model.
+func (t *Triage) acquire(ctx context.Context, ticket Ticket, kind callKind) (func(), error) {
+	if ticket.personal {
+		return t.acquirePersonal(ctx, ticket.user, kind != summary)
+	}
+	var urgent <-chan struct{}
+	if kind == reply {
+		urgent = t.urgent
+	}
 	select {
 	case <-urgent:
 	case <-t.turn:
 	case <-ctx.Done():
-		return ctx.Err()
+		return nil, ctx.Err()
 	}
-	return nil
+	return t.release, nil
+}
+
+func (t *Triage) acquirePersonal(ctx context.Context, user uuid.UUID, wait bool) (func(), error) {
+	t.mu.Lock()
+	turn := t.personal[user]
+	if turn == nil {
+		turn = &personalTurn{busy: make(chan struct{}, 1)}
+		t.personal[user] = turn
+	} else if !wait {
+		t.mu.Unlock()
+		return nil, errBusy
+	}
+	turn.users++
+	t.mu.Unlock()
+
+	leave := func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		turn.users--
+		if turn.users == 0 {
+			delete(t.personal, user)
+		}
+	}
+	select {
+	case turn.busy <- struct{}{}:
+		return func() { <-turn.busy; leave() }, nil
+	case <-ctx.Done():
+		leave()
+		return nil, ctx.Err()
+	}
 }
 
 // release hands the turn to a waiting reply, or puts it back.
@@ -140,19 +186,22 @@ func (t *Triage) Ask(ctx context.Context, m Mail) (Verdict, error) {
 // AskWithCutoffs reports each truncated call, including one recovered by the retry.
 func (t *Triage) AskWithCutoffs(ctx context.Context, m Mail, cutOff func()) (Verdict, error) {
 	req := Request(m)
-	req.ReasoningEffort = t.reasoningEffort
+
 	for {
-		if err := t.wait(ctx, nil); err != nil {
+		release, err := t.acquire(ctx, m.Ticket, summary)
+		if err != nil {
 			return Verdict{}, err
 		}
 		if err := ctx.Err(); err != nil {
-			t.release()
+			release()
 			return Verdict{}, err
 		}
-		text, err := t.model.Complete(ctx, req)
-		t.release()
+		text, name, err := t.complete(ctx, m.Ticket, req)
+		release()
 		if err == nil {
-			return parse(text, m)
+			v, err := parse(text, m)
+			v.Model = name
+			return v, err
 		}
 		if !errors.Is(err, ai.ErrTruncated) {
 			return Verdict{}, err
@@ -211,7 +260,7 @@ func Request(m Mail) ai.Request {
 	fmt.Fprintf(&b, "\n%s\nFrom: %s\nDate: %s\nSubject: %s\n\n%s\n%s\n", opening,
 		line(m.SenderName+" <"+m.SenderAddress+">", maxSenderBytes), m.Date.Format("Monday, 2006-01-02 15:04"),
 		line(m.Subject, maxSubjectBytes), cut(neutral.Replace(m.Text), maxTextBytes), closing)
-	return ai.Request{System: system, User: b.String(), MaxTokens: maxAnswerTokens, Schema: schema}
+	return request(system, b.String(), maxAnswerTokens, "summary", map[string]string{"category": "string", "summary": "string", "action": "string", "folder": "integer"})
 }
 
 // unfence removes the code block that small models like to wrap the object in.

@@ -26,6 +26,11 @@ const locked = computed(
   () => saving.value || proposing.value || text.value.trim() === '' || text.value === saved.value?.text,
 )
 // These two are set on the page of the mailboxes.
+const toSettings = computed(
+  () =>
+    failure.value instanceof ApiError &&
+    ['model_budget', 'model_disabled'].includes(failure.value.code ?? ''),
+)
 const toMailboxes = computed(
   () =>
     failure.value instanceof ApiError &&
@@ -133,6 +138,9 @@ async function save() {
       <CircleAlert />
       <UiAlertDescription>
         <p>{{ t(errorMessageKey(failure)) }}</p>
+        <NuxtLink v-if="toSettings" :to="localePath('/settings')" class="underline">
+          {{ t('nav.settings') }}
+        </NuxtLink>
         <NuxtLink v-if="toMailboxes" :to="localePath('/mailboxes')" class="underline">
           {{ t('day.empty.action') }}
         </NuxtLink>

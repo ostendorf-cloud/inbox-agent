@@ -248,8 +248,8 @@ func TestAutomaticMailDoesNotTakeThePlaceOfPeople(t *testing.T) {
 	e.drain()
 
 	asked := e.model.asked()
-	if len(asked) != 4 || !strings.Contains(asked[0].User, "Subject: Person") || !strings.Contains(asked[1].User, "Subject: Person") {
-		t.Fatalf("%d requests, first %q", len(asked), asked[0].User)
+	if len(asked) != 4 || !strings.Contains(asked[0].Messages[1].Content, "Subject: Person") || !strings.Contains(asked[1].Messages[1].Content, "Subject: Person") {
+		t.Fatalf("%d requests, first %q", len(asked), asked[0].Messages[1].Content)
 	}
 	day := c.day()
 	if len(day.Lists) != 1 || day.Lists[0].Count != 250 || day.Lists[0].ListId != "project.example.github.com" {

@@ -19,7 +19,6 @@ import (
 
 	"go.opentelemetry.io/otel"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
 	"github.com/ostendorf-cloud/inbox-agent/internal/auth"
 	"github.com/ostendorf-cloud/inbox-agent/internal/config"
 	"github.com/ostendorf-cloud/inbox-agent/internal/db"
@@ -28,6 +27,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/httpserver"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/metrics"
+	"github.com/ostendorf-cloud/inbox-agent/internal/models"
 	"github.com/ostendorf-cloud/inbox-agent/internal/push"
 	"github.com/ostendorf-cloud/inbox-agent/internal/seal"
 	"github.com/ostendorf-cloud/inbox-agent/internal/telemetry"
@@ -179,11 +179,12 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	})
 	bus := events.NewBus(pool, logger)
 	dialer := &mailbox.Dialer{PrivateHosts: service.PrivateMailHosts, Roots: service.MailRoots}
-	var model *triage.Triage
-	if service.AI.BaseURL != "" {
-		model = triage.NewWithEffort(ai.NewOpenAICompatible(ai.NewHTTPClient(), service.AI.BaseURL, service.AI.Model, service.AI.Key), service.AI.ReasoningEffort)
-		logger.InfoContext(ctx, "mails are summarized by a model", "model", service.AI.Model)
+	manager, err := models.New(ctx, pool, service.AI, service.EncryptionKey)
+	if err != nil {
+		return err
 	}
+	defer manager.Close()
+	model := triage.NewManaged(manager)
 	var sender *push.Sender
 	if service.Push.PrivateKey != "" {
 		if sender, err = push.New(push.Options{PrivateKey: service.Push.PrivateKey, Subject: service.Push.Subject}); err != nil {

@@ -44,6 +44,8 @@ People who get many mails, much of it from programs, and who run the service the
 - Remembered folders stay until replaced or the mailbox is removed.
 - Rules stay until they are deleted, because the person wrote them.
 - Suggestions are counted by code, not by the model, and apply only after a click.
+- Mail processing starts off for everyone. Each person approves the disclosed model for summaries and replies. A personal model takes priority where allowed. A new destination needs fresh approval. Tests use invented data.
+- The operator can restrict the shared model by account and set a daily token allowance per person. A personal provider can process abroad under the person’s contract.
 - A model reads mail written by strangers. Its answer is checked and only ever becomes a proposal.
 - Nothing in a mailbox changes without a click of its owner, except by a rule that its owner switched on. Deleting always needs a click. [Why](decisions/0002-let-a-rule-act-after-a-switch.md).
 - Mail of people goes before mail of programs.

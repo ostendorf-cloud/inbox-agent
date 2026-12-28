@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -23,9 +22,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/auth"
+	"github.com/ostendorf-cloud/inbox-agent/internal/config"
 	"github.com/ostendorf-cloud/inbox-agent/internal/db"
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/dbtest"
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
@@ -33,6 +34,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailstub"
 	"github.com/ostendorf-cloud/inbox-agent/internal/metrics"
+	"github.com/ostendorf-cloud/inbox-agent/internal/models"
 	"github.com/ostendorf-cloud/inbox-agent/internal/oidcstub"
 	"github.com/ostendorf-cloud/inbox-agent/internal/push"
 	"github.com/ostendorf-cloud/inbox-agent/internal/seal"
@@ -130,7 +132,7 @@ func (f *fakeModel) Complete(ctx context.Context, req ai.Request) (string, error
 	select {
 	case <-time.After(delay):
 	case <-ctx.Done():
-		return "", &ai.ProviderError{Err: ctx.Err()}
+		return "", ctx.Err()
 	}
 	f.mu.Lock()
 	meanwhile := f.meanwhile
@@ -143,7 +145,7 @@ func (f *fakeModel) Complete(ctx context.Context, req ai.Request) (string, error
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, req)
 	if f.down {
-		return "", &ai.ProviderError{Err: errors.New("the request failed")}
+		return "", ai.ErrProvider
 	}
 	if f.content == "cut off" || (f.content == "retry" && req.MaxTokens == 800) {
 		return "", ai.ErrTruncated
@@ -151,16 +153,16 @@ func (f *fakeModel) Complete(ctx context.Context, req ai.Request) (string, error
 	if f.content != "" && f.content != "retry" {
 		return f.content, nil
 	}
-	if strings.Contains(string(req.Schema), `"reply"`) {
+	if req.Schema.Name == "reply" {
 		return `{"reply":"` + proposed + `"}`, nil
 	}
 	answer := map[string]any{"category": "info", "summary": "A summary.", "action": "archive", "folder": 0}
 	switch {
-	case strings.Contains(req.User, "Subject: Question"):
+	case strings.Contains(req.Messages[1].Content, "Subject: Question"):
 		answer["category"], answer["action"] = "needs_you", "archive"
-	case strings.Contains(req.User, "Subject: Report"):
+	case strings.Contains(req.Messages[1].Content, "Subject: Report"):
 		answer["category"], answer["action"] = "automated", "mark_read"
-	case strings.Contains(req.User, "Subject: Bill"):
+	case strings.Contains(req.Messages[1].Content, "Subject: Bill"):
 		answer["action"], answer["folder"] = "move", 1
 	}
 	raw, _ := json.Marshal(answer)
@@ -198,6 +200,7 @@ type env struct {
 }
 
 type options struct {
+	policy  *config.AI
 	daily   int
 	allowed []string
 	mail    mailstub.Options
@@ -279,7 +282,14 @@ func newEnv(t *testing.T, o options) *env {
 		AllowedEmails: o.allowed, PublicURL: apiURL, SessionTTL: 10000 * time.Hour, Now: e.clock.Now,
 	})
 	var model *triage.Triage
-	if !o.noModel {
+	if o.policy != nil {
+		manager, err := models.New(t.Context(), e.app, *o.policy, make([]byte, 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(manager.Close)
+		model = triage.NewManaged(manager)
+	} else if !o.noModel {
 		model = triage.New(e.model)
 	}
 	e.push = newPushService(t)

@@ -62,6 +62,10 @@ networkPolicyPushTo:
 networkPolicyOidcTo: []
 # -- Peers of the model on the port of `api.aiBaseUrl`. Used only with that address. Empty allows every destination.
 networkPolicyAiTo: []
+# -- Additional peers for personal HTTPS providers. Empty adds no egress rule.
+networkPolicyOwnAiTo: []
+# -- TCP port for those peers.
+networkPolicyOwnAiPort: 443
 # -- More egress rules of the API, as complete `NetworkPolicy` `egress` entries, for example for an OTLP collector.
 networkPolicyExtraEgress: []
 
@@ -230,15 +234,21 @@ api:
   mailCaConfigMapName: ""
   # -- Key in that ConfigMap.
   mailCaConfigMapKey: "ca.crt"
-  # -- Address of an OpenAI compatible API (`INBOX_AGENT_AI_BASE_URL`), for example `https://llm.example.com/v1`. Empty means that no mail goes to a model.
+  # -- Address of an OpenAI compatible API (`INBOX_AGENT_AI_BASE_URL`), for example `https://llm.example.com/v1`. Empty disables the shared model.
   aiBaseUrl: ""
+  # -- Allow people to connect their own public HTTPS provider. Processing starts off.
+  aiAllowOwn: true
+  # -- Accounts allowed to use the shared model. Empty allows every signed-in person.
+  aiAllowedEmails: []
+  # -- Shared tokens per person and UTC day. Empty means unlimited, "0" prevents spending.
+  aiDailyTokens: ""
   # -- Name of the model (`INBOX_AGENT_AI_MODEL`). Required with `api.aiBaseUrl`.
   aiModel: ""
   # -- Reasoning effort for summaries (INBOX_AGENT_AI_REASONING_EFFORT). Empty omits the field. Set low or none only on supported models.
   aiReasoningEffort: ""
-  # -- Most mails of one person and day that the model summarizes (`INBOX_AGENT_AI_DAILY_MESSAGES`), 0 to 100000. Replies a person asks for do not count. Used with `api.aiBaseUrl`.
+  # -- Most mails of one person and day that the model summarizes (`INBOX_AGENT_AI_DAILY_MESSAGES`), 0 to 100000. Replies a person asks for do not count.
   aiDailyMessages: 300
-  # -- How long a proposed reply waits for the model (`INBOX_AGENT_AI_REPLY_TIMEOUT`), `1s` to `90s`. Summaries are not affected. Empty uses the default of the server. Used with `api.aiBaseUrl`.
+  # -- How long a proposed reply waits for the model (`INBOX_AGENT_AI_REPLY_TIMEOUT`), `1s` to `90s`. Summaries are not affected. Empty uses the default of the server.
   aiReplyTimeout: ""
   # -- Name of the existing Secret with the key of the model API (`INBOX_AGENT_AI_API_KEY`). Empty sends no key.
   aiApiKeySecretName: ""

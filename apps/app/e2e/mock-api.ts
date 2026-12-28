@@ -39,6 +39,18 @@ const appOrigin = process.env.E2E_APP_ORIGIN ?? 'http://127.0.0.1:4191'
 const self = `http://127.0.0.1:${port}`
 const cookie = 'mock_session'
 
+let personal:
+  | {
+      name: string
+      protocol: string
+      endpoint: string
+      provider: string
+      id: string
+      hasKey: boolean
+      eligible: boolean
+      country: string
+    }
+  | undefined
 let state: State = seed()
 let counter = 50_000
 let calls: { method: string; path: string; body: unknown }[] = []
@@ -139,6 +151,7 @@ createServer(async (request, response) => {
   if (path.startsWith('/__mock/')) {
     const action = path.slice('/__mock/'.length)
     if (action === 'reset') {
+      personal = undefined
       state = seed()
       calls = []
     }
@@ -217,6 +230,44 @@ createServer(async (request, response) => {
   if (!request.headers.cookie?.includes(`${cookie}=1`)) return problem(response, 401, 'unauthenticated')
 
   const body = method === 'POST' || method === 'PUT' || method === 'PATCH' ? await read(request) : {}
+  if (path.startsWith('/v1/me/model')) {
+    const operator = {
+      id: 'shared',
+      protocol: 'openai',
+      endpoint: 'http://localhost/v1',
+      name: 'Shared',
+      provider: 'Example Provider',
+      country: 'DE',
+      eligible: true,
+      hasKey: false,
+    }
+    if (path.endsWith('/approval')) state.me.model_configured = method === 'PUT'
+    else if (path.endsWith('/model') && method !== 'GET') {
+      state.me.model_configured = false
+      personal =
+        method === 'DELETE'
+          ? undefined
+          : {
+              id: 'personal',
+              protocol: String(body.protocol),
+              endpoint: String(body.endpoint),
+              name: String(body.name),
+              provider: new URL(String(body.endpoint)).host,
+              country: '',
+              hasKey: true,
+              eligible: true,
+            }
+    }
+    return send(response, 200, {
+      enabled: state.me.model_configured,
+      allowOwn: true,
+      exhausted: false,
+      operator,
+      own: personal,
+      effective: personal?.id ?? operator.id,
+      diagnostic: path.endsWith('/test') ? 'success' : undefined,
+    })
+  }
   if (method !== 'GET') calls.push({ method, path, body })
 
   if (path === '/v1/auth/logout') {

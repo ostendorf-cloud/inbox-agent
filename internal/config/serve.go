@@ -9,12 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/seal"
 	"github.com/ostendorf-cloud/inbox-agent/internal/secret"
@@ -22,6 +24,8 @@ import (
 
 // The defaults of the settings of the service.
 const (
+	// MaxModelName matches the model column of messages.
+	MaxModelName        = 200
 	DefaultSessionTTL   = 7 * 24 * time.Hour
 	DefaultDBWait       = time.Minute
 	DefaultSyncInterval = 15 * time.Minute
@@ -46,12 +50,16 @@ type Push struct {
 	Subject string
 }
 
-// AI says which model is asked. An empty BaseURL means that no mail goes to a model.
+// AI says which model is asked. BaseURL configures only the shared model.
 type AI struct {
-	ReasoningEffort string
-	BaseURL         string
-	Model           string
-	Key             secret.String
+	ReasoningEffort   string
+	AllowOwn          bool
+	AllowedEmails     []string
+	DailyTokens       *int64
+	Provider, Country string
+	BaseURL           string
+	Model             string
+	Key               secret.String
 	// DailyMessages is the most mails of one person and day.
 	DailyMessages int
 	// ReplyTimeout is how long a proposed reply waits for the model. Summaries have their own limit.
@@ -143,6 +151,44 @@ func (r *reader) model() AI {
 	if s.ReasoningEffort != "" && s.ReasoningEffort != "low" && s.ReasoningEffort != "none" {
 		r.fail("AI_REASONING_EFFORT", "want low, none or an empty value")
 	}
+	s.AllowOwn = true
+	switch r.value("AI_ALLOW_OWN") {
+	case "false":
+		s.AllowOwn = false
+	case "", "true":
+	default:
+		r.fail("AI_ALLOW_OWN", "want true or false")
+	}
+	s.Provider = r.value("AI_PROVIDER")
+	s.Country = r.value("AI_COUNTRY")
+	s.AllowedEmails = r.list("AI_ALLOWED_EMAILS")
+	if r.value("AI_ALLOWED_EMAILS") != "" && len(s.AllowedEmails) == 0 {
+		r.fail("AI_ALLOWED_EMAILS", "want email addresses")
+	}
+	for i, v := range s.AllowedEmails {
+		if parsed, err := mail.ParseAddress(v); err != nil || parsed.Address != v {
+			r.fail("AI_ALLOWED_EMAILS", "want email addresses")
+		}
+		s.AllowedEmails[i] = strings.ToLower(v)
+	}
+	if v := r.value("AI_DAILY_TOKENS"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			r.fail("AI_DAILY_TOKENS", "want a nonnegative integer")
+		}
+		s.DailyTokens = &n
+	}
+	s.ReplyTimeout = r.duration("AI_REPLY_TIMEOUT", DefaultAIReplyTimeout, time.Second, 90*time.Second)
+	if v := r.value("AI_DAILY_MESSAGES"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 100000 {
+			r.fail("AI_DAILY_MESSAGES", "want a number from 0 to 100000")
+		}
+		s.DailyMessages = n
+	}
+	if utf8.RuneCountInString(s.Model) > MaxModelName {
+		r.fail("AI_MODEL", "want at most %d characters", MaxModelName)
+	}
 	if s.BaseURL == "" {
 		return s
 	}
@@ -153,14 +199,6 @@ func (r *reader) model() AI {
 	// The address can hold a password, so no error repeats it.
 	if u, err := url.Parse(s.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		r.fail("AI_BASE_URL", "want an address such as https://llm.example.com/v1")
-	}
-	s.ReplyTimeout = r.duration("AI_REPLY_TIMEOUT", DefaultAIReplyTimeout, time.Second, 90*time.Second)
-	if v := r.value("AI_DAILY_MESSAGES"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 || n > 100000 {
-			r.fail("AI_DAILY_MESSAGES", "want a number from 0 to 100000, got %q", v)
-		}
-		s.DailyMessages = n
 	}
 	return s
 }
@@ -256,7 +294,7 @@ func (r *reader) duration(name string, fallback, minimum, maximum time.Duration)
 	}
 	d, err := time.ParseDuration(v)
 	if err != nil || d < minimum || d > maximum {
-		r.fail(name, "want a duration from %s to %s, got %q", minimum, maximum, v)
+		r.fail(name, "want a duration from %s to %s", minimum, maximum)
 		return fallback
 	}
 	return d

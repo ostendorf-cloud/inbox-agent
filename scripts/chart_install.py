@@ -122,6 +122,13 @@ callback=$(redirect "$login")
 req --output /dev/null "$callback"
 req --fail --output /dev/null "$api/v1/me"
 echo "signed in"
+req --fail --output /tmp/model "$api/v1/me/model"
+grep -q '"enabled":false' /tmp/model
+selection=$(sed -n 's/.*"effective":"\\([a-f0-9]*\\)".*/\\1/p' /tmp/model)
+test -n "$selection"
+req --fail --output /dev/null --request PUT --header 'Origin: {APP_URL}' \
+  --header 'Content-Type: application/json' --data '{{"selection":"'"$selection"'"}}' \
+  "$api/v1/me/model/approval"
 status=$(req --output /tmp/mailbox --write-out '%{{http_code}}' \
   --header 'Origin: {APP_URL}' --header 'Content-Type: application/json' \
   --data '{{"name":"Stub","host":"{MAIL_HOST}","port":993,"security":"tls",\

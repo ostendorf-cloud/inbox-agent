@@ -67,18 +67,18 @@ tests:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_BASE_URL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_MODEL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_API_KEY }, any: true }
-      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_MESSAGES }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_MESSAGES, value: "300" } }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REPLY_TIMEOUT }, any: true }
       - notExists: { path: spec.template.spec.volumes }
 
-  - it: has no AI variable without an address, whatever else is set
+  - it: applies limits without a shared address
     set: { api.aiModel: local, api.aiApiKeySecretName: ai, api.aiDailyMessages: 5, api.aiReplyTimeout: 60s }
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_BASE_URL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_MODEL }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_API_KEY }, any: true }
-      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_MESSAGES }, any: true }
-      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REPLY_TIMEOUT }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_MESSAGES, value: "5" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REPLY_TIMEOUT, value: "60s" } }
 
   - it: sets the wait for a reply only when it has a value
     set: { api.aiBaseUrl: "http://llm.example.com/v1", api.aiModel: local, api.aiReplyTimeout: "" }
@@ -146,3 +146,22 @@ tests:
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_PUBLIC_URL, value: "https://api.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_APP_URL, value: "https://app.example.com" } }
+
+  - it: keeps the provider location as display text
+    set: { api.aiBaseUrl: "https://llm.example.com/v1", api.aiModel: demo, modelProvider.country: "Germany or Finland" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_COUNTRY, value: "Germany or Finland" } }
+
+  - it: leaves the shared token allowance unlimited by default
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "" } }
+
+  - it: keeps a zero token allowance
+    set: { api.aiDailyTokens: 0 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "0" } }
+
+  - it: renders a million tokens in decimal
+    set: { api.aiDailyTokens: 1000000 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "1000000" } }

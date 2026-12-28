@@ -12,7 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
 )
 
 // The size limits of a request for a reply, for the same 4k tokens of context as a summary.
@@ -28,9 +28,6 @@ const (
 //go:embed reply.txt
 var replySystem string
 
-var replySchema = json.RawMessage(`{"type":"object","additionalProperties":false,` +
-	`"required":["reply"],"properties":{"reply":{"type":"string","maxLength":4000}}}`)
-
 // The note of the person is between these lines.
 const (
 	noteOpening = "<<<NOTE"
@@ -39,6 +36,7 @@ const (
 
 // ReplyMail is what the model gets to see to propose a reply.
 type ReplyMail struct {
+	Ticket        Ticket
 	SenderName    string
 	SenderAddress string
 	Subject       string
@@ -61,18 +59,22 @@ func ReplyRequest(m ReplyMail) ai.Request {
 	fmt.Fprintf(&b, "%s\nFrom: %s\nDate: %s\nSubject: %s\n\n%s\n%s\n", opening,
 		line(m.SenderName+" <"+m.SenderAddress+">", maxSenderBytes), m.Date.Format("Monday, 2006-01-02 15:04"),
 		line(m.Subject, maxSubjectBytes), cut(neutral.Replace(m.Text), maxReplyTextBytes), closing)
-	return ai.Request{System: replySystem, User: b.String(), MaxTokens: maxReplyTokens, Schema: replySchema}
+	return request(replySystem, b.String(), maxReplyTokens, "reply", map[string]string{"reply": "string"})
 }
 
 // Reply asks the model for the text of a reply. A person waits for it, so it takes the next turn,
 // before every waiting summary. The error is ai.ErrProvider when no answer came and ai.ErrAnswer
 // when the answer cannot be used.
 func (t *Triage) Reply(ctx context.Context, m ReplyMail) (string, error) {
-	if err := t.wait(ctx, t.urgent); err != nil {
+	release, err := t.acquire(ctx, m.Ticket, reply)
+	if err != nil {
 		return "", err
 	}
-	defer t.release()
-	text, err := t.model.Complete(ctx, ReplyRequest(m))
+	defer release()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	text, _, err := t.complete(ctx, m.Ticket, ReplyRequest(m))
 	if err != nil {
 		return "", err
 	}

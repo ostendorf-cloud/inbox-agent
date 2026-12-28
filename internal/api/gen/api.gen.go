@@ -302,6 +302,87 @@ func (e MessageState) Valid() bool {
 	}
 }
 
+// Defines values for ModelEntryProtocol.
+const (
+	ModelEntryProtocolClaude ModelEntryProtocol = "claude"
+	ModelEntryProtocolOpenai ModelEntryProtocol = "openai"
+)
+
+// Valid indicates whether the value is a known member of the ModelEntryProtocol enum.
+func (e ModelEntryProtocol) Valid() bool {
+	switch e {
+	case ModelEntryProtocolClaude:
+		return true
+	case ModelEntryProtocolOpenai:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelSelectionProtocol.
+const (
+	ModelSelectionProtocolClaude ModelSelectionProtocol = "claude"
+	ModelSelectionProtocolOpenai ModelSelectionProtocol = "openai"
+)
+
+// Valid indicates whether the value is a known member of the ModelSelectionProtocol enum.
+func (e ModelSelectionProtocol) Valid() bool {
+	switch e {
+	case ModelSelectionProtocolClaude:
+		return true
+	case ModelSelectionProtocolOpenai:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ModelStateDiagnostic.
+const (
+	Budget         ModelStateDiagnostic = "budget"
+	Inconclusive   ModelStateDiagnostic = "inconclusive"
+	InvalidAddress ModelStateDiagnostic = "invalidAddress"
+	Limited        ModelStateDiagnostic = "limited"
+	Refused        ModelStateDiagnostic = "refused"
+	Schema         ModelStateDiagnostic = "schema"
+	Success        ModelStateDiagnostic = "success"
+	Tools          ModelStateDiagnostic = "tools"
+	Truncated      ModelStateDiagnostic = "truncated"
+	Unknown        ModelStateDiagnostic = "unknown"
+	Unreachable    ModelStateDiagnostic = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the ModelStateDiagnostic enum.
+func (e ModelStateDiagnostic) Valid() bool {
+	switch e {
+	case Budget:
+		return true
+	case Inconclusive:
+		return true
+	case InvalidAddress:
+		return true
+	case Limited:
+		return true
+	case Refused:
+		return true
+	case Schema:
+		return true
+	case Success:
+		return true
+	case Tools:
+		return true
+	case Truncated:
+		return true
+	case Unknown:
+		return true
+	case Unreachable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemCode.
 const (
 	ProblemCodeActionOpen            ProblemCode = "action_open"
@@ -320,6 +401,8 @@ const (
 	ProblemCodeMailboxUnavailable    ProblemCode = "mailbox_unavailable"
 	ProblemCodeMessageGone           ProblemCode = "message_gone"
 	ProblemCodeMethodNotAllowed      ProblemCode = "method_not_allowed"
+	ProblemCodeModelBudget           ProblemCode = "model_budget"
+	ProblemCodeModelDisabled         ProblemCode = "model_disabled"
 	ProblemCodeModelUnavailable      ProblemCode = "model_unavailable"
 	ProblemCodeModelUnusable         ProblemCode = "model_unusable"
 	ProblemCodeMoveNotSupported      ProblemCode = "move_not_supported"
@@ -375,6 +458,10 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeMessageGone:
 		return true
 	case ProblemCodeMethodNotAllowed:
+		return true
+	case ProblemCodeModelBudget:
+		return true
+	case ProblemCodeModelDisabled:
 		return true
 	case ProblemCodeModelUnavailable:
 		return true
@@ -1331,7 +1418,7 @@ type Me struct {
 	// Example: true
 	MarkReadOnDone *bool `json:"mark_read_on_done,omitempty"`
 
-	// ModelConfigured Whether a model is set, so a reply can be proposed.
+	// ModelConfigured Whether the current choice is approved and available for replies.
 	//
 	// Example: true
 	ModelConfigured bool `json:"model_configured"`
@@ -1489,6 +1576,58 @@ type MessagePage struct {
 //
 // Example: summarized
 type MessageState string
+
+// ModelApproval defines model for ModelApproval.
+type ModelApproval struct {
+	Selection string `json:"selection"`
+}
+
+// ModelEntry defines model for ModelEntry.
+type ModelEntry struct {
+	Endpoint string             `json:"endpoint"`
+	Key      *string            `json:"key,omitempty"`
+	Name     string             `json:"name"`
+	Protocol ModelEntryProtocol `json:"protocol"`
+	Retain   bool               `json:"retain"`
+}
+
+// ModelEntryProtocol defines model for ModelEntry.Protocol.
+type ModelEntryProtocol string
+
+// ModelSelection defines model for ModelSelection.
+type ModelSelection struct {
+	Country  string                 `json:"country"`
+	Eligible bool                   `json:"eligible"`
+	Endpoint string                 `json:"endpoint"`
+	HasKey   bool                   `json:"hasKey"`
+	Id       string                 `json:"id"`
+	Name     string                 `json:"name"`
+	Protocol ModelSelectionProtocol `json:"protocol"`
+	Provider string                 `json:"provider"`
+}
+
+// ModelSelectionProtocol defines model for ModelSelection.Protocol.
+type ModelSelectionProtocol string
+
+// ModelState defines model for ModelState.
+type ModelState struct {
+	AllowOwn   bool                  `json:"allowOwn"`
+	Diagnostic *ModelStateDiagnostic `json:"diagnostic,omitempty"`
+	Effective  *string               `json:"effective,omitempty"`
+	Enabled    bool                  `json:"enabled"`
+	Exhausted  bool                  `json:"exhausted"`
+	Operator   *ModelSelection       `json:"operator,omitempty"`
+	Own        *ModelSelection       `json:"own,omitempty"`
+}
+
+// ModelStateDiagnostic defines model for ModelState.Diagnostic.
+type ModelStateDiagnostic string
+
+// ModelTest defines model for ModelTest.
+type ModelTest struct {
+	Entry     *ModelEntry `json:"entry,omitempty"`
+	Selection *string     `json:"selection,omitempty"`
+}
 
 // PreviewMessage A mail a rule matches.
 type PreviewMessage struct {
@@ -2434,6 +2573,15 @@ type SaveSenderFoldersJSONRequestBody = SaveSenderFoldersJSONBody
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MeUpdate
 
+// SaveModelJSONRequestBody defines body for SaveModel for application/json ContentType.
+type SaveModelJSONRequestBody = ModelEntry
+
+// ApproveModelJSONRequestBody defines body for ApproveModel for application/json ContentType.
+type ApproveModelJSONRequestBody = ModelApproval
+
+// TestModelJSONRequestBody defines body for TestModel for application/json ContentType.
+type TestModelJSONRequestBody = ModelTest
+
 // CreateActionJSONRequestBody defines body for CreateAction for application/json ContentType.
 type CreateActionJSONRequestBody = ActionCreate
 
@@ -2538,6 +2686,24 @@ type ServerInterface interface {
 	// UpdateMe Change the settings
 	// (PATCH /v1/me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// RemoveModel Clear the personal model, key and approval
+	// (DELETE /v1/me/model)
+	RemoveModel(w http.ResponseWriter, r *http.Request)
+	// GetModel Read the model and approval for this session
+	// (GET /v1/me/model)
+	GetModel(w http.ResponseWriter, r *http.Request)
+	// SaveModel Save a personal model without enabling it
+	// (PUT /v1/me/model)
+	SaveModel(w http.ResponseWriter, r *http.Request)
+	// DisableModel Stop new mail requests
+	// (DELETE /v1/me/model/approval)
+	DisableModel(w http.ResponseWriter, r *http.Request)
+	// ApproveModel Enable mail processing for the displayed selection
+	// (PUT /v1/me/model/approval)
+	ApproveModel(w http.ResponseWriter, r *http.Request)
+	// TestModel Test a selection or draft with invented data and possible charges
+	// (POST /v1/me/model/test)
+	TestModel(w http.ResponseWriter, r *http.Request)
 	// ListMessages The messages of a day
 	// (GET /v1/messages)
 	ListMessages(w http.ResponseWriter, r *http.Request, params ListMessagesParams)
@@ -3198,6 +3364,90 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveModel operation middleware
+func (siw *ServerInterfaceWrapper) RemoveModel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveModel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetModel operation middleware
+func (siw *ServerInterfaceWrapper) GetModel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetModel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveModel operation middleware
+func (siw *ServerInterfaceWrapper) SaveModel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveModel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisableModel operation middleware
+func (siw *ServerInterfaceWrapper) DisableModel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisableModel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveModel operation middleware
+func (siw *ServerInterfaceWrapper) ApproveModel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveModel(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestModel operation middleware
+func (siw *ServerInterfaceWrapper) TestModel(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestModel(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4082,6 +4332,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/model", wrapper.RemoveModel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/model", wrapper.GetModel)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/model", wrapper.SaveModel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/model/test", wrapper.TestModel)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/model/approval", wrapper.DisableModel)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/model/approval", wrapper.ApproveModel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
@@ -5078,6 +5334,237 @@ type UpdateMedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateMedefaultApplicationProblemPlusJSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveModelRequestObject struct {
+}
+
+type RemoveModelResponseObject interface {
+	VisitRemoveModelResponse(w http.ResponseWriter) error
+}
+
+type RemoveModel200JSONResponse ModelState
+
+func (response RemoveModel200JSONResponse) VisitRemoveModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveModeldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveModeldefaultApplicationProblemPlusJSONResponse) VisitRemoveModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelRequestObject struct {
+}
+
+type GetModelResponseObject interface {
+	VisitGetModelResponse(w http.ResponseWriter) error
+}
+
+type GetModel200JSONResponse ModelState
+
+func (response GetModel200JSONResponse) VisitGetModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModeldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetModeldefaultApplicationProblemPlusJSONResponse) VisitGetModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveModelRequestObject struct {
+	Body *SaveModelJSONRequestBody
+}
+
+type SaveModelResponseObject interface {
+	VisitSaveModelResponse(w http.ResponseWriter) error
+}
+
+type SaveModel200JSONResponse ModelState
+
+func (response SaveModel200JSONResponse) VisitSaveModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveModeldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SaveModeldefaultApplicationProblemPlusJSONResponse) VisitSaveModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableModelRequestObject struct {
+}
+
+type DisableModelResponseObject interface {
+	VisitDisableModelResponse(w http.ResponseWriter) error
+}
+
+type DisableModel200JSONResponse ModelState
+
+func (response DisableModel200JSONResponse) VisitDisableModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisableModeldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DisableModeldefaultApplicationProblemPlusJSONResponse) VisitDisableModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveModelRequestObject struct {
+	Body *ApproveModelJSONRequestBody
+}
+
+type ApproveModelResponseObject interface {
+	VisitApproveModelResponse(w http.ResponseWriter) error
+}
+
+type ApproveModel200JSONResponse ModelState
+
+func (response ApproveModel200JSONResponse) VisitApproveModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveModeldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ApproveModeldefaultApplicationProblemPlusJSONResponse) VisitApproveModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModelRequestObject struct {
+	Body *TestModelJSONRequestBody
+}
+
+type TestModelResponseObject interface {
+	VisitTestModelResponse(w http.ResponseWriter) error
+}
+
+type TestModel200JSONResponse ModelState
+
+func (response TestModel200JSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestModeldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response TestModeldefaultApplicationProblemPlusJSONResponse) VisitTestModelResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6275,6 +6762,24 @@ type StrictServerInterface interface {
 	// UpdateMe Change the settings
 	// (PATCH /v1/me)
 	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
+	// RemoveModel Clear the personal model, key and approval
+	// (DELETE /v1/me/model)
+	RemoveModel(ctx context.Context, request RemoveModelRequestObject) (RemoveModelResponseObject, error)
+	// GetModel Read the model and approval for this session
+	// (GET /v1/me/model)
+	GetModel(ctx context.Context, request GetModelRequestObject) (GetModelResponseObject, error)
+	// SaveModel Save a personal model without enabling it
+	// (PUT /v1/me/model)
+	SaveModel(ctx context.Context, request SaveModelRequestObject) (SaveModelResponseObject, error)
+	// DisableModel Stop new mail requests
+	// (DELETE /v1/me/model/approval)
+	DisableModel(ctx context.Context, request DisableModelRequestObject) (DisableModelResponseObject, error)
+	// ApproveModel Enable mail processing for the displayed selection
+	// (PUT /v1/me/model/approval)
+	ApproveModel(ctx context.Context, request ApproveModelRequestObject) (ApproveModelResponseObject, error)
+	// TestModel Test a selection or draft with invented data and possible charges
+	// (POST /v1/me/model/test)
+	TestModel(ctx context.Context, request TestModelRequestObject) (TestModelResponseObject, error)
 	// ListMessages The messages of a day
 	// (GET /v1/messages)
 	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
@@ -7102,6 +7607,171 @@ func (sh *strictHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateMeResponseObject); ok {
 		if err := validResponse.VisitUpdateMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveModel operation middleware
+func (sh *strictHandler) RemoveModel(w http.ResponseWriter, r *http.Request) {
+	var request RemoveModelRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveModel(ctx, request.(RemoveModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveModelResponseObject); ok {
+		if err := validResponse.VisitRemoveModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetModel operation middleware
+func (sh *strictHandler) GetModel(w http.ResponseWriter, r *http.Request) {
+	var request GetModelRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetModel(ctx, request.(GetModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetModelResponseObject); ok {
+		if err := validResponse.VisitGetModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveModel operation middleware
+func (sh *strictHandler) SaveModel(w http.ResponseWriter, r *http.Request) {
+	var request SaveModelRequestObject
+
+	var body SaveModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveModel(ctx, request.(SaveModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveModelResponseObject); ok {
+		if err := validResponse.VisitSaveModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DisableModel operation middleware
+func (sh *strictHandler) DisableModel(w http.ResponseWriter, r *http.Request) {
+	var request DisableModelRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DisableModel(ctx, request.(DisableModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DisableModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DisableModelResponseObject); ok {
+		if err := validResponse.VisitDisableModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveModel operation middleware
+func (sh *strictHandler) ApproveModel(w http.ResponseWriter, r *http.Request) {
+	var request ApproveModelRequestObject
+
+	var body ApproveModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ApproveModel(ctx, request.(ApproveModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveModelResponseObject); ok {
+		if err := validResponse.VisitApproveModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestModel operation middleware
+func (sh *strictHandler) TestModel(w http.ResponseWriter, r *http.Request) {
+	var request TestModelRequestObject
+
+	var body TestModelJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestModel(ctx, request.(TestModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestModelResponseObject); ok {
+		if err := validResponse.VisitTestModelResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

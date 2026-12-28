@@ -105,9 +105,10 @@ func (a *api) me(ctx context.Context) (gen.Me, error) {
 	if err != nil {
 		return gen.Me{}, found(err)
 	}
+	_, available := a.s.Triage.Prepare(ctx, u.ID)
 	me := gen.Me{
 		Id: u.ID, Email: u.Email, Name: u.Name, Locale: gen.Locale(u.Locale), TimeZone: u.TimeZone, MarkReadOnDone: &u.MarkReadOnDone,
-		ModelConfigured: a.s.Triage != nil,
+		ModelConfigured: available,
 	}
 	if a.s.Push != nil {
 		me.PushPublicKey = optional(a.s.Push.PublicKey())

@@ -171,7 +171,7 @@ func TestRulesAndTheModel(t *testing.T) {
 	if diff := cmp.Diff(want, c.looks()); diff != "" {
 		t.Error(diff)
 	}
-	if asked := e.model.asked(); len(asked) != 1 || !strings.Contains(asked[0].User, "Subject: Question") {
+	if asked := e.model.asked(); len(asked) != 1 || !strings.Contains(asked[0].Messages[1].Content, "Subject: Question") {
 		t.Errorf("asked: %d", len(asked))
 	}
 }

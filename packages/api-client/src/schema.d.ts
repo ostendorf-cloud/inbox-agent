@@ -1,6 +1,78 @@
 // Generated from api/openapi.yaml by `task generate:web-client`. Do not edit.
 
 export interface paths {
+    "/v1/me/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the model and approval for this session
+         * @description Read the model and approval for this session for the signed-in person.
+         */
+        get: operations["getModel"];
+        /**
+         * Save a personal model without enabling it
+         * @description Save a personal model without enabling it for the signed-in person.
+         */
+        put: operations["saveModel"];
+        post?: never;
+        /**
+         * Clear the personal model, key and approval
+         * @description Clear the personal model, key and approval for the signed-in person.
+         */
+        delete: operations["removeModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/model/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a selection or draft with invented data and possible charges
+         * @description Test a selection or draft with invented data and possible charges for the signed-in person.
+         */
+        post: operations["testModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/model/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Enable mail processing for the displayed selection
+         * @description Enable mail processing for the displayed selection for the signed-in person.
+         */
+        put: operations["approveModel"];
+        post?: never;
+        /**
+         * Stop new mail requests
+         * @description Stop new mail requests for the signed-in person.
+         */
+        delete: operations["disableModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -1147,6 +1219,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ModelEntry: {
+            /** @enum {string} */
+            protocol: "openai" | "claude";
+            endpoint: string;
+            name: string;
+            retain: boolean;
+            key?: string;
+        };
+        ModelApproval: {
+            selection: string;
+        };
+        ModelTest: {
+            selection?: string;
+            entry?: components["schemas"]["ModelEntry"];
+        };
+        ModelSelection: {
+            id: string;
+            /** @enum {string} */
+            protocol: "openai" | "claude";
+            endpoint: string;
+            name: string;
+            provider: string;
+            country: string;
+            eligible: boolean;
+            hasKey: boolean;
+        };
+        ModelState: {
+            allowOwn: boolean;
+            enabled: boolean;
+            exhausted: boolean;
+            operator?: components["schemas"]["ModelSelection"];
+            own?: components["schemas"]["ModelSelection"];
+            effective?: string;
+            /** @enum {string} */
+            diagnostic?: "success" | "refused" | "unknown" | "invalidAddress" | "unreachable" | "schema" | "tools" | "limited" | "truncated" | "budget" | "inconclusive";
+        };
         /** @description An error with a stable code. */
         Problem: {
             /**
@@ -1171,7 +1279,7 @@ export interface components {
          * @example not_found
          * @enum {string}
          */
-        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
+        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_budget" | "model_disabled" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
         /**
          * @description A language of Inbox-Agent.
          * @example de-DE
@@ -1208,7 +1316,7 @@ export interface components {
              */
             time_zone: string;
             /**
-             * @description Whether a model is set, so a reply can be proposed.
+             * @description Whether the current choice is approved and available for replies.
              * @example true
              */
             model_configured: boolean;
@@ -2628,6 +2736,144 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current settings without credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    saveModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelEntry"];
+            };
+        };
+        responses: {
+            /** @description The current settings without credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current settings without credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    testModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelTest"];
+            };
+        };
+        responses: {
+            /** @description The current settings without credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    approveModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelApproval"];
+            };
+        };
+        responses: {
+            /** @description The current settings without credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    disableModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current settings without credentials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     getMe: {
         parameters: {
             query?: never;

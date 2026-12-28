@@ -12,9 +12,9 @@ const props = defineProps<{
 
 const words = computed(() =>
   props.locale.startsWith('de')
-    ? { provider: 'Anbieter des Modells und damit Empfänger dieser Daten:', country: 'Land:' }
+    ? { provider: 'Anbieter des gemeinsamen Modells:', country: 'Land:' }
     : {
-        provider: 'The provider of the model, and with that the recipient of this data:',
+        provider: 'Shared model provider:',
         country: 'Country:',
       },
 )

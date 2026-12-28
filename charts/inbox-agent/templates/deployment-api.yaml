@@ -115,6 +115,18 @@ spec:
             - name: INBOX_AGENT_MAIL_CA_FILE
               value: {{ printf "/etc/inbox-agent/mail-ca/%s" .Values.api.mailCaConfigMapKey | quote }}
             {{- end }}
+            - name: INBOX_AGENT_AI_ALLOW_OWN
+              value: {{ .Values.api.aiAllowOwn | quote }}
+            - name: INBOX_AGENT_AI_ALLOWED_EMAILS
+              value: {{ join "," .Values.api.aiAllowedEmails | quote }}
+            - name: INBOX_AGENT_AI_DAILY_TOKENS
+              value: {{ if kindIs "string" .Values.api.aiDailyTokens }}{{ .Values.api.aiDailyTokens | quote }}{{ else }}{{ .Values.api.aiDailyTokens | int64 | quote }}{{ end }}
+            - name: INBOX_AGENT_AI_DAILY_MESSAGES
+              value: {{ int .Values.api.aiDailyMessages | quote }}
+            {{- with .Values.api.aiReplyTimeout }}
+            - name: INBOX_AGENT_AI_REPLY_TIMEOUT
+              value: {{ . | quote }}
+            {{- end }}
             {{- if .Values.api.aiBaseUrl }}
             - name: INBOX_AGENT_AI_BASE_URL
               value: {{ .Values.api.aiBaseUrl | quote }}
@@ -124,12 +136,10 @@ spec:
             {{- end }}
             - name: INBOX_AGENT_AI_MODEL
               value: {{ required "set api.aiModel" .Values.api.aiModel | quote }}
-            - name: INBOX_AGENT_AI_DAILY_MESSAGES
-              value: {{ int .Values.api.aiDailyMessages | quote }}
-            {{- with .Values.api.aiReplyTimeout }}
-            - name: INBOX_AGENT_AI_REPLY_TIMEOUT
-              value: {{ . | quote }}
-            {{- end }}
+            - name: INBOX_AGENT_AI_PROVIDER
+              value: {{ .Values.modelProvider.name | quote }}
+            - name: INBOX_AGENT_AI_COUNTRY
+              value: {{ .Values.modelProvider.country | quote }}
             {{- with .Values.api.aiApiKeySecretName }}
             - name: INBOX_AGENT_AI_API_KEY
               valueFrom:

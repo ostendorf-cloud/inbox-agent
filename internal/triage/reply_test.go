@@ -13,8 +13,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
+	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
+	"github.com/ostendorf-cloud/inbox-agent/internal/models"
 	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 )
 
@@ -55,16 +59,16 @@ func TestReplyRequestStaysSmall(t *testing.T) {
 	req := triage.ReplyRequest(triage.ReplyMail{
 		SenderName: long, SenderAddress: long, Subject: long, Text: marks + long, Note: marks + long, Date: time.Now(),
 	})
-	if len(req.User) > 5000+3000+700 || len(req.System) > 1800 || req.MaxTokens != 800 || !utf8.ValidString(req.User) {
-		t.Errorf("user %d, system %d, answer %d", len(req.User), len(req.System), req.MaxTokens)
+	if len(req.Messages[1].Content) > 5000+3000+700 || len(req.Messages[0].Content) > 1800 || req.MaxTokens != 800 || !utf8.ValidString(req.Messages[1].Content) {
+		t.Errorf("user %d, system %d, answer %d", len(req.Messages[1].Content), len(req.Messages[0].Content), req.MaxTokens)
 	}
-	if strings.Count(req.User, "<<<") != 2 || strings.Count(req.User, ">>>") != 2 || strings.Contains(req.User, "<|") {
+	if strings.Count(req.Messages[1].Content, "<<<") != 2 || strings.Count(req.Messages[1].Content, ">>>") != 2 || strings.Contains(req.Messages[1].Content, "<|") {
 		t.Error("a delimiter was written")
 	}
-	if strings.Index(req.User, "NOTE>>>") > strings.Index(req.User, "<<<MAIL") {
+	if strings.Index(req.Messages[1].Content, "NOTE>>>") > strings.Index(req.Messages[1].Content, "<<<MAIL") {
 		t.Error("the note is not before the mail")
 	}
-	if req := triage.ReplyRequest(triage.ReplyMail{Note: "  "}); strings.Contains(req.User, "NOTE") {
+	if req := triage.ReplyRequest(triage.ReplyMail{Note: "  "}); strings.Contains(req.Messages[1].Content, "NOTE") {
 		t.Error("an empty note has a block")
 	}
 }
@@ -80,7 +84,7 @@ func (q *queue) Model() string { return "m" }
 
 func (q *queue) Complete(_ context.Context, req ai.Request) (string, error) {
 	name := "summary"
-	if strings.Contains(string(req.Schema), `"reply"`) {
+	if req.Schema.Name == "reply" {
 		name = "reply"
 	}
 	q.mu.Lock()
@@ -138,8 +142,72 @@ func TestReplyGoesFirst(t *testing.T) {
 func TestTruncatedReply(t *testing.T) {
 	t.Parallel()
 	m := &truncated{}
-	_, err := triage.NewWithEffort(m, "low").Reply(t.Context(), triage.ReplyMail{})
-	if !errors.Is(err, ai.ErrAnswer) || m.calls != 1 || m.request.MaxTokens != 800 || m.request.ReasoningEffort != "" {
+	_, err := triage.New(m).Reply(t.Context(), triage.ReplyMail{})
+	if !errors.Is(err, ai.ErrAnswer) || m.calls != 1 || m.request.MaxTokens != 800 {
 		t.Error("a reply used summary settings or retried a cutoff")
 	}
+}
+
+type personalModels struct {
+	slow    uuid.UUID
+	release chan struct{}
+}
+
+func (p personalModels) Settings(_ context.Context, user uuid.UUID, _ models.Update) (gen.ModelState, error) {
+	id := user.String()
+	return gen.ModelState{Enabled: true, Effective: &id, Own: &gen.ModelSelection{Id: id}}, nil
+}
+
+func (p personalModels) Complete(ctx context.Context, user uuid.UUID, _ string, _ ai.Request) (string, string, error) {
+	if user == p.slow {
+		select {
+		case <-p.release:
+		case <-ctx.Done():
+			return "", "", ctx.Err()
+		}
+	}
+	return `{"summary":"Short","category":"info","action":"none","reply":"Yes"}`, "test", nil
+}
+
+func TestPersonalReply(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		manager := personalModels{slow: uuid.UUID{1}, release: make(chan struct{})}
+		tr := triage.NewManaged(manager)
+		first, ok := tr.Prepare(t.Context(), manager.slow)
+		if !ok {
+			t.Fatal("missing first ticket")
+		}
+		other, ok := tr.Prepare(t.Context(), uuid.UUID{2})
+		if !ok {
+			t.Fatal("missing second ticket")
+		}
+		done := make(chan error, 1)
+		go func() { _, err := tr.Reply(t.Context(), triage.ReplyMail{Ticket: first}); done <- err }()
+		synctest.Wait()
+		ctx, cancel := context.WithCancel(t.Context())
+		canceled := make(chan error, 1)
+		go func() { _, err := tr.Reply(ctx, triage.ReplyMail{Ticket: first}); canceled <- err }()
+		synctest.Wait()
+		cancel()
+		if err := <-canceled; !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled reply: %v", err)
+		}
+		if _, err := tr.Ask(t.Context(), triage.Mail{Ticket: first}); !triage.Denied(err) {
+			t.Fatal("busy summary did not stay pending")
+		}
+		if v, err := tr.Ask(t.Context(), triage.Mail{Ticket: other}); err != nil || v.Summary != "Short" {
+			t.Fatalf("other summary: %v", err)
+		}
+		if text, err := tr.Reply(t.Context(), triage.ReplyMail{Ticket: other}); err != nil || text != "Yes" {
+			t.Fatalf("other reply: %v", err)
+		}
+		close(manager.release)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tr.Ask(t.Context(), triage.Mail{Ticket: first}); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

@@ -30,6 +30,7 @@ async function setRead(on: boolean) {
           @update:model-value="setRead" /></UiCardHeader
     ></UiCard>
     <SettingsAppearance />
+    <SettingsModel />
     <SettingsNotifications />
     <SettingsDelete />
   </section>

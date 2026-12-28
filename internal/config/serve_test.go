@@ -98,10 +98,15 @@ func TestLoadServiceModel(t *testing.T) {
 	if err := os.WriteFile(file, []byte("from-a-file\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Without an address no mail goes to a model, and the other settings are not read.
+	// Personal processing also needs the limits without a shared URL.
 	env := complete()
 	env["INBOX_AGENT_AI_DAILY_MESSAGES"] = "x"
-	if got, err := load(env); err != nil || got.AI.BaseURL != "" || got.SyncInterval != 15*time.Minute {
+	if _, err := load(env); err == nil {
+		t.Fatal("ignored invalid message limit")
+	}
+	env["INBOX_AGENT_AI_DAILY_MESSAGES"] = "1"
+	env["INBOX_AGENT_AI_DAILY_TOKENS"] = "0"
+	if got, err := load(env); err != nil || !got.AI.AllowOwn || got.AI.DailyTokens == nil || *got.AI.DailyTokens != 0 || got.AI.DailyMessages != 1 || got.SyncInterval != 15*time.Minute {
 		t.Errorf("off: %+v %v", got.AI, err)
 	}
 	env = complete()
@@ -110,6 +115,7 @@ func TestLoadServiceModel(t *testing.T) {
 		"INBOX_AGENT_AI_API_KEY_FILE": file, "INBOX_AGENT_AI_DAILY_MESSAGES": "0",
 		"INBOX_AGENT_PRIVATE_MAIL_HOSTS": "mail.internal, mail-stub", "INBOX_AGENT_SYNC_INTERVAL": "1h",
 		"INBOX_AGENT_AI_REPLY_TIMEOUT": "45s",
+		"INBOX_AGENT_AI_COUNTRY":       "Germany or Finland",
 	})
 	got, err := load(env)
 	if err != nil {
@@ -120,7 +126,7 @@ func TestLoadServiceModel(t *testing.T) {
 	if d, err := load(unset); err != nil || d.AI.ReplyTimeout != 90*time.Second {
 		t.Errorf("default: %s %v", d.AI.ReplyTimeout, err)
 	}
-	if got.AI.Model != "local" || got.AI.Key.Reveal() != "from-a-file" || got.AI.DailyMessages != 0 || got.AI.ReplyTimeout != 45*time.Second || got.SyncInterval != time.Hour {
+	if got.AI.Country != "Germany or Finland" || got.AI.Model != "local" || got.AI.Key.Reveal() != "from-a-file" || got.AI.DailyMessages != 0 || got.AI.ReplyTimeout != 45*time.Second || got.SyncInterval != time.Hour {
 		t.Errorf("%+v", got.AI)
 	}
 	if diff := cmp.Diff([]string{"mail.internal", "mail-stub"}, got.PrivateMailHosts); diff != "" {
@@ -138,6 +144,10 @@ func TestLoadServiceRefusesModelSettings(t *testing.T) {
 		{"INBOX_AGENT_AI_MODEL", ""},
 		{"INBOX_AGENT_AI_BASE_URL", "ftp://llm.example.com"},
 		{"INBOX_AGENT_AI_BASE_URL", "https://user:hunter2@llm.example.com"}, //nolint:gosec // Made up.
+		{"INBOX_AGENT_AI_ALLOW_OWN", "hunter2"},
+		{"INBOX_AGENT_AI_ALLOWED_EMAILS", "hunter2@"},
+		{"INBOX_AGENT_AI_DAILY_TOKENS", "-1"},
+		{"INBOX_AGENT_AI_DAILY_TOKENS", "hunter2"},
 		{"INBOX_AGENT_AI_DAILY_MESSAGES", "-1"},
 		{"INBOX_AGENT_AI_DAILY_MESSAGES", "many"},
 		{"INBOX_AGENT_AI_REPLY_TIMEOUT", "0s"},
@@ -229,5 +239,17 @@ func TestReasoningEffort(t *testing.T) {
 		if (err != nil) != (value == "high") || err == nil && got.ReasoningEffort != value {
 			t.Errorf("effort %q: %v", value, err)
 		}
+	}
+}
+
+func TestModelNameLength(t *testing.T) {
+	t.Parallel()
+	values := map[string]string{"INBOX_AGENT_AI_BASE_URL": "https://example.org/v1", "INBOX_AGENT_AI_MODEL": strings.Repeat("ü", 200)}
+	if _, err := config.LoadAI(env(values)); err != nil {
+		t.Fatal(err)
+	}
+	values["INBOX_AGENT_AI_MODEL"] += "x"
+	if _, err := config.LoadAI(env(values)); err == nil || !strings.Contains(err.Error(), "AI_MODEL") || strings.Contains(err.Error(), "ü") {
+		t.Fatal("expected a safe model length error")
 	}
 }

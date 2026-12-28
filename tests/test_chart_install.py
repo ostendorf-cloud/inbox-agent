@@ -307,6 +307,11 @@ class RealUseTest(unittest.TestCase):
         self.assertIn(f"api={values['publicUrl']}\n", chart_install.REAL_USE)
         self.assertIn(f"Origin: {values['appUrl']}", chart_install.REAL_USE)
 
+    def test_approves_the_stub_before_connecting(self) -> None:
+        flow = chart_install.REAL_USE
+        self.assertIn('"enabled":false', flow)
+        self.assertLess(flow.index("/v1/me/model/approval"), flow.index("/v1/mailboxes"))
+
     def test_waits_for_a_sentence_that_the_model_stub_says(self) -> None:
         stub = (ROOT / "cmd" / "mail-stub" / "main.go").read_text(encoding="utf-8")
         self.assertIn(chart_install.SUMMARY, stub)
