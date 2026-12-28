@@ -688,6 +688,7 @@
     "read": "Beim Erledigen als gelesen markieren"
   },
   "ai": {
+    "unknownLocation": "Standort unbekannt",
     "settings": "Verfügbarkeit prüfen und Zusammenfassungen und Antworten in den Einstellungen aktivieren.",
     "retry": "Modelleinstellungen erneut laden",
     "probe": "Dieser Anbieter erhält nur erfundene Daten.",

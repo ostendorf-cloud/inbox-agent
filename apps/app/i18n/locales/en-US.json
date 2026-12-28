@@ -688,6 +688,7 @@
     "read": "Mark mail as read on Done"
   },
   "ai": {
+    "unknownLocation": "Location unknown",
     "settings": "Check model availability and enable summaries and replies in Settings.",
     "retry": "Reload model settings",
     "probe": "Only invented data goes to this provider.",

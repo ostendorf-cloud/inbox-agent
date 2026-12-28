@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import type { AiModel, AiLabels } from '#ui/ai-settings'
+import type { AiModel, AiLabels, AiSelection } from '#ui/ai-settings'
 const { t, locale } = useI18n()
 const session = useSessionStore()
 const { state, status, failed, load, save, remove, enable, disable, test } = useModelSettings()
@@ -89,6 +89,10 @@ const draftDisclosure = computed(() =>
     ? { ...draft.value, provider: new URL(draft.value.endpoint).host, data: t('ai.probe') }
     : undefined,
 )
+function withLocation<T extends AiSelection>(selection?: T) {
+  if (!selection) return
+  return { ...selection, country: selection.country || t('ai.unknownLocation') }
+}
 const disclosure = computed(() => {
   const s = state.value
   if (!s?.effective) return
@@ -106,8 +110,8 @@ const disclosure = computed(() => {
         kind: 'person',
         subject: session.me.id,
         displayName: session.me.name || session.me.email,
-        operator: state.operator,
-        own: state.own,
+        operator: withLocation(state.operator),
+        own: withLocation(state.own),
         consent: state.enabled ? state.effective : undefined,
       }"
       :policy="policy"

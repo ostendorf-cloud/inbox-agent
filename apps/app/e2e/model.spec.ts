@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { expect, signIn, test } from './fixtures.ts'
+import { apiOrigin, expect, signIn, test } from './fixtures.ts'
 
 for (const [locale, disable, enable, save, probe, success, off] of [
   [
@@ -41,3 +41,16 @@ for (const [locale, disable, enable, save, probe, success, off] of [
     await expect(page.getByRole('button', { name: disable })).toBeVisible()
   })
 }
+
+test('personal models can be forbidden while the shared allowance is spent', async ({ page, context }) => {
+  await signIn(context)
+  await page.route(apiOrigin + '/v1/me/model', async (route) => {
+    const response = await route.fetch()
+    const state = await response.json()
+    await route.fulfill({ response, json: { ...state, allowOwn: false, exhausted: true } })
+  })
+  await page.goto('/en-US/settings')
+  await expect(page.getByText('The operator has disabled personal models.')).toBeVisible()
+  await expect(page.getByText(/shared allowance is used up/)).toBeVisible()
+  await expect(page.getByLabel('API key')).toHaveCount(0)
+})
