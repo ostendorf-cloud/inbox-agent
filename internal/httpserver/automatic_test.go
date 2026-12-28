@@ -764,3 +764,43 @@ func TestDoneMixedChoices(t *testing.T) {
 		t.Fatal("sender choice missing")
 	}
 }
+
+func TestDoneUndoAmbiguous(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		t.Run(fmt.Sprint(shared), func(t *testing.T) {
+			a := newAutomated(t, options{})
+			e, c := a.e, a.c
+			e.deliver("same", "First", "Body")
+			e.deliver("other", "Second", "Body")
+			if shared {
+				e.deliver("same", "First", "Body")
+			}
+			e.sync()
+			var ids, actions []uuid.UUID
+			var choices []gen.DoneChoice
+			var page gen.MessagePage
+			c.call(http.MethodGet, "/v1/messages?limit=100&date="+c.today(), nil, http.StatusOK, &page)
+			for _, m := range page.Items {
+				ids = append(ids, m.Id)
+				choices = append(choices, gen.DoneChoice{Folder: m.Done.Folder})
+			}
+			var results gen.ResultList
+			c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: ids, Kind: gen.ActionKindMove, Done: &choices}, http.StatusOK, &results)
+			for _, item := range results.Items {
+				actions = append(actions, *item.ActionId)
+			}
+			e.drain()
+			if !shared {
+				if _, err := e.mail.Append(mailstub.Archive, []byte("From: Sender Person <sender@example.net>\nMessage-ID: <same@example.net>\nSubject: First\n\nBody\n"), e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c.undo(gen.ResultResultUndoRequested, actions...)
+			e.drain()
+			e.mails(map[string]int{mailstub.Inbox: 1, mailstub.Archive: 2})
+			if e.count("SELECT count(*) FROM actions WHERE undo_state='failed'") != len(ids)-1 || e.count("SELECT count(*) FROM actions WHERE undo_state='done'") != 1 {
+				t.Fatal("only the unambiguous undo should succeed")
+			}
+		})
+	}
+}
