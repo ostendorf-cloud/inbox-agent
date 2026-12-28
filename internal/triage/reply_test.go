@@ -85,8 +85,12 @@ func (q *queue) Complete(_ context.Context, req ai.Request) (string, error) {
 	}
 	q.mu.Lock()
 	q.order = append(q.order, name)
+	first := len(q.order) == 1
 	q.mu.Unlock()
 	<-q.next
+	if first {
+		return "", ai.ErrTruncated
+	}
 	return `{"category":"info","summary":"x","action":"none","reply":"x"}`, nil
 }
 
@@ -116,11 +120,11 @@ func TestReplyGoesFirst(t *testing.T) {
 
 		go func() { _, _ = asked.Reply(t.Context(), triage.ReplyMail{}) }()
 		synctest.Wait()
-		for range 4 {
+		for range 5 {
 			model.next <- struct{}{}
 			synctest.Wait()
 		}
-		if diff := cmp.Diff([]string{"summary", "reply", "summary", "summary"}, model.order); diff != "" {
+		if diff := cmp.Diff([]string{"summary", "reply", "summary", "summary", "summary"}, model.order); diff != "" {
 			t.Error(diff)
 		}
 		// The turn is free again.

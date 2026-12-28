@@ -122,7 +122,8 @@ var subjectLine = regexp.MustCompile(`(?m)^Subject: (.*)$`)
 
 func complete(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Messages []struct {
+		MaxTokens int `json:"max_tokens"`
+		Messages  []struct {
 			Content string `json:"content"`
 		} `json:"messages"`
 		ResponseFormat struct {
@@ -149,8 +150,11 @@ func complete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// A request for a reply asks for another object.
+	reason := "stop"
 	if _, ok := request.ResponseFormat.JSONSchema.Schema.Properties["reply"]; ok {
 		answer = map[string]any{"reply": "Hello,\n\nthank you for your mail. Thursday at [...] suits me.\n\nKind regards"}
+	} else if strings.Contains(subject, "[cut off]") || (strings.Contains(subject, "[retry]") && request.MaxTokens < 1600) {
+		reason = "length"
 	}
 	content, err := json.Marshal(answer)
 	if err != nil {
@@ -158,7 +162,7 @@ func complete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
+	_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": reason, "message": map[string]any{"content": string(content)}}}})
 }
 
 func seed(s *mailstub.Server) error {

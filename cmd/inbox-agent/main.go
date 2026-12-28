@@ -181,7 +181,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	dialer := &mailbox.Dialer{PrivateHosts: service.PrivateMailHosts, Roots: service.MailRoots}
 	var model *triage.Triage
 	if service.AI.BaseURL != "" {
-		model = triage.New(ai.NewOpenAICompatible(ai.NewHTTPClient(), service.AI.BaseURL, service.AI.Model, service.AI.Key))
+		model = triage.NewWithEffort(ai.NewOpenAICompatible(ai.NewHTTPClient(), service.AI.BaseURL, service.AI.Model, service.AI.Key), service.AI.ReasoningEffort)
 		logger.InfoContext(ctx, "mails are summarized by a model", "model", service.AI.Model)
 	}
 	var sender *push.Sender

@@ -21,6 +21,8 @@ import (
 var (
 	// ErrAnswer is returned for an answer that cannot be used.
 	ErrAnswer = errors.New("the answer of the AI provider cannot be used")
+	// ErrTruncated is an unusable answer that reached the output limit.
+	ErrTruncated = fmt.Errorf("%w: output limit reached", ErrAnswer)
 	// ErrProvider is the base of every failure to get an answer.
 	ErrProvider = errors.New("the AI provider failed")
 )
@@ -58,8 +60,9 @@ func (e *ProviderError) Unwrap() error { return e.Err }
 
 // Request is one completion whose answer follows a JSON schema.
 type Request struct {
-	System string
-	User   string
+	ReasoningEffort string
+	System          string
+	User            string
 	// MaxTokens is the most output tokens the model may produce.
 	MaxTokens int
 	// Schema is the JSON schema of the answer. A provider may ignore it, so check the answer.
@@ -100,16 +103,18 @@ type jsonSchema struct {
 }
 
 type chatRequest struct {
-	Model          string          `json:"model"`
-	MaxTokens      int             `json:"max_tokens"`
-	Temperature    float64         `json:"temperature"`
-	Messages       []chatMessage   `json:"messages"`
-	ResponseFormat *responseFormat `json:"response_format,omitempty"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
+	Model           string          `json:"model"`
+	MaxTokens       int             `json:"max_tokens"`
+	Temperature     float64         `json:"temperature"`
+	Messages        []chatMessage   `json:"messages"`
+	ResponseFormat  *responseFormat `json:"response_format,omitempty"`
 }
 
 type chatResponse struct {
 	Choices []struct {
-		Message struct {
+		FinishReason string `json:"finish_reason"`
+		Message      struct {
 			Content string `json:"content"`
 		} `json:"message"`
 	} `json:"choices"`
@@ -117,7 +122,7 @@ type chatResponse struct {
 
 // Complete sends one request and returns the text of the answer.
 func (o *OpenAICompatible) Complete(ctx context.Context, req Request) (string, error) {
-	body := chatRequest{Model: o.model, MaxTokens: req.MaxTokens, Messages: []chatMessage{
+	body := chatRequest{ReasoningEffort: req.ReasoningEffort, Model: o.model, MaxTokens: req.MaxTokens, Messages: []chatMessage{
 		{Role: "system", Content: req.System}, {Role: "user", Content: req.User},
 	}}
 	if req.Schema != nil {
@@ -133,6 +138,9 @@ func (o *OpenAICompatible) Complete(ctx context.Context, req Request) (string, e
 	}
 	if len(out.Choices) == 0 {
 		return "", fmt.Errorf("%w: it has no choice", ErrAnswer)
+	}
+	if out.Choices[0].FinishReason == "length" {
+		return "", ErrTruncated
 	}
 	return out.Choices[0].Message.Content, nil
 }

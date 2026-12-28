@@ -101,7 +101,7 @@ func run(ctx context.Context, getenv config.Getenv, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	model := triage.New(ai.NewOpenAICompatible(ai.NewHTTPClient(), settings.BaseURL, settings.Model, settings.Key))
+	model := triage.NewWithEffort(ai.NewOpenAICompatible(ai.NewHTTPClient(), settings.BaseURL, settings.Model, settings.Key), settings.ReasoningEffort)
 	if err := summaries(ctx, model, out); err != nil {
 		return err
 	}
@@ -122,10 +122,10 @@ func summaries(ctx context.Context, model *triage.Triage, out io.Writer) error {
 		}
 		expected := mails.tests[i].Get("X-Expected")
 		started := time.Now()
-		verdict, err := model.Ask(ctx, triage.Mail{
+		verdict, err := model.AskWithCutoffs(ctx, triage.Mail{
 			SenderName: h.SenderName, SenderAddress: h.SenderAddress, Subject: h.Subject, Date: h.ReceivedAt, Text: text,
 			Locale: "de-DE", Folders: []string{mailstub.Invoices},
-		})
+		}, func() { _, _ = fmt.Fprintln(out, "  summary cut off") })
 		took := time.Since(started).Round(100 * time.Millisecond)
 		_, _ = fmt.Fprintf(out, "%s\n  subject:  %s\n", filepath.Base(mails.files[i]), h.Subject)
 		switch {

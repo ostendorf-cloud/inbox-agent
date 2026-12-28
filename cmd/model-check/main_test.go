@@ -2,7 +2,17 @@
 
 package main
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
+)
 
 func TestHas(t *testing.T) {
 	t.Parallel()
@@ -22,5 +32,36 @@ func TestHas(t *testing.T) {
 		if got := has(tc.text, tc.word); got != tc.want {
 			t.Errorf("has(%q, %q) = %t", tc.text, tc.word, got)
 		}
+	}
+}
+
+func TestSummaries(t *testing.T) {
+	t.Chdir("../..")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Effort string `json:"reasoning_effort"`
+			Tokens int    `json:"max_tokens"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Effort != "low" {
+			t.Error("wrong effort")
+		}
+		reason := "length"
+		if req.Tokens == 1600 {
+			reason = "stop"
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": reason, "message": map[string]string{"content": `{"category":"needs_you","summary":"Confirm your seat.","action":"none","folder":0}`}}}})
+	}))
+	defer server.Close()
+	var out bytes.Buffer
+	if err := summaries(t.Context(), triage.NewWithEffort(ai.NewOpenAICompatible(server.Client(), server.URL, "test", ""), "low"), &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"summary cut off", "category:", "time:"} {
+		if strings.Count(out.String(), field) != 21 {
+			t.Errorf("want 21 occurrences of %q", field)
+		}
+	}
+	if !strings.Contains(out.String(), "21-confirm.eml") || !strings.Contains(out.String(), "needs_you (expected needs_you)") {
+		t.Error("missing workshop request")
 	}
 }

@@ -431,6 +431,10 @@
           "type": "string",
           "pattern": "^(https?://.+)?$"
         },
+        "aiReasoningEffort": {
+          "type": "string",
+          "enum": ["", "low", "none"]
+        },
         "aiModel": {
           "type": "string"
         },

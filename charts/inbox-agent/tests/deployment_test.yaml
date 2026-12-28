@@ -92,9 +92,10 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REPLY_TIMEOUT, value: "60s" } }
 
   - it: renders a daily number of 0
-    set: { api.aiBaseUrl: "http://llm.example.com/v1", api.aiModel: local, api.aiDailyMessages: 0 }
+    set: { api.aiBaseUrl: "http://llm.example.com/v1", api.aiModel: local, api.aiDailyMessages: 0, api.aiReasoningEffort: low }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_MESSAGES, value: "0" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REASONING_EFFORT, value: "low" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_MODEL, value: "local" } }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_API_KEY }, any: true }
 
@@ -102,6 +103,7 @@ tests:
     set: { api.aiBaseUrl: "http://llm.example.com/v1", api.aiModel: local, api.aiApiKeySecretName: ai }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_API_KEY, valueFrom: { secretKeyRef: { name: ai, key: apiKey } } } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_REASONING_EFFORT }, any: true }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_MESSAGES, value: "300" } }
 
   - it: has no push variable without the Secret, whatever else is set

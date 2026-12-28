@@ -10,6 +10,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -26,7 +27,7 @@ const (
 	maxSubjectBytes = 300
 	maxFolderBytes  = 60
 	maxFolders      = 20
-	maxAnswerTokens = 300
+	maxAnswerTokens = 800
 	// MaxSummary is the most characters of a summary.
 	MaxSummary = 400
 )
@@ -88,7 +89,8 @@ type Model interface {
 // Triage asks the model, one request at a time in the whole process, because a model on one card
 // answers one request at a time.
 type Triage struct {
-	model Model
+	model           Model
+	reasoningEffort string
 	// turn holds one token while nobody asks. urgent has no buffer: only a waiting reply takes
 	// from it.
 	turn, urgent chan struct{}
@@ -96,7 +98,12 @@ type Triage struct {
 
 // New builds a Triage.
 func New(model Model) *Triage {
-	t := &Triage{model: model, turn: make(chan struct{}, 1), urgent: make(chan struct{})}
+	return NewWithEffort(model, "")
+}
+
+// NewWithEffort sets the optional reasoning effort for summaries only.
+func NewWithEffort(model Model, effort string) *Triage {
+	t := &Triage{model: model, reasoningEffort: effort, turn: make(chan struct{}, 1), urgent: make(chan struct{})}
 	t.turn <- struct{}{}
 	return t
 }
@@ -127,15 +134,37 @@ func (t *Triage) Model() string { return t.model.Model() }
 // Ask sends one mail to the model. The error is ai.ErrProvider when no answer came and
 // ai.ErrAnswer when the answer cannot be used.
 func (t *Triage) Ask(ctx context.Context, m Mail) (Verdict, error) {
-	if err := t.wait(ctx, nil); err != nil {
-		return Verdict{}, err
+	return t.AskWithCutoffs(ctx, m, nil)
+}
+
+// AskWithCutoffs reports each truncated call, including one recovered by the retry.
+func (t *Triage) AskWithCutoffs(ctx context.Context, m Mail, cutOff func()) (Verdict, error) {
+	req := Request(m)
+	req.ReasoningEffort = t.reasoningEffort
+	for {
+		if err := t.wait(ctx, nil); err != nil {
+			return Verdict{}, err
+		}
+		if err := ctx.Err(); err != nil {
+			t.release()
+			return Verdict{}, err
+		}
+		text, err := t.model.Complete(ctx, req)
+		t.release()
+		if err == nil {
+			return parse(text, m)
+		}
+		if !errors.Is(err, ai.ErrTruncated) {
+			return Verdict{}, err
+		}
+		if cutOff != nil {
+			cutOff()
+		}
+		if req.MaxTokens != maxAnswerTokens {
+			return Verdict{}, err
+		}
+		req.MaxTokens *= 2
 	}
-	defer t.release()
-	text, err := t.model.Complete(ctx, Request(m))
-	if err != nil {
-		return Verdict{}, err
-	}
-	return parse(text, m)
 }
 
 // cut shortens a text to at most n bytes on a character boundary.

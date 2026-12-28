@@ -48,9 +48,10 @@ type Push struct {
 
 // AI says which model is asked. An empty BaseURL means that no mail goes to a model.
 type AI struct {
-	BaseURL string
-	Model   string
-	Key     secret.String
+	ReasoningEffort string
+	BaseURL         string
+	Model           string
+	Key             secret.String
 	// DailyMessages is the most mails of one person and day.
 	DailyMessages int
 	// ReplyTimeout is how long a proposed reply waits for the model. Summaries have their own limit.
@@ -138,6 +139,10 @@ func (r *reader) optionalSecret(name string) secret.String {
 // model reads the settings of the model. There is no default address.
 func (r *reader) model() AI {
 	s := AI{BaseURL: r.value("AI_BASE_URL"), Model: r.value("AI_MODEL"), DailyMessages: DefaultAIDailyMessages, ReplyTimeout: DefaultAIReplyTimeout}
+	s.ReasoningEffort = r.value("AI_REASONING_EFFORT")
+	if s.ReasoningEffort != "" && s.ReasoningEffort != "low" && s.ReasoningEffort != "none" {
+		r.fail("AI_REASONING_EFFORT", "want low, none or an empty value")
+	}
 	if s.BaseURL == "" {
 		return s
 	}
