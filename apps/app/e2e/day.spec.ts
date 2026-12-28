@@ -393,3 +393,35 @@ test('Done in German on a phone and the read setting', async ({ page, request })
   })
   await expect(invoice).toHaveCount(0)
 })
+
+test('Done counts the whole list and canceling folder creation leaves mail alone', async ({
+  page,
+  request,
+}) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const automatic = group(page, /^Automatic messages/)
+  const list = automatic
+    .getByRole('listitem')
+    .filter({ has: page.locator('button[aria-expanded]').filter({ hasText: longList }) })
+  await list.getByRole('button', { name: 'Select all for Done' }).click()
+  await expect(page.getByText('Archive (230)', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  const invoice = group(page, /^Needs you/)
+    .getByRole('listitem')
+    .filter({ hasText: 'Invoice 42' })
+  await invoice.getByRole('button', { name: 'Choose folder' }).click()
+  await invoice.getByRole('button', { name: 'New folder' }).click()
+  await expect(invoice.getByLabel('Name of the new folder')).toHaveValue('Jamie')
+  await invoice.getByRole('button', { name: 'Cancel' }).click()
+  expect(
+    (await calls(request)).filter((c) => c.path.endsWith('/folders') || c.path === '/v1/actions'),
+  ).toEqual([])
+  await invoice.getByLabel('Folder', { exact: true }).selectOption('Travel')
+  await invoice.getByRole('checkbox', { name: /Remember for/ }).click()
+  await invoice.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(invoice).toHaveCount(0)
+  expect((await calls(request)).find((c) => c.path === '/v1/actions')?.body).toMatchObject({
+    done: [{ folder: 'Travel', override: true, remember: true }],
+  })
+})
