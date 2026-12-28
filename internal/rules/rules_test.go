@@ -297,3 +297,23 @@ func TestAlsoMarkRead(t *testing.T) {
 		}
 	}
 }
+
+func TestDoneFolder(t *testing.T) {
+	sorting := []rules.Rule{{Action: rules.Archive}, {Action: rules.Move, MailboxID: box, Folder: "Work"}, {Action: rules.Move, Conditions: rules.Conditions{Sender: "example.org"}, Folder: "Other"}}
+	for _, tc := range []struct {
+		mail                       rules.Mail
+		list, sender, want, source string
+	}{
+		{rules.Mail{MailboxID: box, SenderAddress: "a@example.org"}, "L", "S", "Work", "rule"},
+		{rules.Mail{SenderAddress: "a@example.org"}, "L", "S", "Other", "rule"},
+		{rules.Mail{}, "L", "S", "L", "list"},
+		{rules.Mail{}, "", "S", "S", "sender"},
+		{rules.Mail{}, "", "", "Archive", "archive"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			if f, s := rules.DoneFolder(sorting, tc.mail, tc.list, tc.sender, "Archive"); f != tc.want || s != tc.source {
+				t.Fatalf("got %q from %q", f, s)
+			}
+		})
+	}
+}
