@@ -80,6 +80,11 @@
         "type": "object"
       }
     },
+    "networkPolicyOwnAiTo": {
+      "type": "array",
+      "items": { "type": "object", "minProperties": 1 }
+    },
+    "networkPolicyOwnAiPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
     "networkPolicyAiTo": {
       "type": "array",
       "items": {
@@ -426,6 +431,14 @@
         "mailCaConfigMapKey": {
           "type": "string",
           "minLength": 1
+        },
+        "aiAllowOwn": { "type": "boolean" },
+        "aiAllowedEmails": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "aiDailyTokens": {
+          "oneOf": [
+            { "type": "string", "pattern": "^[0-9]*$" },
+            { "type": "integer", "minimum": 0 }
+          ]
         },
         "aiBaseUrl": {
           "type": "string",

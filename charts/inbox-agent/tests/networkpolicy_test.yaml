@@ -179,3 +179,22 @@ tests:
       - equal: { path: spec.policyTypes, value: [Ingress, Egress] }
       - notExists: { path: spec.egress }
       - equal: { path: spec.ingress, value: [{ ports: [{ port: http, protocol: TCP }] }] }
+
+  - it: allows explicit personal peers without a shared model
+    templates: [templates/networkpolicy-api.yaml]
+    set:
+      networkPolicyEnabled: true
+      networkPolicyOwnAiPort: 8443
+      networkPolicyOwnAiTo: [{ ipBlock: { cidr: 192.0.2.9/32 } }]
+    asserts:
+      - equal: { path: 'spec.egress[4].ports[0].port', value: 8443 }
+      - equal: { path: 'spec.egress[4].to[0].ipBlock.cidr', value: 192.0.2.9/32 }
+
+  - it: omits the personal rule when personal models are forbidden
+    templates: [templates/networkpolicy-api.yaml]
+    set:
+      api.aiAllowOwn: false
+      networkPolicyEnabled: true
+      networkPolicyOwnAiTo: [{ ipBlock: { cidr: 192.0.2.9/32 } }]
+    asserts:
+      - lengthEqual: { path: spec.egress, count: 4 }

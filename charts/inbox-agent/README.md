@@ -54,13 +54,16 @@ Kubernetes: `>=1.30.0-0`
 | additionalAnnotations | object | `{}` | Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key. |
 | additionalLabels | object | `{}` | Labels added to the metadata of every resource and of the pods. A label of the pod or of the chart wins on the same key. |
 | api.affinity | object | `{}` | Affinity of the pod. |
+| api.aiAllowOwn | bool | `true` | Allow people to connect their own public HTTPS provider. Processing starts off. |
+| api.aiAllowedEmails | list | `[]` | Accounts allowed to use the shared model. Empty allows every signed-in person. |
 | api.aiApiKeySecretKey | string | `"apiKey"` | Key in that Secret. |
 | api.aiApiKeySecretName | string | `""` | Name of the existing Secret with the key of the model API (`INBOX_AGENT_AI_API_KEY`). Empty sends no key. |
-| api.aiBaseUrl | string | `""` | Address of an OpenAI compatible API (`INBOX_AGENT_AI_BASE_URL`), for example `https://llm.example.com/v1`. Empty means that no mail goes to a model. |
-| api.aiDailyMessages | int | `300` | Most mails of one person and day that the model summarizes (`INBOX_AGENT_AI_DAILY_MESSAGES`), 0 to 100000. Replies a person asks for do not count. Used with `api.aiBaseUrl`. |
+| api.aiBaseUrl | string | `""` | Address of an OpenAI compatible API (`INBOX_AGENT_AI_BASE_URL`), for example `https://llm.example.com/v1`. Empty disables the shared model. |
+| api.aiDailyMessages | int | `300` | Most mails of one person and day that the model summarizes (`INBOX_AGENT_AI_DAILY_MESSAGES`), 0 to 100000. Replies a person asks for do not count. |
+| api.aiDailyTokens | string | `""` | Shared tokens per person and UTC day. Empty means unlimited, "0" prevents spending. |
 | api.aiModel | string | `""` | Name of the model (`INBOX_AGENT_AI_MODEL`). Required with `api.aiBaseUrl`. |
 | api.aiReasoningEffort | string | `""` | Reasoning effort for summaries (INBOX_AGENT_AI_REASONING_EFFORT). Empty omits the field. Set low or none only on supported models. |
-| api.aiReplyTimeout | string | `""` | How long a proposed reply waits for the model (`INBOX_AGENT_AI_REPLY_TIMEOUT`), `1s` to `90s`. Summaries are not affected. Empty uses the default of the server. Used with `api.aiBaseUrl`. |
+| api.aiReplyTimeout | string | `""` | How long a proposed reply waits for the model (`INBOX_AGENT_AI_REPLY_TIMEOUT`), `1s` to `90s`. Summaries are not affected. Empty uses the default of the server. |
 | api.allowedEmails | list | `[]` | E-mail addresses that may sign in (`INBOX_AGENT_ALLOWED_EMAILS`). Required. |
 | api.allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`INBOX_AGENT_ALLOWED_HOSTS`). |
 | api.databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
@@ -250,6 +253,8 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyMailTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","224.0.0.0/4"]}},{"ipBlock":{"cidr":"2000::/3"}}]` | Peers of the mail servers on the ports 993 and 143. The default is every public address. A mail server in `api.privateMailHosts` also needs an entry here. Empty allows every destination. |
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
 | networkPolicyOidcTo | list | `[]` | Peers of the sign-in provider on the port of `api.oidcIssuer`. Empty allows every destination. |
+| networkPolicyOwnAiPort | int | `443` | TCP port for those peers. |
+| networkPolicyOwnAiTo | list | `[]` | Additional peers for personal HTTPS providers. Empty adds no egress rule. |
 | networkPolicyPushTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","224.0.0.0/4"]}},{"ipBlock":{"cidr":"2000::/3"}}]` | Peers of the egress rule to the push services of the browser vendors, port 443. The rule exists only with `api.vapidPrivateKeySecretName`. The default is every public address. |
 | operator.city | string | `""` | City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
 | operator.contentResponsible | string | `""` | Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |

@@ -157,7 +157,7 @@ func (r *reader) model() AI {
 	}
 	s.Provider = r.value("AI_PROVIDER")
 	s.Country = r.value("AI_COUNTRY")
-	if s.Country != "" && s.Country != "DE" && s.Country != "local" {
+	if s.Country != "" && s.Country != "DE" && s.Country != "local" && s.Country != "Germany" && s.Country != "Deutschland" {
 		r.fail("AI_COUNTRY", "want DE or local")
 	}
 	s.AllowedEmails = r.list("AI_ALLOWED_EMAILS")
