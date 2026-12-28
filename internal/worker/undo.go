@@ -67,14 +67,13 @@ func (r *returning) put(session *mailbox.Session, moved bool) error {
 	}
 	var verified []mailbox.Found
 	for i, m := range r.left {
-		key := string(m.hash)
 		switch {
 		case !m.unique:
 			wanted = append(wanted, m.hash)
-		case m.ambiguous || claims[key] > 1 || len(matches[key]) > 1:
+		case m.ambiguous || claims[string(m.hash)] > 1 || len(matches[string(m.hash)]) > 1:
 			r.left[i].ambiguous = true
 		default:
-			verified = append(verified, matches[key]...)
+			verified = append(verified, matches[string(m.hash)]...)
 		}
 	}
 	if len(verified) > 0 {

@@ -683,16 +683,16 @@ func TestDoneRecovery(t *testing.T) {
 			e.deliver("one", "Invoice", "Body")
 			e.sync()
 			m := c.messages()["Invoice"]
-			if mode == "internal" {
+			switch mode {
+			case "internal":
 				if _, err := e.admin.Exec(t.Context(), "UPDATE mailboxes SET password = '' WHERE id = $1", a.box.Id); err != nil {
 					t.Fatal(err)
 				}
 				c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: []uuid.UUID{m.Id}, Kind: gen.ActionKindMove, Done: &[]gen.DoneChoice{{Folder: m.Done.Folder}}}, http.StatusInternalServerError, nil)
 				return
-			}
-			if mode == "offline" {
+			case "offline":
 				e.mail.Close()
-			} else if mode == "password" {
+			case "password":
 				e.mail.SetPassword("changed")
 			}
 			var results gen.ResultList

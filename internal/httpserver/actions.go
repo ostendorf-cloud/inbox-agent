@@ -110,6 +110,10 @@ func (a *api) CreateAction(ctx context.Context, r gen.CreateActionRequestObject)
 			return refuse(http.StatusConflict, gen.ProblemCodeMoveNotSupported, "The server cannot move mail")
 		case gen.ResultResultArchiveUnknown:
 			return refuse(http.StatusConflict, gen.ProblemCodeArchiveUnknown, "Choose an archive folder first")
+		case gen.ResultResultMailboxUnavailable:
+			return refuse(http.StatusBadGateway, gen.ProblemCodeMailboxUnavailable, "The mail server did not answer")
+		case gen.ResultResultSignInFailed:
+			return refuse(http.StatusUnprocessableEntity, gen.ProblemCodeSignInFailed, "The mail server refused the sign-in")
 		case gen.ResultResultDestinationChanged, gen.ResultResultFolderUnavailable, gen.ResultResultActionOpen, gen.ResultResultDismissed, gen.ResultResultUndoRequested:
 		}
 		return refuse(http.StatusConflict, gen.ProblemCodeActionOpen, "An action of this mail is not done yet")
