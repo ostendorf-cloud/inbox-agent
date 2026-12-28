@@ -10,7 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/inbox-agent/internal/db"
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
@@ -64,6 +65,10 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 		if total >= w.DailyMessages || (m.Automated && automated >= w.DailyMessages/2) || ctx.Err() != nil {
 			break
 		}
+		ticket, ok := w.Triage.Prepare(ctx, box.UserID)
+		if !ok {
+			return false, nil, nil
+		}
 		text, _, err := session.Text(uint32(m.Uid)) //nolint:gosec // A UID has 32 bits.
 		if errors.Is(err, mailbox.ErrGone) {
 			// The next look marks it as gone.
@@ -82,6 +87,7 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 			break
 		}
 		verdict, err := w.Triage.AskWithCutoffs(ctx, triage.Mail{
+			Ticket:     ticket,
 			SenderName: m.SenderName, SenderAddress: m.SenderAddress, Subject: m.Subject,
 			Date: m.ReceivedAt.In(location(user.TimeZone)), Text: text, Locale: user.Locale, Folders: folders,
 		}, func() {
@@ -93,6 +99,8 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 		}
 		handled++
 		switch {
+		case triage.Denied(err):
+			return false, nil, nil
 		case errors.Is(err, ai.ErrAnswer):
 			truncated := errors.Is(err, ai.ErrTruncated)
 			if !truncated {
@@ -110,7 +118,7 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 		case err != nil:
 			// The provider is down: the mail stays pending and keeps its retry.
 			w.Metrics.Summary(ctx, "provider_error")
-			w.Logger.WarnContext(ctx, "asking the model failed", "error", err)
+			w.Logger.WarnContext(ctx, "asking the model failed")
 			at := w.Now().Add(retryPause(int(m.ProviderErrors)))
 			err := db.InUserTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
 				return q.SaveProviderError(ctx, sqlcgen.SaveProviderErrorParams{UserID: box.UserID, ID: m.ID, RetryAt: &at})
@@ -163,7 +171,7 @@ func (w *Worker) save(ctx context.Context, box sqlcgen.Mailbox, id uuid.UUID, v 
 			return err
 		}
 		saved, err := q.SaveSummary(ctx, sqlcgen.SaveSummaryParams{
-			UserID: box.UserID, ID: id, Category: &v.Category, Summary: v.Summary, Model: w.Triage.Model(), Now: &now,
+			UserID: box.UserID, ID: id, Category: &v.Category, Summary: v.Summary, Model: v.Model, Now: &now,
 		})
 		if err != nil || len(saved) == 0 || saved[0] != nil {
 			return err

@@ -12,7 +12,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
@@ -69,7 +70,10 @@ func (a *api) askModel(ctx context.Context, end time.Time, mail triage.ReplyMail
 		// The person left.
 		return "", ctx.Err()
 	}
-	loggerFrom(ctx).WarnContext(ctx, "the model gave no reply", "error", err)
+	if triage.Denied(err) {
+		return "", errNoModel
+	}
+	loggerFrom(ctx).WarnContext(ctx, "the model gave no reply")
 	if errors.Is(err, ai.ErrAnswer) {
 		a.s.Metrics.Reply(ctx, "unusable")
 		return "", refuse(http.StatusBadGateway, gen.ProblemCodeModelUnusable, "The answer of the model cannot be used")
@@ -89,7 +93,8 @@ func (a *api) ProposeReply(ctx context.Context, r gen.ProposeReplyRequestObject)
 	if utf8.RuneCountInString(note) > triage.MaxNote {
 		return nil, invalid("The note has at most 1000 characters.")
 	}
-	if a.s.Triage == nil {
+	ticket, ok := a.s.Triage.Prepare(ctx, a.user(ctx))
+	if !ok {
 		return nil, errNoModel
 	}
 	if ok, _ := a.s.limits.reply.Allow(a.user(ctx).String()); !ok {
@@ -104,6 +109,7 @@ func (a *api) ProposeReply(ctx context.Context, r gen.ProposeReplyRequestObject)
 		return nil, err
 	}
 	reply, err := a.askModel(ctx, end, triage.ReplyMail{
+		Ticket:     ticket,
 		SenderName: m.SenderName, SenderAddress: m.SenderAddress, Subject: m.Subject, Date: m.ReceivedAt, Text: text, Note: note,
 	})
 	if err != nil {

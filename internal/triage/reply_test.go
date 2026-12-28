@@ -14,7 +14,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
 	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 )
 
@@ -55,16 +56,16 @@ func TestReplyRequestStaysSmall(t *testing.T) {
 	req := triage.ReplyRequest(triage.ReplyMail{
 		SenderName: long, SenderAddress: long, Subject: long, Text: marks + long, Note: marks + long, Date: time.Now(),
 	})
-	if len(req.User) > 5000+3000+700 || len(req.System) > 1800 || req.MaxTokens != 800 || !utf8.ValidString(req.User) {
-		t.Errorf("user %d, system %d, answer %d", len(req.User), len(req.System), req.MaxTokens)
+	if len(req.Messages[1].Content) > 5000+3000+700 || len(req.Messages[0].Content) > 1800 || req.MaxTokens != 800 || !utf8.ValidString(req.Messages[1].Content) {
+		t.Errorf("user %d, system %d, answer %d", len(req.Messages[1].Content), len(req.Messages[0].Content), req.MaxTokens)
 	}
-	if strings.Count(req.User, "<<<") != 2 || strings.Count(req.User, ">>>") != 2 || strings.Contains(req.User, "<|") {
+	if strings.Count(req.Messages[1].Content, "<<<") != 2 || strings.Count(req.Messages[1].Content, ">>>") != 2 || strings.Contains(req.Messages[1].Content, "<|") {
 		t.Error("a delimiter was written")
 	}
-	if strings.Index(req.User, "NOTE>>>") > strings.Index(req.User, "<<<MAIL") {
+	if strings.Index(req.Messages[1].Content, "NOTE>>>") > strings.Index(req.Messages[1].Content, "<<<MAIL") {
 		t.Error("the note is not before the mail")
 	}
-	if req := triage.ReplyRequest(triage.ReplyMail{Note: "  "}); strings.Contains(req.User, "NOTE") {
+	if req := triage.ReplyRequest(triage.ReplyMail{Note: "  "}); strings.Contains(req.Messages[1].Content, "NOTE") {
 		t.Error("an empty note has a block")
 	}
 }
@@ -80,7 +81,7 @@ func (q *queue) Model() string { return "m" }
 
 func (q *queue) Complete(_ context.Context, req ai.Request) (string, error) {
 	name := "summary"
-	if strings.Contains(string(req.Schema), `"reply"`) {
+	if req.Schema.Name == "reply" {
 		name = "reply"
 	}
 	q.mu.Lock()
@@ -138,8 +139,8 @@ func TestReplyGoesFirst(t *testing.T) {
 func TestTruncatedReply(t *testing.T) {
 	t.Parallel()
 	m := &truncated{}
-	_, err := triage.NewWithEffort(m, "low").Reply(t.Context(), triage.ReplyMail{})
-	if !errors.Is(err, ai.ErrAnswer) || m.calls != 1 || m.request.MaxTokens != 800 || m.request.ReasoningEffort != "" {
+	_, err := triage.New(m).Reply(t.Context(), triage.ReplyMail{})
+	if !errors.Is(err, ai.ErrAnswer) || m.calls != 1 || m.request.MaxTokens != 800 {
 		t.Error("a reply used summary settings or retried a cutoff")
 	}
 }

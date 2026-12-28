@@ -16,7 +16,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	"github.com/ostendorf-cloud/inbox-agent/internal/models"
+
+	ai "github.com/ostendorf-cloud/ai-go"
 )
 
 // The size limits of a request. Ollama gives a card with less than 24 GiB 4k tokens of context,
@@ -51,15 +53,9 @@ const (
 //go:embed system.txt
 var system string
 
-var schema = json.RawMessage(`{"type":"object","additionalProperties":false,` +
-	`"required":["category","summary","action","folder"],"properties":{` +
-	`"category":{"type":"string","enum":["needs_you","info","newsletter","automated"]},` +
-	`"summary":{"type":"string","maxLength":400},` +
-	`"action":{"type":"string","enum":["none","archive","mark_read","move"]},` +
-	`"folder":{"type":"integer","minimum":0,"maximum":20}}}`)
-
 // Mail is what the model gets to see of one mail.
 type Mail struct {
+	Ticket        Ticket
 	SenderName    string
 	SenderAddress string
 	Subject       string
@@ -73,6 +69,7 @@ type Mail struct {
 
 // Verdict is a checked answer.
 type Verdict struct {
+	Model    string
 	Category string
 	Summary  string
 	Action   string
@@ -80,7 +77,7 @@ type Verdict struct {
 	Folder string
 }
 
-// Model answers a request. *ai.OpenAICompatible is one.
+// Model answers a request.
 type Model interface {
 	Complete(ctx context.Context, req ai.Request) (string, error)
 	Model() string
@@ -89,8 +86,8 @@ type Model interface {
 // Triage asks the model, one request at a time in the whole process, because a model on one card
 // answers one request at a time.
 type Triage struct {
-	model           Model
-	reasoningEffort string
+	model   Model
+	Manager *models.Manager
 	// turn holds one token while nobody asks. urgent has no buffer: only a waiting reply takes
 	// from it.
 	turn, urgent chan struct{}
@@ -98,12 +95,7 @@ type Triage struct {
 
 // New builds a Triage.
 func New(model Model) *Triage {
-	return NewWithEffort(model, "")
-}
-
-// NewWithEffort sets the optional reasoning effort for summaries only.
-func NewWithEffort(model Model, effort string) *Triage {
-	t := &Triage{model: model, reasoningEffort: effort, turn: make(chan struct{}, 1), urgent: make(chan struct{})}
+	t := &Triage{model: model, turn: make(chan struct{}, 1), urgent: make(chan struct{})}
 	t.turn <- struct{}{}
 	return t
 }
@@ -140,7 +132,7 @@ func (t *Triage) Ask(ctx context.Context, m Mail) (Verdict, error) {
 // AskWithCutoffs reports each truncated call, including one recovered by the retry.
 func (t *Triage) AskWithCutoffs(ctx context.Context, m Mail, cutOff func()) (Verdict, error) {
 	req := Request(m)
-	req.ReasoningEffort = t.reasoningEffort
+
 	for {
 		if err := t.wait(ctx, nil); err != nil {
 			return Verdict{}, err
@@ -149,10 +141,12 @@ func (t *Triage) AskWithCutoffs(ctx context.Context, m Mail, cutOff func()) (Ver
 			t.release()
 			return Verdict{}, err
 		}
-		text, err := t.model.Complete(ctx, req)
+		text, name, err := t.complete(ctx, m.Ticket, req)
 		t.release()
 		if err == nil {
-			return parse(text, m)
+			v, err := parse(text, m)
+			v.Model = name
+			return v, err
 		}
 		if !errors.Is(err, ai.ErrTruncated) {
 			return Verdict{}, err
@@ -211,7 +205,7 @@ func Request(m Mail) ai.Request {
 	fmt.Fprintf(&b, "\n%s\nFrom: %s\nDate: %s\nSubject: %s\n\n%s\n%s\n", opening,
 		line(m.SenderName+" <"+m.SenderAddress+">", maxSenderBytes), m.Date.Format("Monday, 2006-01-02 15:04"),
 		line(m.Subject, maxSubjectBytes), cut(neutral.Replace(m.Text), maxTextBytes), closing)
-	return ai.Request{System: system, User: b.String(), MaxTokens: maxAnswerTokens, Schema: schema}
+	return request(system, b.String(), maxAnswerTokens, "summary", map[string]string{"category": "string", "summary": "string", "action": "string", "folder": "integer"})
 }
 
 // unfence removes the code block that small models like to wrap the object in.

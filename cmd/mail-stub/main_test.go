@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	ai "github.com/ostendorf-cloud/ai-go"
+
+	"github.com/ostendorf-cloud/inbox-agent/internal/config"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailstub"
 	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 )
@@ -41,7 +43,10 @@ func TestCutoffs(t *testing.T) {
 	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(complete))
 	defer server.Close()
-	model := triage.NewWithEffort(ai.NewOpenAICompatible(server.Client(), server.URL, "stub", ""), "none")
+	model, err := triage.ForCheck(config.AI{BaseURL: server.URL, Model: "stub", ReasoningEffort: "none"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for subject, want := range map[string]int{"Normal": 0, "[retry]": 1, "[cut off]": 2} {
 		calls := 0
 		_, err := model.AskWithCutoffs(t.Context(), triage.Mail{Subject: subject}, func() { calls++ })

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
+	"github.com/ostendorf-cloud/inbox-agent/internal/config"
 	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 )
 
@@ -53,7 +53,11 @@ func TestSummaries(t *testing.T) {
 	}))
 	defer server.Close()
 	var out bytes.Buffer
-	if err := summaries(t.Context(), triage.NewWithEffort(ai.NewOpenAICompatible(server.Client(), server.URL, "test", ""), "low"), &out); err != nil {
+	model, err := triage.ForCheck(config.AI{BaseURL: server.URL, Model: "test", ReasoningEffort: "low"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := summaries(t.Context(), model, &out); err != nil {
 		t.Fatal(err)
 	}
 	for _, field := range []string{"summary cut off", "category:", "time:"} {

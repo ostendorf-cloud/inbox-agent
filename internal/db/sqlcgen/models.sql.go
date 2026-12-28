@@ -57,3 +57,14 @@ func (q *Queries) ModelApproval(ctx context.Context, userID uuid.UUID) ([]byte, 
 	err := row.Scan(&choice_hash)
 	return choice_hash, err
 }
+
+const sharedTokens = `-- name: SharedTokens :one
+SELECT public.inbox_agent_shared_tokens($1::text)::bigint
+`
+
+func (q *Queries) SharedTokens(ctx context.Context, subject string) (int64, error) {
+	row := q.db.QueryRow(ctx, sharedTokens, subject)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}

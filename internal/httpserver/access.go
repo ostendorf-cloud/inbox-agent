@@ -31,7 +31,7 @@ type guardedMux struct {
 }
 
 func (g *guardedMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
-	if pattern == slowRoute {
+	if pattern == slowRoute || pattern == "POST /v1/me/model/test" {
 		h = patient(h)
 	}
 	g.mux.HandleFunc(pattern, g.server.guard(pattern, h))

@@ -39,6 +39,96 @@ tags:
   - name: events
     description: What changed.
 paths:
+  /v1/me/model:
+    get:
+      tags: [me]
+      operationId: getModel
+      summary: Read the model and approval for this session
+      description: Read the model and approval for this session for the signed-in person.
+      responses:
+        "200":
+          description: The current settings without credentials.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelState" }
+        default: { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [me]
+      operationId: saveModel
+      summary: Save a personal model without enabling it
+      description: Save a personal model without enabling it for the signed-in person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelEntry" }
+      responses:
+        "200":
+          description: The current settings without credentials.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelState" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [me]
+      operationId: removeModel
+      summary: Clear the personal model, key and approval
+      description: Clear the personal model, key and approval for the signed-in person.
+      responses:
+        "200":
+          description: The current settings without credentials.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelState" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/me/model/test:
+    post:
+      tags: [me]
+      operationId: testModel
+      summary: Test a selection or draft with invented data and possible charges
+      description: Test a selection or draft with invented data and possible charges for the signed-in person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelTest" }
+      responses:
+        "200":
+          description: The current settings without credentials.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelState" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/me/model/approval:
+    put:
+      tags: [me]
+      operationId: approveModel
+      summary: Enable mail processing for the displayed selection
+      description: Enable mail processing for the displayed selection for the signed-in person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelApproval" }
+      responses:
+        "200":
+          description: The current settings without credentials.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelState" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [me]
+      operationId: disableModel
+      summary: Stop new mail requests
+      description: Stop new mail requests for the signed-in person.
+      responses:
+        "200":
+          description: The current settings without credentials.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelState" }
+        default: { $ref: "#/components/responses/Problem" }
   /v1/me:
     get:
       tags: [me]
@@ -1122,6 +1212,48 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    ModelEntry:
+      type: object
+      required: [protocol, endpoint, name, retain]
+      properties:
+        protocol: { type: string, enum: [openai, claude] }
+        endpoint: { type: string, maxLength: 2048 }
+        name: { type: string, maxLength: 256 }
+        retain: { type: boolean }
+        key: { type: string, writeOnly: true, minLength: 1, maxLength: 8192 }
+    ModelApproval:
+      type: object
+      required: [selection]
+      properties:
+        selection: { type: string, minLength: 64, maxLength: 64 }
+    ModelTest:
+      type: object
+      properties:
+        selection: { type: string }
+        entry: { $ref: "#/components/schemas/ModelEntry" }
+    ModelSelection:
+      type: object
+      required: [id, protocol, endpoint, name, provider, country, eligible, hasKey]
+      properties:
+        id: { type: string }
+        protocol: { type: string, enum: [openai, claude] }
+        endpoint: { type: string }
+        name: { type: string }
+        provider: { type: string }
+        country: { type: string }
+        eligible: { type: boolean }
+        hasKey: { type: boolean }
+    ModelState:
+      type: object
+      required: [allowOwn, enabled, exhausted]
+      properties:
+        allowOwn: { type: boolean }
+        enabled: { type: boolean }
+        exhausted: { type: boolean }
+        operator: { $ref: "#/components/schemas/ModelSelection" }
+        own: { $ref: "#/components/schemas/ModelSelection" }
+        effective: { type: string }
+        diagnostic: { type: string, enum: [success, refused, unknown, invalidAddress, unreachable, schema, tools, limited, truncated, budget, inconclusive] }
     Problem:
       type: object
       description: An error with a stable code.

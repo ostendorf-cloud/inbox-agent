@@ -156,13 +156,16 @@ func complete(w http.ResponseWriter, r *http.Request) {
 	} else if strings.Contains(subject, "[cut off]") || (strings.Contains(subject, "[retry]") && request.MaxTokens < 1600) {
 		reason = "length"
 	}
+	if _, ok := request.ResponseFormat.JSONSchema.Schema.Properties["value"]; ok {
+		answer = map[string]any{"value": 7}
+	}
 	content, err := json.Marshal(answer)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": reason, "message": map[string]any{"content": string(content)}}}})
+	_ = json.NewEncoder(w).Encode(map[string]any{"usage": map[string]int{"prompt_tokens": 100, "completion_tokens": 30}, "choices": []any{map[string]any{"finish_reason": reason, "message": map[string]any{"content": string(content)}}}})
 }
 
 func seed(s *mailstub.Server) error {

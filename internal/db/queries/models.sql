@@ -11,3 +11,6 @@ ON CONFLICT (user_id) DO UPDATE SET choice_hash = excluded.choice_hash, updated_
 
 -- name: DisableModel :exec
 DELETE FROM model_approvals WHERE user_id = $1;
+
+-- name: SharedTokens :one
+SELECT public.inbox_agent_shared_tokens(sqlc.arg(subject)::text)::bigint;
