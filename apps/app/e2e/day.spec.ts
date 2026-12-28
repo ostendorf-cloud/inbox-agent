@@ -238,11 +238,12 @@ test.describe('failures', () => {
 test.describe('at 360 px, in German and English', () => {
   test.use({ viewport: { width: 360, height: 740 } })
 
-  for (const [locale, needsYou, mailboxes] of [
-    ['de-DE', /^Braucht dich/, 'Postfächer'],
-    ['en-US', /^Needs you/, 'Mailboxes'],
+  for (const [locale, needsYou, mailboxes, protocol] of [
+    ['de-DE', /^Braucht dich/, 'Postfächer', 'Protokoll'],
+    ['en-US', /^Needs you/, 'Mailboxes', 'Protocol'],
   ] as const) {
     test(`the day, a message, the mailboxes and the settings fit in ${locale}`, async ({ page }) => {
+      test.slow(true, 'Each of the four pages runs axe in both light and dark mode.')
       await page.goto(`/${locale}`)
       await expect(group(page, needsYou)).toBeVisible()
       await listButton(group(page, /^(Automatische Nachrichten|Automatic messages)/), longList).click()
@@ -259,7 +260,7 @@ test.describe('at 360 px, in German and English', () => {
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
       await page.goto(`/${locale}/settings`)
-      await expect(page.getByRole('combobox')).toBeVisible()
+      await expect(page.getByRole('combobox', { name: protocol, exact: true })).toBeVisible()
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
     })
