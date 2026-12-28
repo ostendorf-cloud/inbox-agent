@@ -37,6 +37,8 @@ type Action struct {
 	UndoLeaseExpiresAt *time.Time
 	UndoAttempts       int32
 	UndoErrorCode      *string
+	IsDoneAction       bool
+	DoneOverride       bool
 }
 
 type Cleanup struct {
@@ -61,6 +63,17 @@ type Cleanup struct {
 	ErrorCode      *string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+type DoneFolder struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	MailboxID uuid.UUID
+	KeyKind   string
+	KeyValue  string
+	Folder    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type InboxScan struct {
@@ -149,6 +162,7 @@ type Message struct {
 	Recipients     []string
 	GithubKind     string
 	RuleID         *uuid.UUID
+	Answered       bool
 }
 
 type PushSubscription struct {
@@ -250,15 +264,16 @@ type ScanMail struct {
 }
 
 type User struct {
-	ID        uuid.UUID
-	Issuer    string
-	Subject   string
-	Email     string
-	Name      string
-	Locale    string
-	TimeZone  string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID             uuid.UUID
+	Issuer         string
+	Subject        string
+	Email          string
+	Name           string
+	Locale         string
+	TimeZone       string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	MarkReadOnDone bool
 }
 
 type WebSession struct {

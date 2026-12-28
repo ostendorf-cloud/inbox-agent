@@ -766,7 +766,9 @@ func (q *Queries) ListCleanups(ctx context.Context, arg ListCleanupsParams) ([]L
 }
 
 const listSenders = `-- name: ListSenders :many
-SELECT id, sender_name, sender_address, total, unread, oldest, newest, unsubscribable
+SELECT id, sender_name, sender_address, total, unread, oldest, newest, unsubscribable,
+    coalesce((SELECT d.folder FROM done_folders d JOIN inbox_scans s ON s.user_id = d.user_id AND s.mailbox_id = d.mailbox_id
+      WHERE d.user_id = $1 AND s.id = $2 AND d.key_kind = 'sender' AND d.key_value = lower(btrim(senders.sender_address))), '')::text AS done_folder
 FROM (
     SELECT (array_agg(m.id ORDER BY m.received_at DESC, m.uid DESC))[1]::uuid AS id,
            (array_agg(m.sender_name ORDER BY m.received_at DESC, m.uid DESC))[1]::text AS sender_name,
@@ -802,6 +804,7 @@ type ListSendersRow struct {
 	Oldest         time.Time
 	Newest         time.Time
 	Unsubscribable bool
+	DoneFolder     string
 }
 
 // The id of a sender is the one of its newest mail, so no URL holds an address.
@@ -829,6 +832,7 @@ func (q *Queries) ListSenders(ctx context.Context, arg ListSendersParams) ([]Lis
 			&i.Oldest,
 			&i.Newest,
 			&i.Unsubscribable,
+			&i.DoneFolder,
 		); err != nil {
 			return nil, err
 		}

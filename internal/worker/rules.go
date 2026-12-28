@@ -162,3 +162,8 @@ func ReapplyRules(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, now
 	}
 	return nil
 }
+
+// Destination resolves the current default from the same fields used for triage.
+func Destination(sorting []rules.Rule, m sqlcgen.GetMessageRow) (string, string) {
+	return rules.DoneFolder(sorting, rules.Mail{MailboxID: m.MailboxID, SenderAddress: m.SenderAddress, Recipients: m.Recipients, Subject: m.Subject, ListID: m.ListID, GithubReason: m.GithubReason, GithubKind: m.GithubKind}, deref(m.ListFolder), deref(m.SenderFolder), deref(m.ArchiveFolder))
+}

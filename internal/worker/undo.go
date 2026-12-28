@@ -28,6 +28,7 @@ type back struct {
 	id        uuid.UUID
 	hash      []byte
 	wasUnread bool
+	unique    bool
 }
 
 // returning is the work of one undo: the mails of one folder that are not back yet.
@@ -46,6 +47,29 @@ func (r *returning) put(session *mailbox.Session, moved bool) error {
 	wanted := make([][]byte, len(r.left))
 	for i, m := range r.left {
 		wanted[i] = m.hash
+	}
+	// Do not choose between indistinguishable copies when undoing Done.
+	var check [][]byte
+	for _, m := range r.left {
+		if m.unique {
+			check = append(check, m.hash, m.hash)
+		}
+	}
+	counts := map[string]int{}
+	if len(check) > 0 {
+		if err := session.Find(check, func(batch []mailbox.Found) error {
+			for _, f := range batch {
+				counts[string(f.Hash)]++
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, n := range counts {
+			if n > 1 {
+				return mailbox.ErrGone
+			}
+		}
 	}
 	return session.Find(wanted, func(found []mailbox.Found) error {
 		var uids, unread []uint32
@@ -87,6 +111,9 @@ func (r *returning) run(session *mailbox.Session) error {
 	}
 	if _, err := session.SelectFolder(from, false); err != nil {
 		return err
+	}
+	if r.from != nil && !session.MoveSupported() {
+		return mailbox.ErrMoveMissing
 	}
 	if err := r.put(session, r.from != nil); err != nil {
 		return err
@@ -149,7 +176,7 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 	for _, r := range rows {
 		// Unread again only when the rule made it read.
 		marked := r.Kind == rules.MarkRead || r.AlsoMarkRead
-		work.left = append(work.left, back{id: r.ID, hash: r.MessageIDHash, wasUnread: marked && r.WasUnread != nil && *r.WasUnread})
+		work.left = append(work.left, back{id: r.ID, unique: r.IsDoneAction, hash: r.MessageIDHash, wasUnread: marked && r.WasUnread != nil && *r.WasUnread})
 		attempts = max(attempts, r.UndoAttempts)
 	}
 	work.done = func(ids []uuid.UUID) error { return finish(ctx, ids, undoDone, "") }

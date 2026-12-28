@@ -180,6 +180,11 @@ func seedRules(t *testing.T, p *pgxpool.Pool, ids person) {
 
 // The role of the server reads and changes only the rows of the person of the transaction, also
 // with a query without a filter.
+func seedDone(t *testing.T, p *pgxpool.Pool, ids person) {
+	t.Helper()
+	insert(t, p, []statement{{"INSERT INTO done_folders (id,user_id,mailbox_id,key_kind,key_value,folder) VALUES ($1,$2,$3,'sender','a@example.org','Work')", []any{uuid.Must(uuid.NewV7()), ids.user, ids.mailbox}}})
+}
+
 func TestRowLevelSecurity(t *testing.T) {
 	t.Parallel()
 	database := dbtest.NewMigrated(t)
@@ -193,6 +198,8 @@ func TestRowLevelSecurity(t *testing.T) {
 	seedPush(t, owner, bob)
 	seedRuns(t, owner, alice)
 	seedRuns(t, owner, bob)
+	seedDone(t, owner, alice)
+	seedDone(t, owner, bob)
 
 	asUser := func(user uuid.UUID, fn func(tx pgx.Tx)) {
 		tx, err := app.Begin(t.Context())
@@ -358,6 +365,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			seedCleanup(t, p, ids)
 		case 4:
 			seedPush(t, p, ids)
+		case 6:
+			seedDone(t, p, ids)
 		case 5:
 			seedRules(t, p, ids)
 			seedRuns(t, p, ids)
@@ -505,6 +514,8 @@ func TestBackgroundFunctionsOfTheAutomaticRules(t *testing.T) {
 	alice, bob := seed(t, owner, "alice"), seed(t, owner, "bob")
 	seedRuns(t, owner, alice)
 	seedRuns(t, owner, bob)
+	seedDone(t, owner, alice)
+	seedDone(t, owner, bob)
 	q := sqlcgen.New(app)
 	now := time.Now().Add(time.Minute)
 	lease := now.Add(time.Minute)

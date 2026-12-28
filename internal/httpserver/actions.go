@@ -110,7 +110,7 @@ func (a *api) CreateAction(ctx context.Context, r gen.CreateActionRequestObject)
 			return refuse(http.StatusConflict, gen.ProblemCodeMoveNotSupported, "The server cannot move mail")
 		case gen.ResultResultArchiveUnknown:
 			return refuse(http.StatusConflict, gen.ProblemCodeArchiveUnknown, "Choose an archive folder first")
-		case gen.ResultResultActionOpen, gen.ResultResultDismissed, gen.ResultResultUndoRequested:
+		case gen.ResultResultDestinationChanged, gen.ResultResultFolderUnavailable, gen.ResultResultActionOpen, gen.ResultResultDismissed, gen.ResultResultUndoRequested:
 		}
 		return refuse(http.StatusConflict, gen.ProblemCodeActionOpen, "An action of this mail is not done yet")
 	})
@@ -132,6 +132,9 @@ func idsOK(n int) error {
 
 // CreateActions implements gen.StrictServerInterface.
 func (a *api) CreateActions(ctx context.Context, r gen.CreateActionsRequestObject) (gen.CreateActionsResponseObject, error) {
+	if r.Body.Done != nil {
+		return a.finishMail(ctx, r.Body)
+	}
 	folder, err := ownAction(r.Body.Kind, r.Body.TargetFolder)
 	if err != nil {
 		return nil, err

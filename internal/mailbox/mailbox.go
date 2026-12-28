@@ -242,7 +242,8 @@ func (s *Session) MoveSupported() bool {
 
 // Folder is a folder besides the inbox.
 type Folder struct {
-	Name string
+	Separator string
+	Name      string
 	// Archive marks the folder with the special use \Archive.
 	Archive bool
 	// Trash marks the folder with the special use \Trash.
@@ -279,7 +280,11 @@ func (s *Session) Folders() ([]Folder, error) {
 		junk := slices.Contains(l.Attrs, imap.MailboxAttrJunk)
 		// The folders with a special use that matters here are kept also when they come late.
 		if len(folders) < maxFolders || archive || trash || drafts || junk {
-			folders = append(folders, Folder{Name: l.Mailbox, Archive: archive, Trash: trash, Drafts: drafts, Junk: junk})
+			sep := ""
+			if l.Delim != 0 {
+				sep = string(l.Delim)
+			}
+			folders = append(folders, Folder{Separator: sep, Name: l.Mailbox, Archive: archive, Trash: trash, Drafts: drafts, Junk: junk})
 		}
 		if len(folders) > 2*maxFolders {
 			break
@@ -484,10 +489,13 @@ func expand(set imap.UIDSet) ([]uint32, error) {
 	return uids, nil
 }
 
-// Seen returns every mail of the inbox with whether it is read.
-func (s *Session) Seen() (map[uint32]bool, error) {
+// Flags are the inbox flags used for the day page.
+type Flags struct{ Seen, Answered bool }
+
+// Seen returns the current flags by UID.
+func (s *Session) Seen() (map[uint32]Flags, error) {
 	defer s.begin(inboxBytes)()
-	out := map[uint32]bool{}
+	out := map[uint32]Flags{}
 	if m := s.client.Mailbox(); m != nil && m.NumMessages == 0 {
 		return out, nil
 	}
@@ -500,7 +508,7 @@ func (s *Session) Seen() (map[uint32]bool, error) {
 		if err != nil {
 			break
 		}
-		out[uint32(m.UID)] = slices.Contains(m.Flags, imap.FlagSeen)
+		out[uint32(m.UID)] = Flags{Seen: slices.Contains(m.Flags, imap.FlagSeen), Answered: slices.Contains(m.Flags, imap.FlagAnswered)}
 	}
 	if err := command.Close(); err != nil {
 		return nil, s.wrap(err)
@@ -533,6 +541,7 @@ type Header struct {
 	SenderAddress string
 	Subject       string
 	ReceivedAt    time.Time
+	Answered      bool
 	Seen          bool
 	// ListID, GitHubReason and Automated are the headers that say what sent the mail.
 	ListID       string
@@ -610,7 +619,7 @@ func (s *Session) headers(uids []uint32, tooLarge bool) ([]Header, error) {
 			continue
 		}
 		delete(asked, uint32(m.UID))
-		h := Header{UID: uint32(m.UID), ReceivedAt: m.InternalDate.UTC(), Seen: slices.Contains(m.Flags, imap.FlagSeen), Recipients: []string{}}
+		h := Header{Answered: slices.Contains(m.Flags, imap.FlagAnswered), UID: uint32(m.UID), ReceivedAt: m.InternalDate.UTC(), Seen: slices.Contains(m.Flags, imap.FlagSeen), Recipients: []string{}}
 		if tooLarge {
 			h.TooLarge, h.MessageIDHash = true, identityWithoutHeaders(m.InternalDate, m.RFC822Size)
 			out = append(out, h)
@@ -776,4 +785,9 @@ func clean(s string, limit int) string {
 		return string(r[:limit])
 	}
 	return s
+}
+
+// CanFile checks the selectable folders returned by LIST.
+func CanFile(folders []Folder, name string) bool {
+	return strings.TrimSpace(name) != "" && !strings.EqualFold(name, "INBOX") && !TrashOrJunk(folders, name) && slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == name })
 }

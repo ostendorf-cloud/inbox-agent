@@ -321,7 +321,7 @@ func TestDraftsFolderIsFound(t *testing.T) {
 	}
 	var folders gen.FolderList
 	c.call(http.MethodGet, "/v1/mailboxes/"+box.Id.String()+"/folders", nil, http.StatusOK, &folders)
-	if !slices.Contains(folders.Items, gen.Folder{Name: mailstub.Drafts, Drafts: true}) {
+	if !slices.ContainsFunc(folders.Items, func(f gen.Folder) bool { return f.Name == mailstub.Drafts && f.Drafts && deref(f.Separator) == "/" }) {
 		t.Errorf("%+v", folders.Items)
 	}
 }

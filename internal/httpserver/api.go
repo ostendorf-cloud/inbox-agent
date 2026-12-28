@@ -106,7 +106,7 @@ func (a *api) me(ctx context.Context) (gen.Me, error) {
 		return gen.Me{}, found(err)
 	}
 	me := gen.Me{
-		Id: u.ID, Email: u.Email, Name: u.Name, Locale: gen.Locale(u.Locale), TimeZone: u.TimeZone,
+		Id: u.ID, Email: u.Email, Name: u.Name, Locale: gen.Locale(u.Locale), TimeZone: u.TimeZone, MarkReadOnDone: &u.MarkReadOnDone,
 		ModelConfigured: a.s.Triage != nil,
 	}
 	if a.s.Push != nil {
@@ -150,8 +150,11 @@ func (a *api) UpdateMe(ctx context.Context, r gen.UpdateMeRequestObject) (gen.Up
 		}
 		me.TimeZone = *z
 	}
+	if r.Body.MarkReadOnDone != nil {
+		me.MarkReadOnDone = r.Body.MarkReadOnDone
+	}
 	if _, err := sqlcgen.New(a.s.Pool).UpdateUserSettings(ctx, sqlcgen.UpdateUserSettingsParams{
-		ID: a.user(ctx), Locale: string(me.Locale), TimeZone: me.TimeZone,
+		ID: a.user(ctx), Locale: string(me.Locale), TimeZone: me.TimeZone, MarkReadOnDone: r.Body.MarkReadOnDone,
 	}); err != nil {
 		return nil, err
 	}
@@ -516,7 +519,7 @@ func (a *api) ListFolders(ctx context.Context, r gen.ListFoldersRequestObject) (
 	}
 	out := gen.ListFolders200JSONResponse{Items: []gen.Folder{}, MoveSupported: session.MoveSupported()}
 	for _, f := range folders {
-		out.Items = append(out.Items, gen.Folder{Name: f.Name, Archive: f.Archive, Trash: f.Trash, Drafts: f.Drafts})
+		out.Items = append(out.Items, gen.Folder{Separator: &f.Separator, Junk: &f.Junk, Name: f.Name, Archive: f.Archive, Trash: f.Trash, Drafts: f.Drafts})
 	}
 	return out, nil
 }
@@ -551,6 +554,15 @@ func (a *api) GetDay(ctx context.Context, r gen.GetDayRequestObject) (gen.GetDay
 	}
 	out := gen.GetDay200JSONResponse{Date: r.Date, Lists: []gen.DayList{}, Mailboxes: boxes, Automatic: []gen.DayAutomatic{}}
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
+		finished, err := q.FinishedDay(ctx, sqlcgen.FinishedDayParams{UserID: a.user(ctx), FromTime: from, ToTime: to})
+		if err != nil {
+			return err
+		}
+		items := []gen.Finished{}
+		for _, f := range finished {
+			items = append(items, gen.Finished{Id: f.ID, Folder: f.Folder, Subject: f.Subject, UndoState: f.UndoState})
+		}
+		out.Finished = &items
 		counts, err := q.CountDay(ctx, sqlcgen.CountDayParams{UserID: a.user(ctx), FromTime: from, ToTime: to})
 		if err != nil {
 			return err
@@ -611,6 +623,9 @@ func toMessage(r sqlcgen.GetMessageRow) gen.Message {
 			Id: r.ActionID, Kind: gen.ActionKind(r.ActionKind), TargetFolder: r.TargetFolder,
 			ProposedBy: gen.ActionProposedBy(r.ProposedBy), State: gen.ActionState(r.ActionState), ErrorCode: r.ErrorCode,
 			UndoErrorCode: r.UndoErrorCode, UndoState: (*gen.UndoState)(r.UndoState),
+		}
+		if r.IsDoneAction {
+			m.Action.IsDoneAction = &r.IsDoneAction
 		}
 		if r.Automatic {
 			m.Action.Automatic = &r.Automatic
@@ -674,9 +689,14 @@ func (a *api) ListMessages(ctx context.Context, r gen.ListMessagesRequestObject)
 			return nil, err
 		}
 	}
+	var sorting []rules.Rule
 	var rows []sqlcgen.ListMessagesRow
 	if err := a.tx(ctx, func(q *sqlcgen.Queries) error {
 		var err error
+		sorting, err = worker.LoadRules(ctx, q, a.user(ctx))
+		if err != nil {
+			return err
+		}
 		rows, err = q.ListMessages(ctx, params)
 		return err
 	}); err != nil {
@@ -690,14 +710,18 @@ func (a *api) ListMessages(ctx context.Context, r gen.ListMessagesRequestObject)
 		out.NextCursor = &next
 	}
 	for _, row := range rows {
-		out.Items = append(out.Items, toMessage(sqlcgen.GetMessageRow{
+		m := sqlcgen.GetMessageRow{
+			Answered: row.Answered, ArchiveFolder: row.ArchiveFolder, MoveSupported: row.MoveSupported, ListFolder: row.ListFolder, SenderFolder: row.SenderFolder,
 			ID: row.ID, MailboxID: row.MailboxID, SenderName: row.SenderName, SenderAddress: row.SenderAddress,
 			Subject: row.Subject, ReceivedAt: row.ReceivedAt, Seen: row.Seen, InInbox: row.InInbox, ListID: row.ListID,
 			GithubReason: row.GithubReason, GithubKind: row.GithubKind, Recipients: row.Recipients, RuleID: row.RuleID, State: row.State, Category: row.Category, Summary: row.Summary, Model: row.Model,
-			ActionID: row.ActionID, ActionKind: row.ActionKind, TargetFolder: row.TargetFolder, ProposedBy: row.ProposedBy,
+			IsDoneAction: row.IsDoneAction, ActionID: row.ActionID, ActionKind: row.ActionKind, TargetFolder: row.TargetFolder, ProposedBy: row.ProposedBy,
 			ActionState: row.ActionState, ErrorCode: row.ErrorCode, Automatic: row.Automatic, AlsoMarkRead: row.AlsoMarkRead,
 			UndoState: row.UndoState, UndoErrorCode: row.UndoErrorCode,
-		}))
+		}
+		item := toMessage(m)
+		item.Done = destination(sorting, m)
+		out.Items = append(out.Items, item)
 	}
 	return out, nil
 }
@@ -718,7 +742,16 @@ func (a *api) GetMessage(ctx context.Context, r gen.GetMessageRequestObject) (ge
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetMessage200JSONResponse(toMessage(m)), nil
+	item := toMessage(m)
+	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
+		sorting, err := worker.LoadRules(ctx, q, a.user(ctx))
+		item.Done = destination(sorting, m)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetMessage200JSONResponse(item), nil
 }
 
 // stored is a message that is still in the inbox, with its mailbox.

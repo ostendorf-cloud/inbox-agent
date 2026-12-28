@@ -39,6 +39,8 @@ SELECT coalesce(m.category, 'not_summarized')::text AS category,
        count(*) AS total
 FROM messages m
 WHERE m.user_id = $1 AND m.received_at >= $2 AND m.received_at < $3
+  AND (m.in_inbox OR NOT coalesce((SELECT d.is_done_action AND d.state = 'done' FROM actions d
+      WHERE d.user_id = m.user_id AND d.message_id = m.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1), false))
 GROUP BY 1
 `
 
@@ -137,6 +139,8 @@ SELECT list_id, count(*) AS total, count(*) FILTER (WHERE NOT seen) AS unread,
        )) AS open_proposals
 FROM messages
 WHERE messages.user_id = $1 AND received_at >= $2 AND received_at < $3 AND messages.state = 'grouped'
+  AND (messages.in_inbox OR NOT coalesce((SELECT d.is_done_action AND d.state = 'done' FROM actions d
+      WHERE d.user_id = messages.user_id AND d.message_id = messages.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1), false))
 GROUP BY list_id ORDER BY total DESC, list_id LIMIT 500
 `
 
@@ -212,15 +216,19 @@ func (q *Queries) FailCutOffSummary(ctx context.Context, arg FailCutOffSummaryPa
 
 const getMessage = `-- name: GetMessage :one
 SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_name, m.sender_address, m.subject,
-       m.received_at, m.seen, m.in_inbox, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
+       m.received_at, m.seen, m.in_inbox, m.answered,
+       b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
        m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
        coalesce(a.proposed_by, '') AS proposed_by, coalesce(a.state, '') AS action_state, a.error_code,
-       coalesce(a.automatic, false) AS automatic, coalesce(a.also_mark_read, false) AS also_mark_read,
+       coalesce(a.is_done_action,false) AS is_done_action, coalesce(a.automatic, false) AS automatic, coalesce(a.also_mark_read, false) AS also_mark_read,
        a.undo_state, a.undo_error_code
 FROM messages m
+JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
+LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
 LEFT JOIN LATERAL (
-    SELECT x.id, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
+    SELECT x.id, x.is_done_action, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
            x.undo_state, x.undo_error_code, x.rule_id FROM actions x
     WHERE x.user_id = m.user_id AND x.message_id = m.id
     ORDER BY x.created_at DESC, x.id DESC LIMIT 1
@@ -245,6 +253,11 @@ type GetMessageRow struct {
 	ReceivedAt    time.Time
 	Seen          bool
 	InInbox       bool
+	Answered      bool
+	ArchiveFolder *string
+	MoveSupported bool
+	ListFolder    *string
+	SenderFolder  *string
 	ListID        string
 	GithubReason  string
 	GithubKind    string
@@ -260,6 +273,7 @@ type GetMessageRow struct {
 	ProposedBy    string
 	ActionState   string
 	ErrorCode     *string
+	IsDoneAction  bool
 	Automatic     bool
 	AlsoMarkRead  bool
 	UndoState     *string
@@ -281,6 +295,11 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (GetMess
 		&i.ReceivedAt,
 		&i.Seen,
 		&i.InInbox,
+		&i.Answered,
+		&i.ArchiveFolder,
+		&i.MoveSupported,
+		&i.ListFolder,
+		&i.SenderFolder,
 		&i.ListID,
 		&i.GithubReason,
 		&i.GithubKind,
@@ -296,6 +315,7 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (GetMess
 		&i.ProposedBy,
 		&i.ActionState,
 		&i.ErrorCode,
+		&i.IsDoneAction,
 		&i.Automatic,
 		&i.AlsoMarkRead,
 		&i.UndoState,
@@ -307,9 +327,9 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (GetMess
 const insertMessage = `-- name: InsertMessage :execrows
 
 INSERT INTO messages (id, user_id, mailbox_id, uid_validity, uid, message_id_hash, sender_name, sender_address,
-    subject, received_at, seen, list_id, github_reason, github_kind, recipients, automated, state, category, rule_id, created_at)
+    subject, received_at, seen, answered, list_id, github_reason, github_kind, recipients, automated, state, category, rule_id, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+    $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
 ON CONFLICT (mailbox_id, uid_validity, uid) DO NOTHING
 `
 
@@ -325,6 +345,7 @@ type InsertMessageParams struct {
 	Subject       string
 	ReceivedAt    time.Time
 	Seen          bool
+	Answered      bool
 	ListID        string
 	GithubReason  string
 	GithubKind    string
@@ -350,6 +371,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 		arg.Subject,
 		arg.ReceivedAt,
 		arg.Seen,
+		arg.Answered,
 		arg.ListID,
 		arg.GithubReason,
 		arg.GithubKind,
@@ -367,7 +389,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (i
 }
 
 const listInboxMessages = `-- name: ListInboxMessages :many
-SELECT id, uid_validity, uid, seen, in_inbox FROM messages
+SELECT id, uid_validity, uid, seen, answered, in_inbox FROM messages
 WHERE user_id = $1 AND mailbox_id = $2 AND uid_validity = $3 AND in_inbox
 `
 
@@ -382,6 +404,7 @@ type ListInboxMessagesRow struct {
 	UidValidity int64
 	Uid         int64
 	Seen        bool
+	Answered    bool
 	InInbox     bool
 }
 
@@ -399,6 +422,7 @@ func (q *Queries) ListInboxMessages(ctx context.Context, arg ListInboxMessagesPa
 			&i.UidValidity,
 			&i.Uid,
 			&i.Seen,
+			&i.Answered,
 			&i.InInbox,
 		); err != nil {
 			return nil, err
@@ -412,20 +436,26 @@ func (q *Queries) ListInboxMessages(ctx context.Context, arg ListInboxMessagesPa
 }
 
 const listMessages = `-- name: ListMessages :many
-SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.received_at, m.seen, m.in_inbox,
+SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.received_at, m.seen, m.in_inbox, m.answered,
+       b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder,
        m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id, m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
        coalesce(a.proposed_by, '') AS proposed_by, coalesce(a.state, '') AS action_state, a.error_code,
-       coalesce(a.automatic, false) AS automatic, coalesce(a.also_mark_read, false) AS also_mark_read,
+       coalesce(a.is_done_action,false) AS is_done_action, coalesce(a.automatic, false) AS automatic, coalesce(a.also_mark_read, false) AS also_mark_read,
        a.undo_state, a.undo_error_code
 FROM messages m
+JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
+LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
 LEFT JOIN LATERAL (
-    SELECT x.id, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
+    SELECT x.id, x.is_done_action, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
            x.undo_state, x.undo_error_code, x.rule_id FROM actions x
     WHERE x.user_id = m.user_id AND x.message_id = m.id
     ORDER BY x.created_at DESC, x.id DESC LIMIT 1
 ) a ON true
 WHERE m.user_id = $1 AND m.received_at >= $2 AND m.received_at < $3
+  AND (m.in_inbox OR NOT coalesce((SELECT d.is_done_action AND d.state = 'done' FROM actions d
+      WHERE d.user_id = m.user_id AND d.message_id = m.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1), false))
   AND ($4::uuid IS NULL OR m.mailbox_id = $4)
   AND ($5::text IS NULL OR (m.list_id = $5 AND m.state = 'grouped'))
   AND ($6::text IS NULL
@@ -463,6 +493,11 @@ type ListMessagesRow struct {
 	ReceivedAt    time.Time
 	Seen          bool
 	InInbox       bool
+	Answered      bool
+	ArchiveFolder *string
+	MoveSupported bool
+	ListFolder    *string
+	SenderFolder  *string
 	ListID        string
 	GithubReason  string
 	GithubKind    string
@@ -478,6 +513,7 @@ type ListMessagesRow struct {
 	ProposedBy    string
 	ActionState   string
 	ErrorCode     *string
+	IsDoneAction  bool
 	Automatic     bool
 	AlsoMarkRead  bool
 	UndoState     *string
@@ -515,6 +551,11 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 			&i.ReceivedAt,
 			&i.Seen,
 			&i.InInbox,
+			&i.Answered,
+			&i.ArchiveFolder,
+			&i.MoveSupported,
+			&i.ListFolder,
+			&i.SenderFolder,
 			&i.ListID,
 			&i.GithubReason,
 			&i.GithubKind,
@@ -530,6 +571,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 			&i.ProposedBy,
 			&i.ActionState,
 			&i.ErrorCode,
+			&i.IsDoneAction,
 			&i.Automatic,
 			&i.AlsoMarkRead,
 			&i.UndoState,
@@ -895,6 +937,21 @@ func (q *Queries) SaveUnusableAnswer(ctx context.Context, arg SaveUnusableAnswer
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAnswered = `-- name: SetAnswered :exec
+UPDATE messages SET answered = $1, updated_at = now() WHERE user_id = $2 AND id = ANY($3::uuid[])
+`
+
+type SetAnsweredParams struct {
+	Answered bool
+	UserID   uuid.UUID
+	Ids      []uuid.UUID
+}
+
+func (q *Queries) SetAnswered(ctx context.Context, arg SetAnsweredParams) error {
+	_, err := q.db.Exec(ctx, setAnswered, arg.Answered, arg.UserID, arg.Ids)
+	return err
 }
 
 const setMessageMoved = `-- name: SetMessageMoved :exec

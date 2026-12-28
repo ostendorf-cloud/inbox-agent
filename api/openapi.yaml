@@ -273,6 +273,24 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SenderPage" }
         default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [cleanup]
+      operationId: saveSenderFolders
+      summary: Remember selected Done folders
+      description: Saves choices for later clicks without moving mail.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: { $ref: "#/components/schemas/SenderFolder" }
+      responses:
+        "204":
+          description: Choices saved.
+        default: { $ref: "#/components/responses/Problem" }
   /v1/senders/{sender_id}/unsubscribe:
     parameters:
       - name: sender_id
@@ -1163,6 +1181,7 @@ components:
       description: The signed-in person.
       required: [id, email, name, locale, time_zone, model_configured]
       properties:
+        mark_read_on_done: { type: boolean, description: Mark mail read on Done., example: true }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
         email: { type: string, description: The verified address., example: user@example.com }
         name: { type: string, description: The name of the provider., example: Alex }
@@ -1177,6 +1196,7 @@ components:
       type: object
       description: The settings to change.
       properties:
+        mark_read_on_done: { type: boolean, description: Mark mail read on Done., example: true }
         locale: { $ref: "#/components/schemas/Locale" }
         time_zone: { type: string, description: An IANA time zone., maxLength: 64, example: Europe/Berlin }
     Security:
@@ -1255,6 +1275,8 @@ components:
       description: A folder of a mailbox.
       required: [name, archive, trash, drafts]
       properties:
+        separator: { type: string, description: Hierarchy separator or empty for flat folders., example: "/" }
+        junk: { type: boolean, description: Server marks it as junk., example: false }
         name: { type: string, description: The name at the server., example: Archive }
         archive: { type: boolean, description: The server marks it as the archive., example: true }
         trash: { type: boolean, description: The server marks it as the trash., example: false }
@@ -1306,6 +1328,10 @@ components:
       description: One day.
       required: [date, counts, lists, mailboxes, automatic]
       properties:
+        finished:
+          type: array
+          description: Done moves for this day.
+          items: { $ref: "#/components/schemas/Finished" }
         date: { type: string, format: date, description: The day., example: "2026-12-25" }
         counts: { $ref: "#/components/schemas/DayCounts" }
         lists:
@@ -1344,6 +1370,7 @@ components:
       description: An action on a message.
       required: [id, kind, proposed_by, state]
       properties:
+        is_done_action: { type: boolean, description: Move requested with Done., example: true }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71 }
         kind: { $ref: "#/components/schemas/ActionKind" }
         target_folder: { type: string, description: The folder of a move., example: Invoices }
@@ -1371,6 +1398,12 @@ components:
       description: One action for several messages.
       required: [message_ids, kind]
       properties:
+        done:
+          type: array
+          maxItems: 100
+          minItems: 1
+          description: For Done use move with one choice per message in order.
+          items: { $ref: "#/components/schemas/DoneChoice" }
         message_ids:
           type: array
           description: The messages.
@@ -1380,6 +1413,41 @@ components:
           example: [01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e70]
         kind: { $ref: "#/components/schemas/ActionKind" }
         target_folder: { type: string, maxLength: 500, description: Required for move and only for move., example: Invoices }
+    DoneChoice:
+      type: object
+      description: Expected destination or an explicit replacement.
+      required: [folder]
+      properties:
+        folder: { type: string, maxLength: 500, description: Destination., example: Archive }
+        override: { type: boolean, description: Explicit picker choice., example: false }
+        remember: { type: boolean, description: Remember the picker choice., example: false }
+    Done:
+      type: object
+      description: Current destination for Done.
+      required: [folder, source, available, warning]
+      properties:
+        move_supported: { type: boolean, description: Mailbox supports MOVE., example: true }
+        archive_folder: { type: string, description: Configured archive., example: Archive }
+        folder: { type: string, description: Destination., example: Archive }
+        source: { type: string, enum: [rule, list, sender, archive], description: How the folder was chosen., example: rule }
+        available: { type: boolean, description: A destination is configured and MOVE supported. Checked live before submission., example: true }
+        warning: { type: boolean, description: No reply detected for mail needing attention., example: false }
+    Finished:
+      type: object
+      description: A completed Done action.
+      required: [id, subject, folder]
+      properties:
+        id: { type: string, format: uuid, description: Action id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71 }
+        subject: { type: string, description: Message subject., example: Receipt }
+        folder: { type: string, description: Destination., example: Archive }
+        undo_state: { type: string, description: Progress of undo., example: requested }
+    SenderFolder:
+      type: object
+      description: A sender selected in the inbox scan.
+      required: [id, folder]
+      properties:
+        id: { type: string, format: uuid, description: Sender id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71 }
+        folder: { type: string, maxLength: 500, description: Destination., example: Archive }
     ActionIDs:
       type: object
       description: Proposals.
@@ -1397,11 +1465,13 @@ components:
       description: What happened to one id.
       required: [id, result]
       properties:
+        action_id: { type: string, format: uuid, description: Confirmed action., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71 }
+        done: { $ref: "#/components/schemas/Done" }
         id: { type: string, format: uuid, description: The id of the request., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71 }
         result:
           type: string
           description: not_open means that the proposal is already decided or gone.
-          enum: [confirmed, dismissed, undo_requested, not_found, not_open, move_not_supported, archive_unknown, action_open]
+          enum: [confirmed, dismissed, undo_requested, not_found, not_open, move_not_supported, archive_unknown, action_open, destination_changed, folder_unavailable]
           example: confirmed
     ResultList:
       type: object
@@ -1424,6 +1494,7 @@ components:
       description: What is stored about a mail.
       required: [id, mailbox_id, sender_name, sender_address, subject, received_at, seen, in_inbox, state, recipients]
       properties:
+        done: { $ref: "#/components/schemas/Done" }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e70 }
         mailbox_id: { type: string, format: uuid, description: The mailbox., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
         sender_name: { type: string, description: The name of the sender., example: Jamie }
@@ -1675,6 +1746,7 @@ components:
       description: The mails of one address in the inbox, at the time of the scan.
       required: [id, sender_name, sender_address, total, unread, oldest, newest, unsubscribable]
       properties:
+        done_folder: { type: string, description: Remembered Done folder., example: Invoices }
         id: { type: string, format: uuid, description: "The id, which changes with the next scan.", example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }
         sender_name: { type: string, description: The name of the newest mail., example: Weekly News }
         sender_address: { type: string, description: The address in lower case., example: news@example.com }

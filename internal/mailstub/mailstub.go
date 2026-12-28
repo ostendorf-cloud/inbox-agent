@@ -65,15 +65,16 @@ type Server struct {
 	options  Options
 	server   *imapserver.Server
 
-	mu      sync.Mutex
-	folders []string
-	refusal imap.ResponseCode
-	onLogin func()
-	moves   int // Moves left before the connection drops, 0 for no drop.
-	fetches int // The same for fetches.
-	appends int // The same for appends.
-	saved   []Saved
-	junk    []string
+	mu        sync.Mutex
+	folders   []string
+	refusal   imap.ResponseCode
+	onLogin   func()
+	afterMove atomic.Bool
+	moves     int // Moves left before the connection drops, 0 for no drop.
+	fetches   int // The same for fetches.
+	appends   int // The same for appends.
+	saved     []Saved
+	junk      []string
 	// refuseMoves answers every MOVE with NO.
 	refuseMoves bool
 }
@@ -327,6 +328,9 @@ type session struct {
 	conn *imapserver.Conn
 }
 
+// DropAfterMove disconnects before acknowledging a successful move.
+func (s *Server) DropAfterMove() { s.afterMove.Store(true) }
+
 // Move implements imapserver.SessionMove.
 func (s *session) Move(w *imapserver.MoveWriter, numSet imap.NumSet, dest string) error {
 	if s.stub.drops(&s.stub.moves) {
@@ -335,7 +339,11 @@ func (s *session) Move(w *imapserver.MoveWriter, numSet imap.NumSet, dest string
 	if s.stub.refusesMoves() {
 		return &imap.Error{Type: imap.StatusResponseTypeNo, Text: "moves are refused"}
 	}
-	return s.UserSession.Move(w, numSet, dest)
+	err := s.UserSession.Move(w, numSet, dest)
+	if err == nil && s.stub.afterMove.Swap(false) {
+		return s.conn.NetConn().Close()
+	}
+	return err
 }
 
 // Fetch implements imapserver.Session.
