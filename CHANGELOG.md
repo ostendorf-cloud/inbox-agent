@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.3.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.2.0...v0.3.0) (2026-12-28)
+
+### Features
+
+- **theme:** give Inbox-Agent a shared indigo palette ([#19](https://github.com/ostendorf-cloud/inbox-agent/pull/19))
+- **landing:** show Docker and Podman Compose quick starts ([#16](https://github.com/ostendorf-cloud/inbox-agent/pull/16))
+
+### Bug Fixes
+
+- **landing:** place documentation beside the product name ([#18](https://github.com/ostendorf-cloud/inbox-agent/pull/18))
+
 ## [v0.2.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.1.0...v0.2.0) (2026-12-27)
 
 ### Features
