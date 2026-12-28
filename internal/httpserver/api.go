@@ -783,6 +783,9 @@ func (a *api) RetrySummary(ctx context.Context, r gen.RetrySummaryRequestObject)
 		return nil, errNoModel
 	}
 	user := a.user(ctx)
+	if ok, _ := a.s.limits.retrySummary.Allow(user.String()); !ok {
+		return nil, refuse(http.StatusTooManyRequests, gen.ProblemCodeRateLimited, "Too many summary requests, wait some minutes")
+	}
 	err := a.tx(ctx, func(q *sqlcgen.Queries) error {
 		m, err := q.LockSummary(ctx, sqlcgen.LockSummaryParams{UserID: user, ID: r.MessageId})
 		if err != nil {

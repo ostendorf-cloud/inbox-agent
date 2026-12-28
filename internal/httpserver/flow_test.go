@@ -625,6 +625,29 @@ func TestCutOffSummary(t *testing.T) {
 	}
 }
 
+func TestSummaryRetryRateLimit(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{daily: 2})
+	c := e.signIn(ada)
+	e.model.set(false, "cut off")
+	e.deliver("1", "One", "Text")
+	c.connectMailbox()
+	e.drain()
+	path := "/v1/messages/" + c.messages()["One"].Id.String() + "/retry-summary"
+	for range 10 {
+		c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+		e.drain()
+	}
+	c.refused(http.MethodPost, path, nil, http.StatusTooManyRequests, gen.ProblemCodeRateLimited)
+	e.drain()
+	if got := len(e.model.asked()); got != 22 {
+		t.Errorf("model calls = %d, want two for the initial summary and each of ten retries", got)
+	}
+	if c.messages()["One"].State != gen.MessageStateFailed {
+		t.Error("refused retry changed the failed summary")
+	}
+}
+
 func TestRetryLimits(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

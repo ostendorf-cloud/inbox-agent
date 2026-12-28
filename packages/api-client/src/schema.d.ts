@@ -442,7 +442,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a failed summary again
-         * @description For example, POST /v1/messages/01940a31-7058-7000-8000-000000000001/retry-summary queues one failed inbox message under the daily limits. Requires a session (401) and a trusted origin (403). An invalid ID returns 400, an unknown or foreign ID 404. Gone or stale mail, an inactive mailbox or another state (summary_not_failed) returns 409. Without a configured model the service returns 503 model_unavailable.
+         * @description For example, POST /v1/messages/01940a31-7058-7000-8000-000000000001/retry-summary queues one failed inbox message under the daily limits. Requires a session (401) and a trusted origin (403). An invalid ID returns 400, an unknown or foreign ID 404. Gone or stale mail, an inactive mailbox or another state (summary_not_failed) returns 409. Each person can request up to 10 retries in 10 minutes. Further requests return 429 rate_limited. Without a configured model the service returns 503 model_unavailable.
          */
         post: operations["retrySummary"];
         delete?: never;
