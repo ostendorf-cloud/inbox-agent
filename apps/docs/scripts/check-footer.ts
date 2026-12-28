@@ -47,11 +47,12 @@ const origin = 'https://docs.test'
 const start = 'getting-started/run-inbox-agent'
 const helm = 'getting-started/install-with-helm'
 
-async function checkNavigation() {
+async function checkNavigation(prefixed: boolean) {
   const page = await browser.newPage({ reducedMotion: 'reduce' })
   await serve(page, [])
-  await page.goto(origin + base + start)
-  await expect(page).toHaveURL(origin + base + start)
+  const suffix = prefixed ? '?source=test#example' : ''
+  await page.goto(origin + base + (prefixed ? 'en-US/' : '') + start + suffix)
+  await expect(page).toHaveURL(origin + base + start + suffix)
   await hydrated(page)
   const loads: string[] = []
   page.on('request', (request) => {
@@ -63,7 +64,7 @@ async function checkNavigation() {
     const title = german ? 'Inbox Agent starten' : 'Run Inbox Agent'
     const install = german ? 'Inbox Agent mit Helm installieren' : 'Install Inbox Agent with Helm'
     const section = german ? 'Erste Schritte' : 'Getting started'
-    await expect(page).toHaveURL(origin + prefix + (onHelm ? helm : start))
+    await expect(page).toHaveURL(origin + prefix + (onHelm ? helm : start) + suffix)
     const sidebar = page.locator('[data-duxt-sidebar]')
     const breadcrumb = page.locator('[data-slot=breadcrumb]')
     await expect(sidebar.getByText(section, { exact: true })).toBeVisible()
@@ -89,10 +90,16 @@ async function checkNavigation() {
 
   await checkPage(false)
   await switchTo(true)
-  const next = await switchTo(false)
-  await next.click()
-  await checkPage(false, true)
-  await switchTo(true, true)
+  if (prefixed) {
+    await page.evaluate(`window.useNuxtApp().$router.push('/en-US/${start}${suffix}')`)
+    await checkPage(false)
+    assert.deepEqual(loads, [])
+  } else {
+    const next = await switchTo(false)
+    await next.click()
+    await checkPage(false, true)
+    await switchTo(true, true)
+  }
   await page.close()
 }
 
@@ -126,7 +133,17 @@ function hydrated(page: Page) {
 
 const browser = await chromium.launch()
 try {
-  if (!release) await checkNavigation()
+  if (!release) {
+    await checkNavigation(false)
+    await checkNavigation(true)
+    for (const entry of ['en-US', 'en-US/']) {
+      const page = await browser.newPage()
+      await serve(page, [])
+      await page.goto(origin + base + entry)
+      await expect(page).toHaveURL(origin + base + start)
+      await page.close()
+    }
+  }
   for (const prefix of ['', 'de-DE/']) {
     for (const route of pages) {
       for (const keys of [['imprint', 'privacy'], ['imprint'], ['privacy'], []]) {
