@@ -662,5 +662,28 @@
     "show": "Show mails",
     "hide": "Hide mails",
     "undoneAll": "Nothing of this rule is left to undo."
+  },
+  "done": {
+    "into": "Done, into {folder}",
+    "submit": "Mark as done",
+    "warning": "No reply detected. Your mail app may have missed the reply flag.",
+    "unavailable": "Choose another folder. This destination is unavailable.",
+    "pick": "Choose folder",
+    "remember": "Remember for {owner}",
+    "history": "Done today",
+    "refused": "{subject} · {reason}",
+    "changed": "The destination changed. Check the folder and try again.",
+    "restore": "The move failed. Check whether the mail is still unread.",
+    "count": "{folder} ({count})",
+    "finish": "Done ({count})",
+    "clear": "Clear selection",
+    "select": "Select {subject}",
+    "selectGroup": "Select all for Done",
+    "save": "Save selected folders ({count})",
+    "saved": "Folders saved for future Done clicks.",
+    "setup": "Choose Done folders for frequent senders",
+    "setupHint": "Select senders from the latest inbox scan. Saving changes where Done moves future mail. It moves nothing now and enables no rule.",
+    "cancel": "Cancel",
+    "read": "Mark mail as read on Done"
   }
 }

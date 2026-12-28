@@ -344,3 +344,52 @@ test.describe('a refused summary request', () => {
     await expect(button).toBeEnabled()
   })
 })
+
+test('Done uses the focused row and Undo survives a reload', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const invoice = page.getByRole('link', { name: 'Invoice 42' })
+  await expect(page.getByText(/No reply detected/)).toBeVisible()
+  await invoice.press('d')
+  await expect(invoice).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('button', { name: 'Undo for Invoice 42' }).click()
+  await expect(invoice).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Select Invoice 42' }).click()
+  await group(page, /^Needs you/)
+    .getByRole('checkbox')
+    .last()
+    .click()
+  await expect(page.getByText('Invoices (1)', { exact: true })).toBeVisible()
+  await expect(page.getByText('Archive (1)', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Done (2)', exact: true }).click()
+  await expect(invoice).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo all', exact: true }).click()
+  await expect(invoice).toBeVisible()
+})
+
+test('Done in German on a phone and the read setting', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/de-DE/settings')
+  const toggle = page.getByRole('switch', { name: 'Beim Erledigen als gelesen markieren' })
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await page.reload()
+  await expect(toggle).not.toBeChecked()
+  await page.goto('/de-DE')
+  const invoice = page.getByRole('link', { name: 'Invoice 42' })
+  await invoice.click()
+  await expect(page.getByRole('button', { name: 'Erledigt, nach Invoices' })).toBeVisible()
+  await page.goto('/de-DE')
+  await invoice.evaluate((el) => {
+    for (const [type, x, y] of [
+      ['touchstart', 10, 10],
+      ['touchend', 150, 15],
+    ] as const) {
+      const touch = new Touch({ identifier: 1, target: el, clientX: x, clientY: y })
+      el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: [touch], changedTouches: [touch] }))
+    }
+  })
+  await expect(invoice).toHaveCount(0)
+})

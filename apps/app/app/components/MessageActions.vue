@@ -43,6 +43,7 @@ async function act(kind: ActionKind) {
 <template>
   <section class="flex flex-col gap-3" aria-labelledby="actions-title">
     <h2 id="actions-title" class="font-semibold">{{ t('message.actions.title') }}</h2>
+    <DoneAction v-if="message.in_inbox && message.done" :message="message" />
     <p v-if="!message.in_inbox" class="text-sm text-muted-foreground">{{ t('message.actions.gone') }}</p>
     <div v-else-if="!list && folders.error.value" class="flex flex-col gap-3">
       <UiAlert variant="destructive" role="alert">
@@ -63,7 +64,7 @@ async function act(kind: ActionKind) {
       <p v-if="running" class="text-sm text-muted-foreground">{{ t('message.actions.running') }}</p>
       <div class="flex flex-wrap gap-2">
         <UiButton
-          v-if="list.move_supported"
+          v-if="list.move_supported && (!message.done || message.done.folder !== mailbox?.archive_folder)"
           variant="outline"
           class="max-md:h-11"
           :disabled="busy"

@@ -142,7 +142,7 @@ const back = computed(() =>
 
         <RuleMark :message="message" />
         <ActionStatus
-          v-if="message.action"
+          v-if="message.action && distinctProposal(message)"
           :action="message.action"
           :subject="subject"
           :busy="busy"

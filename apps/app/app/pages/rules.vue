@@ -114,6 +114,7 @@ watch(
   },
   { immediate: true },
 )
+const setupOpen = ref(false)
 </script>
 
 <template>
@@ -284,5 +285,14 @@ watch(
         />
       </template>
     </ViewFrame>
+    <section v-if="mailboxes.length" class="flex flex-col gap-4 rounded-lg border p-4">
+      <UiButton variant="outline" :aria-expanded="setupOpen" @click="setupOpen = !setupOpen">{{
+        t('done.setup')
+      }}</UiButton>
+      <template v-if="setupOpen"
+        ><p>{{ t('done.setupHint') }}</p>
+        <SenderFolders v-for="box in mailboxes" :key="box.id" :mailbox="box"
+      /></template>
+    </section>
   </div>
 </template>
