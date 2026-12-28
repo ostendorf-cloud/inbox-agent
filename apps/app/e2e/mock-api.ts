@@ -22,6 +22,7 @@ import {
   addMovingRule,
   addSecondMailbox,
   id,
+  longList,
   mailboxId,
   seed,
   summaryNotFailed,
@@ -178,6 +179,11 @@ createServer(async (request, response) => {
           move_supported: true,
           warning: m.subject === 'Invoice 42',
         }
+      }
+    }
+    if (action === 'change-list-folder') {
+      for (const m of state.messages) {
+        if (m.list_id === longList && m.done) m.done.folder = 'Travel'
       }
     }
     if (action === 'change-folder') {

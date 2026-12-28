@@ -380,6 +380,7 @@ test('Done keeps a refused message selected and refreshes its destination', asyn
   await request.post(apiOrigin + '/__mock/change-folder')
   await page.getByRole('button', { name: 'Done (2)', exact: true }).click()
   await expect(page.getByText('Travel (1)', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Invoice 42 · The destination changed/)).toBeVisible()
   await expect(invoice).toBeChecked()
   await page.getByRole('button', { name: 'Done (1)', exact: true }).click()
   await expect(invoice).toHaveCount(0)
@@ -412,10 +413,7 @@ test('Done in German on a phone and the read setting', async ({ page, request })
   await expect(invoice).toHaveCount(0)
 })
 
-test('Done counts the whole list and canceling folder creation leaves mail alone', async ({
-  page,
-  request,
-}) => {
+async function selectCollapsedList(page: Page, request: APIRequestContext) {
   await request.post(apiOrigin + '/__mock/done')
   await page.goto('/en-US')
   const automatic = group(page, /^Automatic messages/)
@@ -424,6 +422,47 @@ test('Done counts the whole list and canceling folder creation leaves mail alone
     .filter({ has: page.locator('button[aria-expanded]').filter({ hasText: longList }) })
   await list.getByRole('button', { name: 'Select all for Done' }).click()
   await expect(page.getByText('Archive (230)', { exact: true })).toBeVisible()
+}
+
+test('Done drops missing and filed messages and keeps unreachable ones', async ({ page, request }) => {
+  await selectCollapsedList(page, request)
+  await page.route('**/v1/actions', (route) => {
+    const ids: string[] = route.request().postDataJSON().message_ids
+    return route.fulfill({
+      json: {
+        items: ids.map((id, index) => ({
+          id,
+          result: ['not_found', 'not_open'][index] ?? 'mailbox_unavailable',
+        })),
+      },
+    })
+  })
+  await page.getByRole('button', { name: 'Done (230)', exact: true }).click()
+  await expect(page.getByText('Archive (224)', { exact: true })).toBeVisible()
+  await expect(page.getByText('3 messages no longer exist.')).toBeVisible()
+  await expect(page.getByText('3 messages have left the inbox.')).toBeVisible()
+  await expect(page.getByText(/The mailbox is not reachable/)).toContainText('224 messages')
+})
+
+test('Done retries a collapsed list with one notice across batches', async ({ page, request }) => {
+  await selectCollapsedList(page, request)
+  await request.post(apiOrigin + '/__mock/change-list-folder')
+  const finish = page.getByRole('button', { name: 'Done (230)', exact: true })
+  await finish.click()
+  await expect(page.getByText('Travel (230)', { exact: true })).toBeVisible()
+  const notice = page.getByText(/The destination changed/)
+  await expect(notice).toHaveCount(1)
+  await expect(notice).toContainText('230 messages')
+  await finish.click()
+  await expect(page.getByRole('button', { name: 'Clear selection' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Done', exact: true })).toBeVisible()
+})
+
+test('Done counts the whole list and canceling folder creation leaves mail alone', async ({
+  page,
+  request,
+}) => {
+  await selectCollapsedList(page, request)
   await page.getByRole('button', { name: 'Clear selection' }).click()
   const invoice = group(page, /^Needs you/)
     .getByRole('listitem')

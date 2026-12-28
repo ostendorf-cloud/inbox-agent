@@ -7,10 +7,13 @@ export function useDone() {
   const { refresh } = useMutations()
   const notify = useNotify()
   const { t } = useI18n()
+  const selected = inject(doneSelection, null)
   const pending = ref(false)
   async function finish(messages: Message[], override?: string, remember = false) {
-    const confirmed: string[] = []
-    if (pending.value) return confirmed
+    if (pending.value) return
+    const refused = new Map<keyof typeof resultMessageKeys, number>()
+    let refusedCount = 0
+    let firstId: string | undefined
     pending.value = true
     try {
       for (const batch of batches(messages)) {
@@ -27,17 +30,18 @@ export function useDone() {
             },
           }),
         ).items
-        for (const { id, result } of results) {
-          if (taken(result)) {
-            if (result === 'confirmed') confirmed.push(id)
-            continue
+        for (const { id, result, done } of results) {
+          // A collapsed list has no rows to refresh its selected messages.
+          const message = selected?.get(id)
+          if (result === 'confirmed' || result === 'not_found' || result === 'not_open') {
+            selected?.delete(id)
+          } else if (message && done) {
+            selected?.set(id, { ...message, done })
           }
-          notify.problem(
-            t('done.refused', {
-              subject: batch.find((m) => m.id === id)?.subject || t('message.noSubject'),
-              reason: t(resultMessageKeys[result], 1),
-            }),
-          )
+          if (taken(result)) continue
+          firstId ??= id
+          refusedCount++
+          refused.set(result, (refused.get(result) ?? 0) + 1)
         }
       }
     } catch (error) {
@@ -46,7 +50,23 @@ export function useDone() {
       pending.value = false
       refresh('messages', 'cleanup')
     }
-    return confirmed
+    for (const [code, count] of refused) {
+      const reason = code === 'not_open' ? t('done.notOpen', count) : t(resultMessageKeys[code], count)
+      if (refusedCount === 1) {
+        const subject = messages.find((m) => m.id === firstId)?.subject || t('message.noSubject')
+        notify.problem(t('done.refused', { subject, reason }))
+      } else if (
+        code === 'destination_changed' ||
+        code === 'folder_unavailable' ||
+        code === 'mailbox_unavailable' ||
+        code === 'sign_in_failed'
+      ) {
+        notify.problem(t('done.refused', { subject: t('day.list.count', count), reason }))
+      } else {
+        // The bulk messages already include the count.
+        notify.problem(reason)
+      }
+    }
   }
   return { pending, finish }
 }

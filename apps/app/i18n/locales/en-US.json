@@ -671,6 +671,7 @@
     "pick": "Choose folder",
     "remember": "Remember for {owner}",
     "history": "Done",
+    "notOpen": "{count} message has left the inbox. | {count} messages have left the inbox.",
     "refused": "{subject} · {reason}",
     "changed": "The destination changed. Check the folder and try again.",
     "restore": "The move failed. Check whether the mail is still unread.",

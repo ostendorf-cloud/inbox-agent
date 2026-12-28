@@ -4,10 +4,6 @@ const selected = inject(doneSelection)!
 const { t } = useI18n()
 const messages = computed(() => [...selected.values()])
 const { finish, pending } = useDone()
-async function submit() {
-  const confirmed = await finish(messages.value)
-  for (const id of confirmed) selected.delete(id)
-}
 </script>
 <template>
   <section
@@ -20,7 +16,7 @@ async function submit() {
     <span v-for="m in messages.filter((item) => item.done?.warning)" :key="m.id" class="text-sm"
       >{{ m.subject }} · {{ t('done.warning') }}</span
     >
-    <UiButton class="max-md:h-11" :disabled="pending" @click="submit">{{
+    <UiButton class="max-md:h-11" :disabled="pending" @click="finish(messages)">{{
       t('done.finish', { count: messages.length })
     }}</UiButton>
     <UiButton class="max-md:h-11" variant="outline" :disabled="pending" @click="selected.clear()">{{
