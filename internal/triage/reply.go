@@ -66,10 +66,14 @@ func ReplyRequest(m ReplyMail) ai.Request {
 // before every waiting summary. The error is ai.ErrProvider when no answer came and ai.ErrAnswer
 // when the answer cannot be used.
 func (t *Triage) Reply(ctx context.Context, m ReplyMail) (string, error) {
-	if err := t.wait(ctx, t.urgent); err != nil {
+	release, err := t.acquire(ctx, m.Ticket, reply)
+	if err != nil {
 		return "", err
 	}
-	defer t.release()
+	defer release()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	text, _, err := t.complete(ctx, m.Ticket, ReplyRequest(m))
 	if err != nil {
 		return "", err

@@ -17,7 +17,7 @@ func (a *api) model(ctx context.Context, u models.Update) (gen.ModelState, error
 	if a.s.Triage == nil || a.s.Triage.Manager == nil {
 		return gen.ModelState{}, errNoModel
 	}
-	state, err := a.s.Triage.Manager.Settings(ctx, a.user(ctx), u)
+	state, err := a.s.Triage.Settings(ctx, a.user(ctx), u)
 	switch {
 	case err == nil:
 		return state, nil

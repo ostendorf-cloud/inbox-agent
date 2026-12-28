@@ -13,9 +13,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
 
 	ai "github.com/ostendorf-cloud/ai-go"
 
+	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
+	"github.com/ostendorf-cloud/inbox-agent/internal/models"
 	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 )
 
@@ -143,4 +146,68 @@ func TestTruncatedReply(t *testing.T) {
 	if !errors.Is(err, ai.ErrAnswer) || m.calls != 1 || m.request.MaxTokens != 800 {
 		t.Error("a reply used summary settings or retried a cutoff")
 	}
+}
+
+type personalModels struct {
+	slow    uuid.UUID
+	release chan struct{}
+}
+
+func (p personalModels) Settings(_ context.Context, user uuid.UUID, _ models.Update) (gen.ModelState, error) {
+	id := user.String()
+	return gen.ModelState{Enabled: true, Effective: &id, Own: &gen.ModelSelection{Id: id}}, nil
+}
+
+func (p personalModels) Complete(ctx context.Context, user uuid.UUID, _ string, _ ai.Request) (string, string, error) {
+	if user == p.slow {
+		select {
+		case <-p.release:
+		case <-ctx.Done():
+			return "", "", ctx.Err()
+		}
+	}
+	return `{"summary":"Short","category":"info","action":"none","reply":"Yes"}`, "test", nil
+}
+
+func TestPersonalReply(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		manager := personalModels{slow: uuid.UUID{1}, release: make(chan struct{})}
+		tr := triage.NewManaged(manager)
+		first, ok := tr.Prepare(t.Context(), manager.slow)
+		if !ok {
+			t.Fatal("missing first ticket")
+		}
+		other, ok := tr.Prepare(t.Context(), uuid.UUID{2})
+		if !ok {
+			t.Fatal("missing second ticket")
+		}
+		done := make(chan error, 1)
+		go func() { _, err := tr.Reply(t.Context(), triage.ReplyMail{Ticket: first}); done <- err }()
+		synctest.Wait()
+		ctx, cancel := context.WithCancel(t.Context())
+		canceled := make(chan error, 1)
+		go func() { _, err := tr.Reply(ctx, triage.ReplyMail{Ticket: first}); canceled <- err }()
+		synctest.Wait()
+		cancel()
+		if err := <-canceled; !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled reply: %v", err)
+		}
+		if _, err := tr.Ask(t.Context(), triage.Mail{Ticket: first}); !triage.Denied(err) {
+			t.Fatal("busy summary did not stay pending")
+		}
+		if v, err := tr.Ask(t.Context(), triage.Mail{Ticket: other}); err != nil || v.Summary != "Short" {
+			t.Fatalf("other summary: %v", err)
+		}
+		if text, err := tr.Reply(t.Context(), triage.ReplyMail{Ticket: other}); err != nil || text != "Yes" {
+			t.Fatalf("other reply: %v", err)
+		}
+		close(manager.release)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tr.Ask(t.Context(), triage.Mail{Ticket: first}); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

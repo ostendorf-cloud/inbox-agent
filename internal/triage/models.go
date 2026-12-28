@@ -9,21 +9,55 @@ import (
 	"github.com/google/uuid"
 	ai "github.com/ostendorf-cloud/ai-go"
 
+	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/config"
 	"github.com/ostendorf-cloud/inbox-agent/internal/models"
 )
+
+// Manager resolves settings and checks approval again at dispatch.
+type Manager interface {
+	Settings(context.Context, uuid.UUID, models.Update) (gen.ModelState, error)
+	Complete(context.Context, uuid.UUID, string, ai.Request) (string, string, error)
+}
 
 // Ticket binds a queued request to the selection before reading the mail.
 type Ticket struct {
 	user      uuid.UUID
 	selection string
+	personal  bool
 }
 
 // NewManaged uses personal approval for every mail request.
-func NewManaged(m *models.Manager) *Triage {
+func NewManaged(m Manager) *Triage {
 	t := New(nil)
 	t.Manager = m
 	return t
+}
+
+// Settings gives explicit probes the same turn as mail. The manager checks
+// the selection again after waiting, so a change cannot redirect the probe.
+func (t *Triage) Settings(ctx context.Context, user uuid.UUID, u models.Update) (gen.ModelState, error) {
+	if u.Test != nil {
+		ticket := Ticket{user: user, personal: u.Test.Entry != nil}
+		if u.Test.Entry == nil {
+			state, err := t.Manager.Settings(ctx, user, models.Update{})
+			if err != nil {
+				return gen.ModelState{}, err
+			}
+			if state.Effective == nil || u.Test.Selection == nil || *state.Effective != *u.Test.Selection {
+				diagnostic := gen.ModelStateDiagnostic("inconclusive")
+				state.Diagnostic = &diagnostic
+				return state, nil
+			}
+			ticket.personal = state.Own != nil
+		}
+		release, err := t.acquire(ctx, ticket, probe)
+		if err != nil {
+			return gen.ModelState{}, err
+		}
+		defer release()
+	}
+	return t.Manager.Settings(ctx, user, u)
 }
 
 // Prepare checks permission before fetching text.
@@ -50,12 +84,12 @@ func (t *Triage) PrepareReply(ctx context.Context, user uuid.UUID) (Ticket, erro
 	if state.Exhausted {
 		return Ticket{}, ai.ErrOperatorLimit
 	}
-	return Ticket{user, *state.Effective}, nil
+	return Ticket{user: user, selection: *state.Effective, personal: state.Own != nil}, nil
 }
 
 // Denied reports calls that should remain pending.
 func Denied(err error) bool {
-	return errors.Is(err, models.ErrDisabled) || errors.Is(err, ai.ErrOperatorDenied) || errors.Is(err, ai.ErrOperatorLimit) || errors.Is(err, ai.ErrAccounting)
+	return errors.Is(err, errBusy) || errors.Is(err, models.ErrDisabled) || errors.Is(err, ai.ErrOperatorDenied) || errors.Is(err, ai.ErrOperatorLimit) || errors.Is(err, ai.ErrAccounting)
 }
 
 func request(system, user string, maxTokens int, name string, fields map[string]string) ai.Request {
