@@ -65,6 +65,11 @@ async function checkNavigation(prefixed: boolean) {
     const install = german ? 'Inbox Agent mit Helm installieren' : 'Install Inbox Agent with Helm'
     const section = german ? 'Erste Schritte' : 'Getting started'
     await expect(page).toHaveURL(origin + prefix + (onHelm ? helm : start) + suffix)
+    for (const locale of ['en-US', 'de-DE']) {
+      const alternate = page.locator(`head link[hreflang="${locale}"]`)
+      const path = base + (locale === 'de-DE' ? 'de-DE/' : '') + (onHelm ? helm : start)
+      await expect(alternate).toHaveAttribute('href', 'https://__ss_origin__.invalid' + path)
+    }
     const sidebar = page.locator('[data-duxt-sidebar]')
     const breadcrumb = page.locator('[data-slot=breadcrumb]')
     await expect(sidebar.getByText(section, { exact: true })).toBeVisible()

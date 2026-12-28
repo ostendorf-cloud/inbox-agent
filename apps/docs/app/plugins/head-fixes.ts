@@ -16,15 +16,19 @@ export default defineNuxtPlugin({
         if (!tag || tag.tag !== 'link') continue
         const props = tag.props
         const href = props.href
+        if (!base || typeof href !== 'string') continue
+        // Duxt 0.29.0 gives i18n a site URL that already includes the base.
+        // static-server folds the duplicate in HTML, but hydration restores it.
+        if (props.rel === 'alternate' && props.hreflang && URL.canParse(href)) {
+          const url = new URL(href)
+          if (url.pathname.startsWith(`${base}${base}/`)) {
+            url.pathname = url.pathname.slice(base.length)
+            props.href = url.href
+          }
+        }
         const twin = props.rel === 'alternate' && props.type === 'text/markdown'
         const pointer = props.rel === 'describedby'
-        if (
-          base !== '' &&
-          (twin || pointer) &&
-          typeof href === 'string' &&
-          href.startsWith('/') &&
-          !href.startsWith(`${base}/`)
-        ) {
+        if ((twin || pointer) && href.startsWith('/') && !href.startsWith(`${base}/`)) {
           props.href = `${base}${href}`
         }
       }
