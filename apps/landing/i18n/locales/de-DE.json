@@ -83,8 +83,8 @@
       "text": "Inbox-Agent sucht alle 15 Minuten nach neuer Mail, wenn der Betreiber nichts anderes einstellt. Dabei wird keine Mail als gelesen markiert."
     },
     "decide": {
-      "title": "Über Vorschläge entscheiden",
-      "text": "Du bestätigst einen Vorschlag oder verwirfst ihn. Die Vorschläge einer ganzen Gruppe kannst du zusammen bestätigen."
+      "title": "Mail erledigen",
+      "text": "„Erledigt“ zeigt dir den Zielordner. Du kannst einen anderen wählen und ihn für den Absender oder die Liste speichern. Auf der Tagesseite kannst du das Verschieben rückgängig machen."
     }
   },
   "hosting": {
