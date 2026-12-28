@@ -178,13 +178,13 @@ func seedRules(t *testing.T, p *pgxpool.Pool, ids person) {
 	})
 }
 
-// The role of the server reads and changes only the rows of the person of the transaction, also
-// with a query without a filter.
 func seedDone(t *testing.T, p *pgxpool.Pool, ids person) {
 	t.Helper()
 	insert(t, p, []statement{{"INSERT INTO done_folders (id,user_id,mailbox_id,key_kind,key_value,folder) VALUES ($1,$2,$3,'sender','a@example.org','Work')", []any{uuid.Must(uuid.NewV7()), ids.user, ids.mailbox}}})
 }
 
+// The role of the server reads and changes only the rows of the person of the transaction, also
+// with a query without a filter.
 func TestRowLevelSecurity(t *testing.T) {
 	t.Parallel()
 	database := dbtest.NewMigrated(t)
