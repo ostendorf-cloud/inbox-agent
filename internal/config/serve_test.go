@@ -98,10 +98,15 @@ func TestLoadServiceModel(t *testing.T) {
 	if err := os.WriteFile(file, []byte("from-a-file\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Without an address no mail goes to a model, and the other settings are not read.
+	// Personal processing also needs the limits without a shared URL.
 	env := complete()
 	env["INBOX_AGENT_AI_DAILY_MESSAGES"] = "x"
-	if got, err := load(env); err != nil || got.AI.BaseURL != "" || got.SyncInterval != 15*time.Minute {
+	if _, err := load(env); err == nil {
+		t.Fatal("ignored invalid message limit")
+	}
+	env["INBOX_AGENT_AI_DAILY_MESSAGES"] = "1"
+	env["INBOX_AGENT_AI_DAILY_TOKENS"] = "0"
+	if got, err := load(env); err != nil || !got.AI.AllowOwn || got.AI.DailyTokens == nil || *got.AI.DailyTokens != 0 || got.AI.DailyMessages != 1 || got.SyncInterval != 15*time.Minute {
 		t.Errorf("off: %+v %v", got.AI, err)
 	}
 	env = complete()
