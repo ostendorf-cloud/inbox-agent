@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -236,6 +237,15 @@ func (m *Manager) read(ctx context.Context, user uuid.UUID, expected string) (se
 
 // Settings serializes changes with account deletion.
 func (m *Manager) Settings(ctx context.Context, user uuid.UUID, u Update) (gen.ModelState, error) {
+	entry := u.Save
+	if u.Test != nil {
+		entry = u.Test.Entry
+	}
+	if entry != nil && (utf8.RuneCountInString(entry.Name) > config.MaxModelName ||
+		utf8.RuneCountInString(entry.Endpoint) > 2048 ||
+		(entry.Key != nil && (*entry.Key == "" || utf8.RuneCountInString(*entry.Key) > 8192))) {
+		return gen.ModelState{}, ai.ErrInvalid
+	}
 	if u == (Update{}) || u.Test != nil {
 		s, err := m.read(ctx, user, "")
 		if err != nil {

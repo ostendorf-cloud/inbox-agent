@@ -241,3 +241,15 @@ func TestReasoningEffort(t *testing.T) {
 		}
 	}
 }
+
+func TestModelNameLength(t *testing.T) {
+	t.Parallel()
+	values := map[string]string{"INBOX_AGENT_AI_BASE_URL": "https://example.org/v1", "INBOX_AGENT_AI_MODEL": strings.Repeat("ü", 200)}
+	if _, err := config.LoadAI(env(values)); err != nil {
+		t.Fatal(err)
+	}
+	values["INBOX_AGENT_AI_MODEL"] += "x"
+	if _, err := config.LoadAI(env(values)); err == nil || !strings.Contains(err.Error(), "AI_MODEL") || strings.Contains(err.Error(), "ü") {
+		t.Fatal("expected a safe model length error")
+	}
+}

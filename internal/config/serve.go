@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/seal"
 	"github.com/ostendorf-cloud/inbox-agent/internal/secret"
@@ -23,6 +24,8 @@ import (
 
 // The defaults of the settings of the service.
 const (
+	// MaxModelName matches the model column of messages.
+	MaxModelName        = 200
 	DefaultSessionTTL   = 7 * 24 * time.Hour
 	DefaultDBWait       = time.Minute
 	DefaultSyncInterval = 15 * time.Minute
@@ -182,6 +185,9 @@ func (r *reader) model() AI {
 			r.fail("AI_DAILY_MESSAGES", "want a number from 0 to 100000")
 		}
 		s.DailyMessages = n
+	}
+	if utf8.RuneCountInString(s.Model) > MaxModelName {
+		r.fail("AI_MODEL", "want at most %d characters", MaxModelName)
 	}
 	if s.BaseURL == "" {
 		return s

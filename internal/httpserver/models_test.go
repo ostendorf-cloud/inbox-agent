@@ -275,3 +275,43 @@ func TestDisableBeforeCutoffRetry(t *testing.T) {
 		t.Fatal("expected one settled call and no retry after disable")
 	}
 }
+
+func TestModelEntryLengths(t *testing.T) {
+	t.Parallel()
+	const path = "/v1/me/model"
+	const prefix = "https://example.org/"
+	key := strings.Repeat("k", 8192)
+	entry := gen.ModelEntry{Protocol: "openai", Endpoint: prefix + strings.Repeat("p", 2048-len(prefix)), Name: strings.Repeat("ü", 200), Key: &key}
+	e := newEnv(t, options{policy: &config.AI{AllowOwn: true}})
+	c := e.signIn(ada)
+	var saved gen.ModelState
+	c.call("PUT", path, entry, 200, &saved)
+	// Retaining and replacing together fails before any network call.
+	entry.Retain = true
+	var probe gen.ModelState
+	c.call("POST", path+"/test", gen.ModelTest{Entry: &entry}, 200, &probe)
+	if probe.Diagnostic == nil || *probe.Diagnostic != "invalidAddress" {
+		t.Fatal("missing credential diagnostic")
+	}
+	entry.Retain = false
+	longKey := key + "k"
+	for _, field := range []string{"name", "endpoint", "key"} {
+		bad := entry
+		switch field {
+		case "name":
+			bad.Name += "ü"
+		case "endpoint":
+			bad.Endpoint += "p"
+		case "key":
+			bad.Key = &longKey
+		}
+		c.refused("PUT", path, bad, 400, gen.ProblemCodeInvalidRequest)
+		bad.Retain = true
+		c.refused("POST", path+"/test", gen.ModelTest{Entry: &bad}, 400, gen.ProblemCodeInvalidRequest)
+	}
+	var current gen.ModelState
+	c.call("GET", path, nil, 200, &current)
+	if current.Own == nil || current.Own.Id != saved.Own.Id {
+		t.Fatal("saved model changed")
+	}
+}
