@@ -94,6 +94,9 @@ for (const locale of locales) {
       await expect(element.getByRole('heading', { level: 2 })).toHaveText(section.title)
       await expect(element.locator('p:not([data-model-provider])')).toHaveText([...section.paragraphs])
     }
+    await expect(page.locator('section#model')).toContainText(
+      locale === 'de-DE' ? 'nach Ihrem eigenen Vertrag' : 'under your own contract',
+    )
     const provider = page.locator('section#model [data-model-provider]')
     await expect(provider).toContainText('Example Model Provider.')
     await expect(provider).toContainText('Exampleland.')

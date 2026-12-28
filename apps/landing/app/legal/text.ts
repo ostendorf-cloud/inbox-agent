@@ -58,7 +58,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'model',
       title: 'Sprachmodell',
       paragraphs: [
-        'Nur wenn der Betreiber ein Sprachmodell eingerichtet hat, gehen Daten an ein Modell. Für eine Zusammenfassung erhält es Absender, Betreff, Datum, die ersten 6000 Bytes des Textes und die Namen der Ordner, die Sie für Vorschläge zugelassen haben. Für eine Antwort, die Sie anfordern, erhält es Absender, Betreff, Datum, die ersten 5000 Bytes des Textes und Ihre Notiz. Was das Modell antwortet, ist immer nur ein Vorschlag. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
+        'Ohne eingeschaltetes Modell gehen keine E-Mails an einen Modellanbieter. Sie wählen den Empfänger in den Einstellungen und schalten die Verarbeitung ein. Beim gemeinsamen Modell erhält der vom Betreiber genannte Anbieter die Daten. Beim eigenen Modell verarbeitet der von Ihnen eingetragene Anbieter die Daten nach Ihrem eigenen Vertrag, gegebenenfalls im Ausland. Ein ausdrücklich angeforderter Test sendet nur erfundene Daten. Für eine Zusammenfassung erhält es Absender, Betreff, Datum, die ersten 6000 Bytes des Textes und die Namen der Ordner, die Sie für Vorschläge zugelassen haben. Für eine Antwort, die Sie anfordern, erhält es Absender, Betreff, Datum, die ersten 5000 Bytes des Textes und Ihre Notiz. Was das Modell antwortet, ist immer nur ein Vorschlag. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO, für die Daten anderer Personen Art. 6 Abs. 1 lit. f DSGVO.',
       ],
     },
     {
@@ -133,7 +133,7 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'model',
       title: 'Language model',
       paragraphs: [
-        'Data goes to a model only if the operator has set up a language model. For a summary it receives the sender, the subject, the date, the first 6000 bytes of the text and the names of the folders you allowed for proposals. For a reply that you ask for it receives the sender, the subject, the date, the first 5000 bytes of the text and your note. What the model answers is always only a proposal. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
+        'Without an enabled model, no mail goes to a model provider. You choose the recipient in Settings and switch processing on. The shared model sends data to the provider named by the operator. With a personal model, the provider you enter processes the data under your own contract, possibly abroad. An explicit test sends only invented data. For a summary it receives the sender, the subject, the date, the first 6000 bytes of the text and the names of the folders you allowed for proposals. For a reply that you ask for it receives the sender, the subject, the date, the first 5000 bytes of the text and your note. What the model answers is always only a proposal. The basis is Art. 6(1)(b) GDPR, for the data of other people Art. 6(1)(f) GDPR.',
       ],
     },
     {
