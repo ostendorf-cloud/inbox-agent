@@ -61,6 +61,15 @@ class Affected(unittest.TestCase):
 
 
 class CheckJobs(unittest.TestCase):
+    def test_shared_locale_checker_triggers_its_consumers(self) -> None:
+        checks = affected_checks.load_map(ROOT)
+        jobs = affected_checks.affected(checks, ["apps/app/scripts/i18n-check-lib.ts"])
+        for job in ("docs-i18n", "docs-typecheck", "landing-e2e"):
+            self.assertIn(job, jobs)
+        for path in ("package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc"):
+            with self.subTest(path=path):
+                self.assertIn("docs-i18n", affected_checks.affected(checks, [path]))
+
     def test_every_job_has_a_key_in_the_map(self):
         workflow = ROOT / ".github" / "workflows" / "check.yaml"
         jobs = workflow.read_text(encoding="utf-8").partition("\njobs:\n")[2]

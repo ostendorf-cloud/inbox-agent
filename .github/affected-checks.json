@@ -110,7 +110,12 @@
   ],
   "docs-i18n": [
     "apps/docs/**",
-    "docs/**"
+    "docs/**",
+    "apps/app/scripts/**",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    ".npmrc"
   ],
   "docs-lint": [
     "apps/docs/**",
@@ -142,6 +147,7 @@
   "docs-typecheck": [
     "apps/docs/**",
     "packages/theme/**",
+    "apps/app/scripts/**",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
@@ -224,6 +230,7 @@
   "landing-e2e": [
     "apps/landing/**",
     "packages/theme/**",
+    "apps/app/scripts/**",
     "package.json",
     "pnpm-lock.yaml",
     "pnpm-workspace.yaml",
