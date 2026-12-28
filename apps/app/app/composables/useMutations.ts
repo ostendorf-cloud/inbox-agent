@@ -48,6 +48,13 @@ export function useMutations() {
     onSettled: () => refresh('mailboxes', 'messages'),
   })
 
+  const retrySummary = useMutation({
+    mutation: async (id: string) => {
+      await $api.POST('/v1/messages/{message_id}/retry-summary', { params: { path: { message_id: id } } })
+    },
+    onSettled: () => refresh('messages'),
+  })
+
   const syncMailbox = useMutation({
     mutation: async (id: string) => {
       await $api.POST('/v1/mailboxes/{mailbox_id}/sync', { params: { path: { mailbox_id: id } } })
@@ -272,6 +279,7 @@ export function useMutations() {
     createMailbox,
     updateMailbox,
     deleteMailbox,
+    retrySummary,
     syncMailbox,
     decide,
     actOnMessages,

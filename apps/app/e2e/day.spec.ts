@@ -265,3 +265,67 @@ test.describe('at 360 px, in German and English', () => {
     })
   }
 })
+
+for (const [locale, label, pending] of [
+  ['en-US', 'Try summarizing again', 'The summary is not ready yet.'],
+  ['de-DE', 'Erneut zusammenfassen', 'Die Zusammenfassung ist noch nicht fertig.'],
+] as const) {
+  test(`retry a summary in ${locale}`, async ({ page, request }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(`/${locale}/days/${today()}`)
+    await page.getByRole('link', { name: 'Hard to read' }).click()
+    const retry = page.getByRole('button', { name: label })
+    await expect(retry).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+    const release = Promise.withResolvers<void>()
+    await page.route('**/retry-summary', async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    await retry.press('Enter')
+    await expect(retry).toBeDisabled()
+    release.resolve()
+    await expect(page.getByText(pending)).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    await request.post(`${apiOrigin}/__mock/summary-failed`)
+    await retry.click()
+    await expect(page.getByText(pending)).toBeVisible()
+    await request.post(`${apiOrigin}/__mock/summary-ready`)
+    await expect(page.getByText('Confirm your workshop seat.')).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    await page.goBack()
+    await expect(page.getByText('Confirm your workshop seat.')).toBeVisible()
+  })
+}
+
+test('a failed summary without a model has no retry button', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/no-model`)
+  await page.goto('/en-US')
+  await page.getByRole('link', { name: 'Hard to read' }).click()
+  await expect(page.getByText('The model could not summarize this message.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try summarizing again' })).toHaveCount(0)
+})
+
+test.describe('a refused summary request', () => {
+  test.use({ allowStatuses: [401, 409] })
+
+  test('shows the reason and releases the button', async ({ page }) => {
+    await page.goto('/en-US')
+    await page.getByRole('link', { name: 'Hard to read' }).click()
+    await page.route('**/retry-summary', (route) =>
+      route.fulfill({
+        status: 409,
+        headers: {
+          'Access-Control-Allow-Origin': process.env.E2E_APP_ORIGIN!,
+          'Access-Control-Allow-Credentials': 'true',
+        },
+        json: { title: 'Conflict', status: 409, code: 'summary_not_failed' },
+      }),
+    )
+    const button = page.getByRole('button', { name: 'Try summarizing again' })
+    await button.click()
+    await expect(page.getByRole('alert')).toContainText('Only a failed summary can be requested again.')
+    await expect(button).toBeEnabled()
+  })
+})
