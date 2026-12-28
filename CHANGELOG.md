@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.5.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.4.0...v0.5.0) (2026-12-28)
+
+### Features
+
+- localize model provider countries on the privacy page ([#25](https://github.com/ostendorf-cloud/inbox-agent/pull/25))
+
+### Bug Fixes
+
+- use Inbox Agent as the display name and simplify landing setup ([#27](https://github.com/ostendorf-cloud/inbox-agent/pull/27))
+
 ## [v0.4.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.3.0...v0.4.0) (2026-12-28)
 
 ### Breaking Changes
