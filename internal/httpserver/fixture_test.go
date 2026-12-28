@@ -145,7 +145,10 @@ func (f *fakeModel) Complete(ctx context.Context, req ai.Request) (string, error
 	if f.down {
 		return "", &ai.ProviderError{Err: errors.New("the request failed")}
 	}
-	if f.content != "" {
+	if f.content == "cut off" || (f.content == "retry" && req.MaxTokens == 800) {
+		return "", ai.ErrTruncated
+	}
+	if f.content != "" && f.content != "retry" {
 		return f.content, nil
 	}
 	if strings.Contains(string(req.Schema), `"reply"`) {

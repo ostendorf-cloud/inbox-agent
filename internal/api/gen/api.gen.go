@@ -309,6 +309,7 @@ const (
 	ProblemCodeScanNeeded            ProblemCode = "scan_needed"
 	ProblemCodeSenderUnknown         ProblemCode = "sender_unknown"
 	ProblemCodeSignInFailed          ProblemCode = "sign_in_failed"
+	ProblemCodeSummaryNotFailed      ProblemCode = "summary_not_failed"
 	ProblemCodeTlsFailed             ProblemCode = "tls_failed"
 	ProblemCodeTooLarge              ProblemCode = "too_large"
 	ProblemCodeTrashUnknown          ProblemCode = "trash_unknown"
@@ -376,6 +377,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeSenderUnknown:
 		return true
 	case ProblemCodeSignInFailed:
+		return true
+	case ProblemCodeSummaryNotFailed:
 		return true
 	case ProblemCodeTlsFailed:
 		return true
@@ -2369,6 +2372,9 @@ type ServerInterface interface {
 	// ProposeReply Ask the model for a reply
 	// (POST /v1/messages/{message_id}/reply-proposals)
 	ProposeReply(w http.ResponseWriter, r *http.Request, messageId MessageID)
+	// RetrySummary Queue a failed summary again
+	// (POST /v1/messages/{message_id}/retry-summary)
+	RetrySummary(w http.ResponseWriter, r *http.Request, messageId MessageID)
 	// ListPushSubscriptions The browsers that get notifications
 	// (GET /v1/push-subscriptions)
 	ListPushSubscriptions(w http.ResponseWriter, r *http.Request)
@@ -3232,6 +3238,32 @@ func (siw *ServerInterfaceWrapper) ProposeReply(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// RetrySummary operation middleware
+func (siw *ServerInterfaceWrapper) RetrySummary(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "message_id" -------------
+	var messageId MessageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message_id", r.PathValue("message_id"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetrySummary(w, r, messageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPushSubscriptions operation middleware
 func (siw *ServerInterfaceWrapper) ListPushSubscriptions(w http.ResponseWriter, r *http.Request) {
 
@@ -3864,6 +3896,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.ListMessages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages/{message_id}", wrapper.GetMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages/{message_id}/content", wrapper.GetMessageContent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/messages/{message_id}/retry-summary", wrapper.RetrySummary)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/messages/{message_id}/reply-proposals", wrapper.ProposeReply)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/messages/{message_id}/drafts", wrapper.CreateDraft)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/messages/{message_id}/actions", wrapper.CreateAction)
@@ -5048,6 +5081,39 @@ func (response ProposeReplydefaultApplicationProblemPlusJSONResponse) VisitPropo
 	return err
 }
 
+type RetrySummaryRequestObject struct {
+	MessageId MessageID `json:"message_id"`
+}
+
+type RetrySummaryResponseObject interface {
+	VisitRetrySummaryResponse(w http.ResponseWriter) error
+}
+
+type RetrySummary202Response struct {
+}
+
+func (response RetrySummary202Response) VisitRetrySummaryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type RetrySummarydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RetrySummarydefaultApplicationProblemPlusJSONResponse) VisitRetrySummaryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPushSubscriptionsRequestObject struct {
 }
 
@@ -5979,6 +6045,9 @@ type StrictServerInterface interface {
 	// ProposeReply Ask the model for a reply
 	// (POST /v1/messages/{message_id}/reply-proposals)
 	ProposeReply(ctx context.Context, request ProposeReplyRequestObject) (ProposeReplyResponseObject, error)
+	// RetrySummary Queue a failed summary again
+	// (POST /v1/messages/{message_id}/retry-summary)
+	RetrySummary(ctx context.Context, request RetrySummaryRequestObject) (RetrySummaryResponseObject, error)
 	// ListPushSubscriptions The browsers that get notifications
 	// (GET /v1/push-subscriptions)
 	ListPushSubscriptions(ctx context.Context, request ListPushSubscriptionsRequestObject) (ListPushSubscriptionsResponseObject, error)
@@ -6929,6 +6998,32 @@ func (sh *strictHandler) ProposeReply(w http.ResponseWriter, r *http.Request, me
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ProposeReplyResponseObject); ok {
 		if err := validResponse.VisitProposeReplyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetrySummary operation middleware
+func (sh *strictHandler) RetrySummary(w http.ResponseWriter, r *http.Request, messageId MessageID) {
+	var request RetrySummaryRequestObject
+
+	request.MessageId = messageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RetrySummary(ctx, request.(RetrySummaryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetrySummary")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetrySummaryResponseObject); ok {
+		if err := validResponse.VisitRetrySummaryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

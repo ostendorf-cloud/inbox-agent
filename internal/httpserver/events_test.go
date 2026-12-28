@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
 )
@@ -125,5 +126,45 @@ func TestEventStream(t *testing.T) {
 	stop()
 	if got := next(theirs); got != "" {
 		t.Errorf("after the end of the bus: %v", got)
+	}
+}
+
+func TestSummaryEvents(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.model.set(false, "invalid")
+	e.deliver("1", "One", "Text")
+	c.connectMailbox()
+	e.drain()
+	path := "/v1/messages/" + c.messages()["One"].Id.String() + "/retry-summary"
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := e.admin.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, "LISTEN inbox_agent_events"); err != nil {
+		t.Fatal(err)
+	}
+	expectMessages := func() {
+		t.Helper()
+		for {
+			n, err := conn.Conn().WaitForNotification(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasSuffix(n.Payload, " messages") {
+				return
+			}
+		}
+	}
+	c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	expectMessages()
+	e.drain()
+	expectMessages()
+	if c.messages()["One"].State != gen.MessageStateFailed {
+		t.Error("missing failure")
 	}
 }

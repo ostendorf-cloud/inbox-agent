@@ -191,6 +191,25 @@ func (q *Queries) DeleteOldMessages(ctx context.Context, before time.Time) (int6
 	return deleted, err
 }
 
+const failCutOffSummary = `-- name: FailCutOffSummary :execrows
+UPDATE messages SET attempts = attempts + 2, asked_at = $1, state = 'failed', retry_at = NULL, updated_at = now()
+WHERE user_id = $2 AND id = $3 AND state = 'pending'
+`
+
+type FailCutOffSummaryParams struct {
+	Now    *time.Time
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) FailCutOffSummary(ctx context.Context, arg FailCutOffSummaryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failCutOffSummary, arg.Now, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getMessage = `-- name: GetMessage :one
 SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_name, m.sender_address, m.subject,
        m.received_at, m.seen, m.in_inbox, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
@@ -636,6 +655,38 @@ func (q *Queries) ListStoredUIDs(ctx context.Context, arg ListStoredUIDsParams) 
 	return items, nil
 }
 
+const lockSummary = `-- name: LockSummary :one
+SELECT m.mailbox_id, m.state, m.in_inbox AND m.uid_validity = b.uid_validity AS current_mail,
+       b.state AS mailbox_state
+FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id AND b.user_id = m.user_id
+WHERE m.user_id = $1 AND m.id = $2
+FOR UPDATE OF b, m
+`
+
+type LockSummaryParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+type LockSummaryRow struct {
+	MailboxID    uuid.UUID
+	State        string
+	CurrentMail  *bool
+	MailboxState string
+}
+
+func (q *Queries) LockSummary(ctx context.Context, arg LockSummaryParams) (LockSummaryRow, error) {
+	row := q.db.QueryRow(ctx, lockSummary, arg.UserID, arg.ID)
+	var i LockSummaryRow
+	err := row.Scan(
+		&i.MailboxID,
+		&i.State,
+		&i.CurrentMail,
+		&i.MailboxState,
+	)
+	return i, err
+}
+
 const moveMessageToUID = `-- name: MoveMessageToUID :execrows
 UPDATE messages SET uid_validity = $1, uid = $2, in_inbox = true, updated_at = now()
 WHERE messages.id = (
@@ -701,6 +752,24 @@ type ObsoleteStaleMessagesParams struct {
 func (q *Queries) ObsoleteStaleMessages(ctx context.Context, arg ObsoleteStaleMessagesParams) error {
 	_, err := q.db.Exec(ctx, obsoleteStaleMessages, arg.UserID, arg.MailboxID, arg.UidValidity)
 	return err
+}
+
+const retrySummary = `-- name: RetrySummary :execrows
+UPDATE messages SET state = 'pending', attempts = 0, provider_errors = 0, retry_at = NULL, updated_at = now()
+WHERE user_id = $1 AND id = $2 AND state = 'failed' AND in_inbox
+`
+
+type RetrySummaryParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) RetrySummary(ctx context.Context, arg RetrySummaryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retrySummary, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const reviveMessage = `-- name: ReviveMessage :execrows
@@ -795,10 +864,11 @@ func (q *Queries) SaveSummary(ctx context.Context, arg SaveSummaryParams) ([]*uu
 	return items, nil
 }
 
-const saveUnusableAnswer = `-- name: SaveUnusableAnswer :exec
+const saveUnusableAnswer = `-- name: SaveUnusableAnswer :many
 UPDATE messages SET attempts = attempts + 1, asked_at = $1,
        state = CASE WHEN attempts + 1 >= 2 THEN 'failed' ELSE 'pending' END, updated_at = now()
 WHERE user_id = $2 AND id = $3 AND state = 'pending'
+RETURNING state
 `
 
 type SaveUnusableAnswerParams struct {
@@ -807,9 +877,24 @@ type SaveUnusableAnswerParams struct {
 	ID     uuid.UUID
 }
 
-func (q *Queries) SaveUnusableAnswer(ctx context.Context, arg SaveUnusableAnswerParams) error {
-	_, err := q.db.Exec(ctx, saveUnusableAnswer, arg.Now, arg.UserID, arg.ID)
-	return err
+func (q *Queries) SaveUnusableAnswer(ctx context.Context, arg SaveUnusableAnswerParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, saveUnusableAnswer, arg.Now, arg.UserID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var state string
+		if err := rows.Scan(&state); err != nil {
+			return nil, err
+		}
+		items = append(items, state)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setMessageMoved = `-- name: SetMessageMoved :exec
