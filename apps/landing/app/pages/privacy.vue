@@ -13,6 +13,7 @@ import {
   modelProviderCountryPlaceholder,
   modelProviderPlaceholder,
 } from '../legal/model-provider'
+import ModelProvider from '../legal/ModelProvider.vue'
 import { browserStorage, privacySections } from '../legal/text'
 
 // The shared blocks of the library with the sections of this product between them. The deployment
@@ -54,7 +55,7 @@ useLegalHead(
       >
         <h2 class="text-xl font-semibold">{{ section.title }}</h2>
         <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ paragraph }}</p>
-        <LegalModelProvider
+        <ModelProvider
           v-if="section.id === 'model'"
           :locale="locale"
           :name="modelProviderPlaceholder"

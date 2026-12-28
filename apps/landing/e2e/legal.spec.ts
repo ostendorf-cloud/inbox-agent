@@ -21,6 +21,10 @@ const test = base.extend({
 })
 
 const locales = ['en-US', 'de-DE'] as const
+const providerSentence = {
+  'en-US': 'Shared model provider: Example Model Provider.',
+  'de-DE': 'Anbieter des gemeinsamen Modells: Example Model Provider.',
+}
 const titles = {
   'en-US': { imprint: 'Imprint', privacy: 'Privacy policy' },
   'de-DE': { imprint: 'Impressum', privacy: 'Datenschutzerklärung' },
@@ -98,7 +102,7 @@ for (const locale of locales) {
       locale === 'de-DE' ? 'nach Ihrem eigenen Vertrag' : 'under your own contract',
     )
     const provider = page.locator('section#model [data-model-provider]')
-    await expect(provider).toContainText('Example Model Provider.')
+    await expect(provider).toContainText(providerSentence[locale])
     for (const paragraph of browserStorage[locale]) {
       await expect(page.locator('section#local-storage')).toContainText(paragraph)
     }
@@ -164,7 +168,7 @@ for (const variant of ['LOCALIZED', 'LEGACY', 'NO_COUNTRY', 'NO_PROVIDER', 'NO_O
     variant === 'LOCALIZED' ? process.env.E2E_LANDING_PORT : process.env[`E2E_LANDING_${variant}_PORT`]
   const server = `http://127.0.0.1:${port}`
 
-  async function checkProvider(page: Page, locale: string) {
+  async function checkProvider(page: Page, locale: (typeof locales)[number]) {
     const provider = page.locator('#model [data-model-provider]')
     expect(await page.content()).not.toContain('__ss_')
     if (variant === 'NO_PROVIDER' || variant === 'NO_OPERATOR') {
@@ -173,10 +177,10 @@ for (const variant of ['LOCALIZED', 'LEGACY', 'NO_COUNTRY', 'NO_PROVIDER', 'NO_O
       return
     }
     await expect(provider).toHaveCount(1)
-    await expect(provider).toContainText('Example Model Provider.')
     const german = locale === 'de-DE'
     const country = german && variant === 'LOCALIZED' ? 'Deutschland oder Finnland' : 'Germany or Finland'
     const labels = variant === 'NO_COUNTRY' ? [] : [`${german ? 'Land' : 'Country'}: ${country}.`]
+    await expect(provider).toHaveText([providerSentence[locale], ...labels].join(' '))
     await expect(provider.locator('span')).toHaveText(labels)
   }
 
