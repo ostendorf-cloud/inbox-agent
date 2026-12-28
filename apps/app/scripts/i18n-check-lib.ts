@@ -16,6 +16,7 @@ export type FindingKind =
   | 'undefined-key'
   | 'family'
   | 'fixed-text'
+  | 'copy'
 
 export interface Finding {
   kind: FindingKind
@@ -254,5 +255,26 @@ export function findFixedText(file: string, source: string): Finding[] {
     for (const child of node.children ?? []) visit(child)
   }
   visit(root)
+  return findings
+}
+
+// Strip individual identifiers so prose beside a link or command still gets checked.
+const technical =
+  /(?:https?|oci):\/\/[^\s<>"']+|[\w.+-]+@[\w.-]+\.[a-z]+|@[\w-]+\/[\w./-]+|`inbox-agent(?:\s+[^`\n]*)?`|\binbox-agent_locale\b/g
+export const developerSetup =
+  /\b(?:mise\b|task\b|git\s+clone|(?:docker|podman)\s+compose|compose=)|--build\b|\bfrom\s+(?:the\s+)?source\b|\b(?:aus (?:dem )?Quell(?:code|text)|aus (?:den )?Quellen|Quell(?:code|text) (?:bauen|kompilieren))\b/i
+
+export function checkCopy(locale: Locale, landing = false): Finding[] {
+  const findings: Finding[] = []
+  for (const [key, text] of Object.entries(locale.messages)) {
+    const where = `i18n/locales/${locale.name}.json: ${key}`
+    const prose = text.replace(technical, ' ')
+    if (/inbox-agent/i.test(prose) || (key === 'app.name' && text !== 'Inbox Agent')) {
+      findings.push({ kind: 'copy', where, detail: 'Use Inbox Agent as the product name' })
+    }
+    if (landing && developerSetup.test(text)) {
+      findings.push({ kind: 'copy', where, detail: 'Keep developer setup in the guides' })
+    }
+  }
   return findings
 }

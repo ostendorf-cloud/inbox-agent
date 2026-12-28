@@ -3,7 +3,7 @@
 import { CircleAlert } from '@lucide/vue'
 import type { Sender } from '@inbox-agent/api-client'
 
-// Shows where a sender takes an unsubscription. Inbox-Agent opens and sends nothing itself.
+// Shows where a sender takes an unsubscription. Inbox Agent opens and sends nothing itself.
 const props = defineProps<{ sender: Sender | null }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()

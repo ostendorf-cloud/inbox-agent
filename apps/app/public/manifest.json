@@ -1,6 +1,6 @@
 {
-  "name": "Inbox-Agent",
-  "short_name": "Inbox-Agent",
+  "name": "Inbox Agent",
+  "short_name": "Inbox Agent",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

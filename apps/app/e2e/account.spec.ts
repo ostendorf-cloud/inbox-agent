@@ -9,6 +9,8 @@ for (const [locale, title, button, imprint] of [
   test(`a person without a session signs in, in ${locale}`, async ({ page }) => {
     await page.goto(`/${locale}`)
     await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in$`))
+    await expect(page).toHaveTitle(/Inbox Agent/)
+    await expect(page.getByText('Inbox Agent', { exact: true })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
     await expect(page.getByRole('link', { name: imprint })).toHaveAttribute(
       'href',
@@ -125,7 +127,7 @@ for (const locale of ['en-US', 'de-DE']) {
     test(`@footer ${locale} legal links (${links})`, async ({ page }) => {
       const german = locale === 'de-DE'
       const release = page.getByRole('link', {
-        name: german ? 'Versionshinweise für Inbox-Agent v1.2.3' : 'Release notes for Inbox-Agent v1.2.3',
+        name: german ? 'Versionshinweise für Inbox Agent v1.2.3' : 'Release notes for Inbox Agent v1.2.3',
       })
       const local = page.getByText(german ? 'Lokaler Build' : 'Local build', { exact: true })
       const checkFooter = async () => {
