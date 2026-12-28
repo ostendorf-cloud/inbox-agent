@@ -33,6 +33,7 @@ const byCode: Record<ErrorCode, string> = {
   sender_unknown: messageKey('errors.code.senderUnknown'),
   drafts_unknown: messageKey('errors.code.draftsUnknown'),
   draft_unconfirmed: messageKey('errors.code.draftUnconfirmed'),
+  summary_not_failed: messageKey('errors.code.summaryNotFailed'),
   model_unavailable: messageKey('errors.code.modelUnavailable'),
   model_unusable: messageKey('errors.code.modelUnusable'),
   rule_limit: messageKey('errors.code.ruleLimit'),

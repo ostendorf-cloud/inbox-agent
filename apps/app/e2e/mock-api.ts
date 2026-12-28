@@ -24,6 +24,7 @@ import {
   id,
   mailboxId,
   seed,
+  summaryNotFailed,
   senders,
   suggestion,
   today,
@@ -136,6 +137,12 @@ createServer(async (request, response) => {
     if (action === 'reset') {
       state = seed()
       calls = []
+    }
+    if (action === 'summary-ready' || action === 'summary-failed') {
+      const message = state.messages.find((m) => m.subject === 'Hard to read')!
+      message.state = action === 'summary-ready' ? 'summarized' : 'failed'
+      if (message.state === 'summarized') message.summary = 'Confirm your workshop seat.'
+      publish('messages')
     }
     if (action === 'empty') state = { ...state, mailboxes: [], messages: [] }
     if (action === 'sign-in-failed') {
@@ -352,6 +359,11 @@ createServer(async (request, response) => {
   if (resource === 'messages') {
     const message = state.messages.find((m) => m.id === item)
     if (!message) return problem(response, 404, 'not_found')
+    if (action === 'retry-summary') {
+      if (message.state !== 'failed') return send(response, 409, summaryNotFailed)
+      message.state = 'pending'
+      return send(response, 202)
+    }
     if (action === 'content') {
       if (message.subject === 'Your parcel arrived') return problem(response, 409, 'message_gone')
       return send(response, 200, {

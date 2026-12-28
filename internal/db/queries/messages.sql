@@ -64,10 +64,26 @@ UPDATE messages SET state = 'summarized', category = CASE WHEN rule_id IS NULL T
 WHERE user_id = @user_id AND id = @id AND state = 'pending'
 RETURNING rule_id;
 
--- name: SaveUnusableAnswer :exec
+-- name: SaveUnusableAnswer :many
 UPDATE messages SET attempts = attempts + 1, asked_at = @now,
        state = CASE WHEN attempts + 1 >= 2 THEN 'failed' ELSE 'pending' END, updated_at = now()
+WHERE user_id = @user_id AND id = @id AND state = 'pending'
+RETURNING state;
+
+-- name: FailCutOffSummary :execrows
+UPDATE messages SET attempts = attempts + 2, asked_at = @now, state = 'failed', retry_at = NULL, updated_at = now()
 WHERE user_id = @user_id AND id = @id AND state = 'pending';
+
+-- name: LockSummary :one
+SELECT m.mailbox_id, m.state, m.in_inbox AND m.uid_validity = b.uid_validity AS current_mail,
+       b.state AS mailbox_state
+FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id AND b.user_id = m.user_id
+WHERE m.user_id = @user_id AND m.id = @id
+FOR UPDATE OF b, m;
+
+-- name: RetrySummary :execrows
+UPDATE messages SET state = 'pending', attempts = 0, provider_errors = 0, retry_at = NULL, updated_at = now()
+WHERE user_id = @user_id AND id = @id AND state = 'failed' AND in_inbox;
 
 -- name: SaveProviderError :exec
 UPDATE messages SET provider_errors = provider_errors + 1, retry_at = @retry_at, updated_at = now()

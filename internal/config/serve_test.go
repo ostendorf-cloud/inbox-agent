@@ -221,3 +221,13 @@ func TestLoadServiceRefusesPushSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestReasoningEffort(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"", "low", "none", "high"} {
+		got, err := config.LoadAI(env(map[string]string{"INBOX_AGENT_AI_REASONING_EFFORT": value, "INBOX_AGENT_AI_BASE_URL": "https://example.com", "INBOX_AGENT_AI_MODEL": "test"}))
+		if (err != nil) != (value == "high") || err == nil && got.ReasoningEffort != value {
+			t.Errorf("effort %q: %v", value, err)
+		}
+	}
+}

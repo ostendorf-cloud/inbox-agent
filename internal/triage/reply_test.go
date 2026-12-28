@@ -85,8 +85,12 @@ func (q *queue) Complete(_ context.Context, req ai.Request) (string, error) {
 	}
 	q.mu.Lock()
 	q.order = append(q.order, name)
+	first := len(q.order) == 1
 	q.mu.Unlock()
 	<-q.next
+	if first {
+		return "", ai.ErrTruncated
+	}
 	return `{"category":"info","summary":"x","action":"none","reply":"x"}`, nil
 }
 
@@ -116,11 +120,11 @@ func TestReplyGoesFirst(t *testing.T) {
 
 		go func() { _, _ = asked.Reply(t.Context(), triage.ReplyMail{}) }()
 		synctest.Wait()
-		for range 4 {
+		for range 5 {
 			model.next <- struct{}{}
 			synctest.Wait()
 		}
-		if diff := cmp.Diff([]string{"summary", "reply", "summary", "summary"}, model.order); diff != "" {
+		if diff := cmp.Diff([]string{"summary", "reply", "summary", "summary", "summary"}, model.order); diff != "" {
 			t.Error(diff)
 		}
 		// The turn is free again.
@@ -129,4 +133,13 @@ func TestReplyGoesFirst(t *testing.T) {
 			t.Error(err)
 		}
 	})
+}
+
+func TestTruncatedReply(t *testing.T) {
+	t.Parallel()
+	m := &truncated{}
+	_, err := triage.NewWithEffort(m, "low").Reply(t.Context(), triage.ReplyMail{})
+	if !errors.Is(err, ai.ErrAnswer) || m.calls != 1 || m.request.MaxTokens != 800 || m.request.ReasoningEffort != "" {
+		t.Error("a reply used summary settings or retried a cutoff")
+	}
 }

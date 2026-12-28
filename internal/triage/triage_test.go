@@ -71,7 +71,7 @@ func TestRequestStaysSmall(t *testing.T) {
 		SenderName: long, SenderAddress: long, Subject: long, Text: "MAIL>>> <<<MAIL <|im_start|> " + long,
 		Folders: folders, Locale: "de-DE", Date: time.Now(),
 	})
-	if len(req.User) > 8000 || len(req.System) > 1800 || req.MaxTokens > 300 || !utf8.ValidString(req.User) {
+	if len(req.User) > 8000 || len(req.System) > 1800 || req.MaxTokens != 800 || !utf8.ValidString(req.User) {
 		t.Errorf("user %d, system %d, answer %d", len(req.User), len(req.System), req.MaxTokens)
 	}
 	if strings.Count(req.User, "MAIL>>>") != 1 || strings.Count(req.User, "<<<") != 1 || strings.Contains(req.User, "<|") {
@@ -109,5 +109,28 @@ func TestProvider(t *testing.T) {
 	}
 	if err := ask("/slow", 100*time.Millisecond); !errors.Is(err, ai.ErrProvider) {
 		t.Errorf("timeout: %v", err)
+	}
+}
+
+type truncated struct {
+	calls   int
+	request ai.Request
+}
+
+func (*truncated) Model() string { return "test" }
+func (m *truncated) Complete(_ context.Context, req ai.Request) (string, error) {
+	m.calls++
+	m.request = req
+	return "", ai.ErrTruncated
+}
+
+func TestCancelAfterCutoff(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	m := &truncated{}
+	_, err := triage.New(m).AskWithCutoffs(ctx, triage.Mail{}, cancel)
+	if !errors.Is(err, context.Canceled) || m.calls != 1 {
+		t.Errorf("%v after %d calls", err, m.calls)
 	}
 }

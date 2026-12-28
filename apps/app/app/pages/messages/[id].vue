@@ -10,6 +10,16 @@ const { dateTime } = useFormat()
 const { decide, undo, busy } = useDecide()
 
 const id = computed(() => String(route.params.id))
+const { retrySummary } = useMutations()
+const notify = useNotify()
+async function retry() {
+  try {
+    await retrySummary.mutateAsync(id.value)
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+
 const query = useMessageQuery(id)
 const mailboxes = useMailboxesQuery()
 const message = computed(() => (query.data.value?.id === id.value ? query.data.value : undefined))
@@ -112,6 +122,23 @@ const back = computed(() =>
             </span>
           </p>
         </section>
+
+        <p v-else-if="message.state === 'pending'" role="status" class="text-sm text-muted-foreground">
+          {{ t('message.pending') }}
+        </p>
+        <div v-else-if="message.state === 'failed'" class="flex flex-col items-start gap-2">
+          <p role="status" class="text-sm text-muted-foreground">{{ t('message.summaryFailed') }}</p>
+          <UiButton
+            v-if="message.in_inbox && session.me?.model_configured && mailbox?.state === 'active'"
+            variant="outline"
+            class="max-md:h-11"
+            :disabled="retrySummary.isLoading.value"
+            :aria-busy="retrySummary.isLoading.value"
+            @click="retry"
+          >
+            {{ t('message.retrySummary') }}
+          </UiButton>
+        </div>
 
         <RuleMark :message="message" />
         <ActionStatus

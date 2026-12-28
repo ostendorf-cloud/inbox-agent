@@ -3,11 +3,14 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/ostendorf-cloud/inbox-agent/internal/ai"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailstub"
+	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 )
 
 func TestDeliverAddsANewMailEachTime(t *testing.T) {
@@ -31,5 +34,19 @@ func TestDeliverAddsANewMailEachTime(t *testing.T) {
 	}
 	if err := ask(running.Listener.Addr().String(), http.MethodPost, "/elsewhere"); err == nil {
 		t.Error("a refused call is no error")
+	}
+}
+
+func TestCutoffs(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(complete))
+	defer server.Close()
+	model := triage.NewWithEffort(ai.NewOpenAICompatible(server.Client(), server.URL, "stub", ""), "none")
+	for subject, want := range map[string]int{"Normal": 0, "[retry]": 1, "[cut off]": 2} {
+		calls := 0
+		_, err := model.AskWithCutoffs(t.Context(), triage.Mail{Subject: subject}, func() { calls++ })
+		if calls != want || (want == 2 && !errors.Is(err, ai.ErrTruncated)) || (want < 2 && err != nil) {
+			t.Errorf("%s: %d cutoffs, %v", subject, calls, err)
+		}
 	}
 }

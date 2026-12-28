@@ -118,6 +118,10 @@ spec:
             {{- if .Values.api.aiBaseUrl }}
             - name: INBOX_AGENT_AI_BASE_URL
               value: {{ .Values.api.aiBaseUrl | quote }}
+            {{- with .Values.api.aiReasoningEffort }}
+            - name: INBOX_AGENT_AI_REASONING_EFFORT
+              value: {{ . | quote }}
+            {{- end }}
             - name: INBOX_AGENT_AI_MODEL
               value: {{ required "set api.aiModel" .Values.api.aiModel | quote }}
             - name: INBOX_AGENT_AI_DAILY_MESSAGES

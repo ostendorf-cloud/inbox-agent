@@ -425,6 +425,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/messages/{message_id}/retry-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The message.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e70
+                 */
+                message_id: components["parameters"]["MessageID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue a failed summary again
+         * @description For example, POST /v1/messages/01940a31-7058-7000-8000-000000000001/retry-summary queues one failed inbox message under the daily limits. Requires a session (401) and a trusted origin (403). An invalid ID returns 400, an unknown or foreign ID 404. Gone or stale mail, an inactive mailbox or another state (summary_not_failed) returns 409. Each person can request up to 10 retries in 10 minutes. Further requests return 429 rate_limited. Without a configured model the service returns 503 model_unavailable.
+         */
+        post: operations["retrySummary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/messages/{message_id}/reply-proposals": {
         parameters: {
             query?: never;
@@ -1141,7 +1167,7 @@ export interface components {
          * @example not_found
          * @enum {string}
          */
-        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "model_unavailable" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
+        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
         /**
          * @description A language of Inbox-Agent.
          * @example de-DE
@@ -3134,6 +3160,31 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Content"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    retrySummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The message.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e70
+                 */
+                message_id: components["parameters"]["MessageID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary is pending. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

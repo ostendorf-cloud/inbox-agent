@@ -434,6 +434,7 @@ func TestOtherPersons(t *testing.T) {
 		{http.MethodPost, "/v1/mailboxes/" + b + "/sync", nil},
 		{http.MethodGet, "/v1/mailboxes/" + b + "/folders", nil},
 		{http.MethodGet, "/v1/messages/" + msg, nil},
+		{http.MethodPost, "/v1/messages/" + msg + "/retry-summary", nil},
 		{http.MethodGet, "/v1/messages/" + msg + "/content", nil},
 		{http.MethodPost, "/v1/messages/" + msg + "/actions", map[string]any{"kind": "mark_read"}},
 	} {
@@ -483,6 +484,7 @@ func TestSessionOriginAndAllowList(t *testing.T) {
 		{http.MethodGet, "/v1/days/2026-12-25"},
 		{http.MethodGet, "/v1/messages?date=2026-12-25"},
 		{http.MethodGet, "/v1/messages/" + id},
+		{http.MethodPost, "/v1/messages/" + id + "/retry-summary"},
 		{http.MethodGet, "/v1/messages/" + id + "/content"},
 		{http.MethodPost, "/v1/messages/" + id + "/actions"},
 		{http.MethodPost, "/v1/actions"},
@@ -560,5 +562,170 @@ func TestReadOrMovedElsewhere(t *testing.T) {
 	}
 	if m["Two"].InInbox || m["Two"].Action.State != gen.ActionStateObsolete {
 		t.Errorf("moved elsewhere: %+v %+v", m["Two"], m["Two"].Action)
+	}
+}
+
+func TestCutOffSummary(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.model.set(false, "cut off")
+	c.rule(map[string]any{"subject": "PrivateSubject", "category": "newsletter"})
+	e.deliver("1", "PrivateSubject", "PrivateText")
+	c.connectMailbox()
+	e.drain()
+	e.sync()
+	m := c.messages()["PrivateSubject"]
+	calls := e.model.asked()
+	if len(calls) != 2 || calls[0].MaxTokens != 800 || calls[1].MaxTokens != 1600 || m.State != gen.MessageStateFailed || e.count("SELECT count(*) FROM messages WHERE attempts=2 AND provider_errors=0 AND retry_at IS NULL AND asked_at IS NOT NULL") != 1 {
+		t.Fatal("expected one failed mail after two calls")
+	}
+	logs := e.logs.String()
+	if strings.Count(logs, "summary cut off") != 2 || strings.Contains(logs, "PrivateSubject") || strings.Contains(logs, "PrivateText") {
+		t.Error("unexpected cutoff logs")
+	}
+	path := "/v1/messages/" + m.Id.String() + "/retry-summary"
+	results := make(chan int, 2)
+	for range 2 {
+		go func() { results <- c.request(http.MethodPost, path, nil).Code }()
+	}
+	statuses := map[int]int{}
+	for range 2 {
+		statuses[<-results]++
+	}
+	if statuses[202] != 1 || statuses[409] != 1 || c.messages()["PrivateSubject"].State != gen.MessageStatePending || e.count("SELECT count(*) FROM messages WHERE attempts=0 AND asked_at IS NOT NULL") != 1 {
+		t.Fatalf("concurrent retry: %v", statuses)
+	}
+	e.model.set(false, "retry")
+	e.drain()
+	if c.messages()["PrivateSubject"].State != gen.MessageStateSummarized || len(e.model.asked()) != 4 {
+		t.Fatal("retry did not recover")
+	}
+	if c.looks()["PrivateSubject"] != "summarized newsletter" {
+		t.Error("retry replaced rule decision")
+	}
+	c.refused(http.MethodPost, path, nil, http.StatusConflict, gen.ProblemCodeSummaryNotFailed)
+	var data metricdata.ResourceMetrics
+	if err := e.metrics.Collect(t.Context(), &data); err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int64{}
+	for _, scope := range data.ScopeMetrics {
+		for _, metric := range scope.Metrics {
+			if strings.Contains(metric.Name, "summaries") {
+				for _, point := range metric.Data.(metricdata.Sum[int64]).DataPoints {
+					result, _ := point.Attributes.Value("result")
+					counts[result.AsString()] += point.Value
+				}
+			}
+		}
+	}
+	if counts["cut_off"] != 3 || counts["ok"] != 1 || counts["provider_error"] != 0 {
+		t.Errorf("summary counts: %v", counts)
+	}
+}
+
+func TestSummaryRetryRateLimit(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{daily: 2})
+	c := e.signIn(ada)
+	e.model.set(false, "cut off")
+	e.deliver("1", "One", "Text")
+	c.connectMailbox()
+	e.drain()
+	path := "/v1/messages/" + c.messages()["One"].Id.String() + "/retry-summary"
+	for range 10 {
+		c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+		e.drain()
+	}
+	c.refused(http.MethodPost, path, nil, http.StatusTooManyRequests, gen.ProblemCodeRateLimited)
+	e.drain()
+	if got := len(e.model.asked()); got != 22 {
+		t.Errorf("model calls = %d, want two for the initial summary and each of ten retries", got)
+	}
+	if c.messages()["One"].State != gen.MessageStateFailed {
+		t.Error("refused retry changed the failed summary")
+	}
+}
+
+func TestRetryLimits(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		daily   int
+		headers []string
+	}{
+		{"personal", 1, nil}, {"automated", 2, []string{"Auto-Submitted: auto-generated"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, options{daily: tc.daily})
+			c := e.signIn(ada)
+			e.model.set(false, "cut off")
+			e.deliver("1", "One", "Text", tc.headers...)
+			c.connectMailbox()
+			e.drain()
+			path := "/v1/messages/" + c.messages()["One"].Id.String() + "/retry-summary"
+			c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+			e.drain()
+			if len(e.model.asked()) != 2 || c.messages()["One"].State != gen.MessageStatePending {
+				t.Fatal("retry bypassed daily limit")
+			}
+		})
+	}
+}
+
+func TestRetryEligibility(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.model.set(false, "cut off")
+	e.deliver("1", "One", "Text")
+	c.connectMailbox()
+	e.drain()
+	path := "/v1/messages/" + c.messages()["One"].Id.String() + "/retry-summary"
+	exec := func(sql string) {
+		t.Helper()
+		if _, err := e.admin.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("UPDATE messages SET in_inbox=false")
+	c.refused(http.MethodPost, path, nil, http.StatusConflict, gen.ProblemCodeMessageGone)
+	exec("UPDATE messages SET in_inbox=true, uid_validity=uid_validity+1")
+	c.refused(http.MethodPost, path, nil, http.StatusConflict, gen.ProblemCodeMessageGone)
+	exec("UPDATE messages SET uid_validity=uid_validity-1; UPDATE mailboxes SET state='sign_in_failed'")
+	c.refused(http.MethodPost, path, nil, http.StatusConflict, gen.ProblemCodeMailboxUnavailable)
+	exec("UPDATE mailboxes SET state='active'; CREATE RULE skip_schedule AS ON UPDATE TO mailboxes DO INSTEAD NOTHING")
+	c.refused(http.MethodPost, path, nil, http.StatusConflict, gen.ProblemCodeMailboxUnavailable)
+	if c.messages()["One"].State != gen.MessageStateFailed {
+		t.Fatal("failed scheduling did not roll back")
+	}
+}
+
+func TestRetryWithoutModel(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{noModel: true})
+	c := e.signIn(ada)
+	c.refused(http.MethodPost, "/v1/messages/"+uuid.NewString()+"/retry-summary", nil, http.StatusServiceUnavailable, gen.ProblemCodeModelUnavailable)
+}
+
+func TestRetryDuringLease(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.model.set(false, "cut off")
+	e.deliver("1", "One", "Text")
+	c.connectMailbox()
+	e.drain()
+	path := "/v1/messages/" + c.messages()["One"].Id.String() + "/retry-summary"
+	e.deliver("2", "Two", "Text")
+	e.model.set(false, "")
+	e.model.during(func() {
+		e.clock.Advance(time.Second)
+		c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	})
+	e.sync()
+	if c.messages()["One"].State != gen.MessageStateSummarized {
+		t.Fatal("lease release lost the requested sync")
 	}
 }

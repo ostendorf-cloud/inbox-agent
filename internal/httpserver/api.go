@@ -776,3 +776,50 @@ func (a *api) GetMessageContent(ctx context.Context, r gen.GetMessageContentRequ
 	}
 	return gen.GetMessageContent200JSONResponse{Text: text, Truncated: truncated}, nil
 }
+
+// RetrySummary queues a failed summary and schedules its mailbox in one transaction.
+func (a *api) RetrySummary(ctx context.Context, r gen.RetrySummaryRequestObject) (gen.RetrySummaryResponseObject, error) {
+	if a.s.Triage == nil {
+		return nil, errNoModel
+	}
+	user := a.user(ctx)
+	if ok, _ := a.s.limits.retrySummary.Allow(user.String()); !ok {
+		return nil, refuse(http.StatusTooManyRequests, gen.ProblemCodeRateLimited, "Too many summary requests, wait some minutes")
+	}
+	err := a.tx(ctx, func(q *sqlcgen.Queries) error {
+		m, err := q.LockSummary(ctx, sqlcgen.LockSummaryParams{UserID: user, ID: r.MessageId})
+		if err != nil {
+			return found(err)
+		}
+		unavailable := refuse(http.StatusConflict, gen.ProblemCodeMailboxUnavailable, "Enter the password of the mailbox again")
+		if m.MailboxState != "active" {
+			return unavailable
+		}
+		if m.CurrentMail == nil || !*m.CurrentMail {
+			return mailError(mailbox.ErrGone)
+		}
+		if m.State != "failed" {
+			return refuse(http.StatusConflict, gen.ProblemCodeSummaryNotFailed, "Only a failed summary can be requested again")
+		}
+		n, err := q.RetrySummary(ctx, sqlcgen.RetrySummaryParams{UserID: user, ID: r.MessageId})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return mailError(mailbox.ErrGone)
+		}
+		n, err = q.SyncMailboxNow(ctx, sqlcgen.SyncMailboxNowParams{UserID: user, ID: m.MailboxID, Now: a.s.Now()})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return unavailable
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.publish(ctx, events.Messages)
+	return gen.RetrySummary202Response{}, nil
+}

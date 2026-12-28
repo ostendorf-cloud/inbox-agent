@@ -14,7 +14,7 @@ import (
 // The results a counter distinguishes.
 var (
 	syncResults    = []string{"ok", "failed", "sign_in_failed"}
-	summaryResults = []string{"ok", "unusable", "provider_error"}
+	summaryResults = []string{"ok", "cut_off", "unusable", "provider_error"}
 	actionResults  = []string{"done", "failed", "obsolete"}
 	cleanupResults = []string{"done", "failed"}
 	runResults     = []string{"done", "failed"}

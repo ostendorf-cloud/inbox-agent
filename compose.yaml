@@ -130,6 +130,7 @@ services:
       INBOX_AGENT_MAIL_CA_FILE: /certs/ca.pem
       # The stub answers like a model. Set the first three in your shell to try a real one.
       INBOX_AGENT_AI_BASE_URL: ${INBOX_AGENT_AI_BASE_URL:-http://mail-stub:8091/v1}
+      INBOX_AGENT_AI_REASONING_EFFORT: ${INBOX_AGENT_AI_REASONING_EFFORT:-}
       INBOX_AGENT_AI_MODEL: ${INBOX_AGENT_AI_MODEL:-mail-stub}
       INBOX_AGENT_AI_API_KEY: ${INBOX_AGENT_AI_API_KEY:-}
       INBOX_AGENT_AI_REPLY_TIMEOUT: ${INBOX_AGENT_AI_REPLY_TIMEOUT:-90s}

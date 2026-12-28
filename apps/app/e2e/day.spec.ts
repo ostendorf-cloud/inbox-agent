@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import type { APIRequestContext, Page } from '@playwright/test'
-import { htmlSubject, htmlSummary, longList, shortList, today } from './data.ts'
+import { htmlSubject, htmlSummary, longList, shortList, summaryNotFailed, today } from './data.ts'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
@@ -264,4 +264,83 @@ test.describe('at 360 px, in German and English', () => {
       await expectAccessible(page)
     })
   }
+})
+
+for (const [locale, label, pending] of [
+  ['en-US', 'Try summarizing again', 'The summary is not ready yet.'],
+  ['de-DE', 'Erneut zusammenfassen', 'Die Zusammenfassung ist noch nicht fertig.'],
+] as const) {
+  test(`retry a summary in ${locale}`, async ({ page, request }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(`/${locale}/days/${today()}`)
+    await page.getByRole('link', { name: 'Hard to read' }).click()
+    const retry = page.getByRole('button', { name: label })
+    await expect(retry).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+    const release = Promise.withResolvers<undefined>()
+    await page.route('**/retry-summary', async (route) => {
+      await release.promise
+      await route.continue()
+    })
+    const refreshing = Promise.withResolvers<undefined>()
+    const refreshed = Promise.withResolvers<undefined>()
+    await page.route('**/v1/messages/*', async (route) => {
+      refreshing.resolve(undefined)
+      await refreshed.promise
+      await route.continue()
+    })
+    await retry.press('Enter')
+    await expect(retry).toBeDisabled()
+    release.resolve(undefined)
+    await refreshing.promise
+    await expect(retry).toBeDisabled()
+    await retry.press('Enter')
+    refreshed.resolve(undefined)
+    await expect(page.getByText(pending)).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    expect((await calls(request)).filter((call) => call.path.endsWith('/retry-summary'))).toHaveLength(1)
+    await request.post(`${apiOrigin}/__mock/summary-failed`)
+    await retry.click()
+    await expect(page.getByText(pending)).toBeVisible()
+    await request.post(`${apiOrigin}/__mock/summary-ready`)
+    await expect(page.getByText('Confirm your workshop seat.')).toBeVisible()
+    await expect(retry).toHaveCount(0)
+    await page.goBack()
+    await expect(page.getByText('Confirm your workshop seat.')).toBeVisible()
+  })
+}
+
+test('a failed summary without a model has no retry button', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/no-model`)
+  await page.goto('/en-US')
+  await page.getByRole('link', { name: 'Hard to read' }).click()
+  await expect(page.getByText('The model could not summarize this message.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try summarizing again' })).toHaveCount(0)
+})
+
+test.describe('a refused summary request', () => {
+  test.use({ allowStatuses: [401, 409] })
+
+  test('shows the reason and releases the button', async ({ page }) => {
+    await page.goto('/de-DE')
+    await page.getByRole('link', { name: 'Hard to read' }).click()
+    await page.route('**/retry-summary', (route) =>
+      route.fulfill({
+        status: 409,
+        headers: {
+          'Access-Control-Allow-Origin': process.env.E2E_APP_ORIGIN!,
+          'Access-Control-Allow-Credentials': 'true',
+        },
+        contentType: 'application/problem+json',
+        json: summaryNotFailed,
+      }),
+    )
+    const button = page.getByRole('button', { name: 'Erneut zusammenfassen' })
+    await button.click()
+    await expect(
+      page.getByText('Du kannst die Zusammenfassung nur erneut anfordern, wenn sie fehlgeschlagen ist.'),
+    ).toBeVisible()
+    await expect(button).toBeEnabled()
+  })
 })

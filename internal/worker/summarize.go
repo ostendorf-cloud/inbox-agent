@@ -73,7 +73,7 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 			// The answer for this mail is too large. It counts as tried, so it does not stop the
 			// others for good. The connection is closed, so the next run goes on.
 			w.Logger.WarnContext(ctx, "a mail is too large to read", "mailbox_id", box.ID)
-			if err := w.unusable(ctx, box.UserID, m.ID); err != nil {
+			if err := w.unusable(ctx, box.UserID, m.ID, false); err != nil {
 				return false, nil, err
 			}
 			return true, nil, nil
@@ -81,9 +81,12 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 		if err != nil {
 			break
 		}
-		verdict, err := w.Triage.Ask(ctx, triage.Mail{
+		verdict, err := w.Triage.AskWithCutoffs(ctx, triage.Mail{
 			SenderName: m.SenderName, SenderAddress: m.SenderAddress, Subject: m.Subject,
 			Date: m.ReceivedAt.In(location(user.TimeZone)), Text: text, Locale: user.Locale, Folders: folders,
+		}, func() {
+			w.Metrics.Summary(ctx, "cut_off")
+			w.Logger.WarnContext(ctx, "summary cut off")
 		})
 		if ctx.Err() != nil {
 			break
@@ -91,16 +94,19 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 		handled++
 		switch {
 		case errors.Is(err, ai.ErrAnswer):
-			w.Metrics.Summary(ctx, "unusable")
+			truncated := errors.Is(err, ai.ErrTruncated)
+			if !truncated {
+				w.Metrics.Summary(ctx, "unusable")
+			}
 			total++
 			if m.Automated {
 				automated++
 			}
-			if err := w.unusable(ctx, box.UserID, m.ID); err != nil {
+			if err := w.unusable(ctx, box.UserID, m.ID, truncated); err != nil {
 				return false, nil, err
 			}
 			// The one retry happens in the next run.
-			more = more || m.Attempts == 0
+			more = more || (!truncated && m.Attempts == 0)
 		case err != nil:
 			// The provider is down: the mail stays pending and keeps its retry.
 			w.Metrics.Summary(ctx, "provider_error")
@@ -128,11 +134,23 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 	return more, nil, nil
 }
 
-func (w *Worker) unusable(ctx context.Context, userID, id uuid.UUID) error {
+func (w *Worker) unusable(ctx context.Context, userID, id uuid.UUID, truncated bool) error {
 	now := w.Now()
-	return db.InUserTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
-		return q.SaveUnusableAnswer(ctx, sqlcgen.SaveUnusableAnswerParams{UserID: userID, ID: id, Now: &now})
+	failed := false
+	err := db.InUserTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
+		if truncated {
+			n, err := q.FailCutOffSummary(ctx, sqlcgen.FailCutOffSummaryParams{UserID: userID, ID: id, Now: &now})
+			failed = n == 1
+			return err
+		}
+		states, err := q.SaveUnusableAnswer(ctx, sqlcgen.SaveUnusableAnswerParams{UserID: userID, ID: id, Now: &now})
+		failed = slices.Contains(states, "failed")
+		return err
 	})
+	if err == nil && failed {
+		w.publish(ctx, userID, events.Messages)
+	}
+	return err
 }
 
 // save stores the summary and, when the answer names an action, a proposal. Nothing the model
