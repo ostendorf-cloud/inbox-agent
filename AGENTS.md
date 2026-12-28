@@ -1,4 +1,4 @@
-# Inbox-Agent
+# Inbox Agent
 
 The skills apply and are not repeated here.
 
@@ -8,7 +8,7 @@ A self-hosted service that shows a mailbox day by day, with summaries and propos
 
 ## Commands
 
-- `task setup`: install the pinned tools and switch on the git hooks.
+- `task setup`: install the pinned tools and enable the git hooks.
 - `task check`: every check, in parallel. `task --list` names them, one `check:<name>` each.
 - `task dev`, `task up`: run it locally, see `docs/01.getting-started`.
 - `task generate`: the Go server code, the queries and the TypeScript client.

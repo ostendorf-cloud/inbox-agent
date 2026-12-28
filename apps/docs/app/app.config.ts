@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+const product = 'Inbox Agent'
+
 // Everything the theme shows is data. The pages come from the docs folder at the root of the
 // repository, German pages from docs/de,
 // the API reference from api/openapi.yaml. The files of the logo are set in nuxt.config.ts, because
 // their address carries the base path of the site.
 export default defineAppConfig({
   duxt: {
-    title: 'Inbox-Agent',
-    organization: { name: 'Inbox-Agent' },
-    logo: { alt: 'Inbox-Agent' },
+    title: product,
+    organization: { name: product },
+    logo: { alt: product },
     locales: ['en-US', 'de-DE'],
     sourceOptions: { defaultLocale: 'en-US' },
     sources: [

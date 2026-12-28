@@ -14,7 +14,11 @@ const legal = computed(() => duxtLegalLinks(duxt.legal, duxt.footer?.legal, (key
 const release = useRuntimeConfig().public.appVersion
 const version = computed<AppVersion>(() =>
   release.value
-    ? { ...release, kind: 'release', label: t('version.release', { value: release.value }) }
+    ? {
+        ...release,
+        kind: 'release',
+        label: t('version.release', { product: duxt.title, value: release.value }),
+      }
     : { kind: 'build', value: t('version.local'), label: t('version.local') },
 )
 </script>

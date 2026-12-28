@@ -21,6 +21,7 @@ import {
 import {
   checkFamilies,
   compareLocales,
+  checkCopy,
   findFixedText,
   findUndefinedKeys,
   findUnused,
@@ -63,6 +64,7 @@ const codeFiles = (await walk(join(root, 'app'))).filter((file) => /\.(vue|ts)$/
 const sources = await Promise.all(codeFiles.map((file) => readFile(file, 'utf8')))
 
 const findings: Finding[] = [
+  ...locales.flatMap((locale) => checkCopy(locale)),
   ...compareLocales(
     source,
     locales.filter((locale) => locale !== source),
@@ -91,6 +93,17 @@ codeFiles.forEach((file, index) => {
   if (file.endsWith('.vue')) findings.push(...findFixedText(name, text))
 })
 
+const manifest = JSON.parse(await readFile(join(root, 'public/manifest.json'), 'utf8'))
+const worker = await readFile(join(root, 'public/sw.js'), 'utf8')
+const product = source.messages['app.name']
+for (const [where, value] of [
+  ['public/manifest.json: name', manifest.name],
+  ['public/manifest.json: short_name', manifest.short_name],
+  ['public/sw.js: appName', worker.match(/^const appName = ['"]([^'"]+)['"]/m)?.[1]],
+]) {
+  if (value !== product) findings.push({ kind: 'copy', where, detail: 'Expected app.name' })
+}
+
 const titles: Record<FindingKind, string> = {
   missing: 'Missing key',
   unknown: 'Key not in the source locale',
@@ -101,6 +114,7 @@ const titles: Record<FindingKind, string> = {
   'undefined-key': 'Key used in code but not defined',
   family: 'Value of the contract',
   'fixed-text': 'Fixed text in a template',
+  copy: 'Display text',
 }
 for (const finding of findings) {
   console.error(`${titles[finding.kind]}: ${finding.where}: ${finding.detail}`)

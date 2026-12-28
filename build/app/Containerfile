@@ -35,8 +35,8 @@ FROM ${BASE}
 ARG VERSION=dev
 ARG REVISION=unknown
 
-LABEL org.opencontainers.image.title="Inbox-Agent web app" \
-      org.opencontainers.image.description="The Inbox-Agent web app, served by static-server" \
+LABEL org.opencontainers.image.title="Inbox Agent web app" \
+      org.opencontainers.image.description="The Inbox Agent web app, served by static-server" \
       org.opencontainers.image.source="https://github.com/ostendorf-cloud/inbox-agent" \
       org.opencontainers.image.licenses="Elastic-2.0" \
       org.opencontainers.image.version="${VERSION}" \

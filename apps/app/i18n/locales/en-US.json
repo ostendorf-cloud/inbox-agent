@@ -1,7 +1,7 @@
 {
-  "version": { "local": "Local build", "release": "Release notes for Inbox-Agent v{value}" },
+  "version": { "local": "Local build", "release": "Release notes for @:app.name v{value}" },
   "app": {
-    "name": "Inbox-Agent"
+    "name": "Inbox Agent"
   },
   "a11y": {
     "skip": "Skip to content"
@@ -139,7 +139,7 @@
       "label": "Reading of the inbox",
       "empty": {
         "title": "The inbox is not read yet",
-        "text": "Inbox-Agent reads the sender, arrival and read state of every mail in the inbox. No model gets them."
+        "text": "@:app.name reads the sender, arrival and read state of every mail in the inbox. No model gets them."
       },
       "start": "Read inbox",
       "stop": "Stop reading",
@@ -318,7 +318,7 @@
     "syncStarted": "Looking for new mail in {name}.",
     "connect": {
       "title": "Connect a mailbox",
-      "text": "Inbox-Agent signs in once to check the data, then stores it.",
+      "text": "@:app.name signs in once to check the data, then stores it.",
       "action": "Connect mailbox",
       "done": "The mailbox is connected."
     },
@@ -335,7 +335,7 @@
     },
     "password": {
       "title": "New password for {name}",
-      "text": "Inbox-Agent tries the password at the server before it stores it.",
+      "text": "@:app.name tries the password at the server before it stores it.",
       "field": "New password",
       "action": "Change password",
       "done": "The password is changed."
@@ -353,7 +353,7 @@
     "remove": {
       "action": "Remove mailbox",
       "title": "Remove the mailbox {name}?",
-      "text": "Inbox-Agent deletes its stored messages, summaries and actions, and the rules of this mailbox. The mail at your provider stays as it is.",
+      "text": "@:app.name deletes its stored messages, summaries and actions, and the rules of this mailbox. The mail at your provider stays as it is.",
       "done": "The mailbox is removed."
     },
     "senderAddress": "Sender address",
@@ -418,7 +418,7 @@
     },
     "delete": {
       "title": "Delete account",
-      "text": "Inbox-Agent deletes your account, your mailboxes, your rules, the stored messages, the browsers that get notifications and every session. The mail at your provider stays as it is.",
+      "text": "@:app.name deletes your account, your mailboxes, your rules, the stored messages, the browsers that get notifications and every session. The mail at your provider stays as it is.",
       "action": "Delete account",
       "confirmTitle": "Delete your account for good?"
     }
@@ -612,7 +612,7 @@
       "action": "Apply to the inbox",
       "named": "Apply to the inbox, rule {number}",
       "title": "Apply this rule to the inbox",
-      "text": "Inbox-Agent counts the mails of the inbox that this rule decides. Nothing changes before you confirm the number.",
+      "text": "@:app.name counts the mails of the inbox that this rule decides. Nothing changes before you confirm the number.",
       "count": "Count mails",
       "counting": "{done} of {total} mails read",
       "countingLabel": "Counting the mails",

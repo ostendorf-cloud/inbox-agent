@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
-  "title": "Inbox-Agent chart values",
+  "title": "Inbox Agent chart values",
   "type": "object",
   "additionalProperties": false,
   "properties": {

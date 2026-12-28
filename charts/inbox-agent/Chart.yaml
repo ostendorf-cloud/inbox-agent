@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Elastic-2.0
 apiVersion: v2
 name: inbox-agent
-description: An inbox with AI that shows a mailbox day by day, with its API server, web app, landing page and documentation site.
+description: Inbox Agent shows a mailbox day by day with AI summaries. This chart installs its API server, web app, landing page and documentation site.
 type: application
 # The release sets version and appVersion to the release version.
 version: 0.4.0

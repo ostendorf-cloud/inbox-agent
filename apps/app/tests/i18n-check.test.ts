@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   checkFamilies,
+  checkCopy,
   compareLocales,
   findCalledKeys,
   findFixedText,
@@ -185,5 +186,46 @@ describe('findFixedText', () => {
 
   it('allows marks without letters', () => {
     expect(findFixedText('A.vue', wrap('<p>#{{ n }} · {{ m }}</p>'))).toEqual([])
+  })
+})
+
+describe('display copy', () => {
+  const check = (text: string, landing = false) =>
+    checkCopy(locale('de-DE', flatten({ hero: { title: text } })), landing)
+
+  it.each([
+    'Inbox-Agent',
+    'INBOX-agent',
+    'https://inbox-agent.de and inbox-agent',
+    '`inbox-agent` startet Inbox-Agent',
+  ])('reports %s with its key', (text) => {
+    expect(check(text)).toMatchObject([{ where: 'i18n/locales/de-DE.json: hero.title' }])
+  })
+
+  it.each([
+    'Inbox Agent liest Mail.',
+    'Read @:app.name mail',
+    'https://inbox-agent.de',
+    'help@inbox-agent.de',
+    '@inbox-agent/theme',
+    '`inbox-agent migrate`',
+    'inbox-agent_locale',
+    'Keine Kompromisse',
+    'multitasking',
+  ])('allows %s', (text) => {
+    expect(check(text, true)).toEqual([])
+  })
+
+  it.each([
+    'mise install',
+    'Task setup',
+    'Build it from source',
+    'compile from the source',
+    'Aus dem Quellcode bauen',
+    'git clone',
+    '--build',
+  ])('keeps %s in the guide', (text) => {
+    expect(check(text, true)).toHaveLength(1)
+    expect(check(text)).toEqual([])
   })
 })

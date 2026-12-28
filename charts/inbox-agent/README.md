@@ -1,6 +1,6 @@
 # inbox-agent
 
-An inbox with AI that shows a mailbox day by day, with its API server, web app, landing page and documentation site.
+Inbox Agent shows a mailbox day by day with AI summaries. This chart installs its API server, web app, landing page and documentation site.
 
 **Homepage:** <https://github.com/ostendorf-cloud/inbox-agent>
 
