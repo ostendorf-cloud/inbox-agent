@@ -691,3 +691,69 @@ func TestModelStorage(t *testing.T) {
 		t.Error(diff)
 	}
 }
+
+func TestUpgradeModelStorage(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	database := dbtest.New(t)
+	conn, err := sql.Open("pgx", database.Owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = provider.UpTo(ctx, 20261225195500); err != nil {
+		t.Fatal(err)
+	}
+	owner := pool(t, database.Owner)
+	alice := seed(t, owner, "alice")
+	if err = db.Migrate(ctx, database.Owner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	app := pool(t, database.App)
+	if len(column(t, owner, "SELECT user_id::text FROM model_approvals")) != 0 {
+		t.Fatal("upgrade enabled processing")
+	}
+	if _, err = app.Exec(ctx, "DELETE FROM ai_reservations"); err == nil {
+		t.Fatal("unexpected delete grant")
+	}
+	seedApproval(t, owner, alice)
+	if _, err = provider.ApplyVersion(ctx, 20261228145700, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = app.Exec(ctx, "SELECT * FROM approval_rollback.model_approvals"); err == nil {
+		t.Fatal("rollback is readable")
+	}
+	if err = db.Migrate(ctx, database.Owner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{alice.user.String()}, column(t, owner, "SELECT user_id::text FROM model_approvals")); diff != "" {
+		t.Error(diff)
+	}
+}
+
+func TestSharedReservationsAcrossPools(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	database := dbtest.NewMigrated(t)
+	user := seed(t, pool(t, database.Owner), "alice").user.String()
+	results := make(chan error, 2)
+	limit := int64(100)
+	for range 2 {
+		store := ai.Postgres{Pool: pool(t, database.App)}
+		go func() {
+			_, err := store.Reserve(ctx, user, ai.Operator, 60, ai.Limits{Subject: &limit})
+			results <- err
+		}()
+	}
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || !errors.Is(second, ai.ErrOperatorLimit) {
+		t.Fatal(first, second)
+	}
+}
