@@ -40,7 +40,7 @@ func TestSummaries(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Effort string `json:"reasoning_effort"`
-			Tokens int    `json:"max_tokens"`
+			Tokens int    `json:"max_completion_tokens"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Effort != "low" {
 			t.Error("wrong effort")

@@ -222,6 +222,10 @@ func TestUnusableModelFinish(t *testing.T) {
 				if err != nil {
 					t.Error(err)
 				}
+				summary := strings.Contains(string(body), `"name":"summary"`)
+				if summary != strings.Contains(string(body), `"reasoning_effort":"low"`) {
+					t.Error("wrong reasoning effort for request")
+				}
 				if strings.Contains(string(body), "Secret-Subject") {
 					_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"`+reason+`","message":{"content":"partial"}}]}`)
 					return
@@ -229,7 +233,7 @@ func TestUnusableModelFinish(t *testing.T) {
 				_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"content":"{\"category\":\"info\",\"summary\":\"Short\",\"action\":\"none\",\"folder\":0}"}}]}`)
 			}))
 			defer server.Close()
-			e, c, _, message := replyEnv(t, options{policy: &config.AI{BaseURL: server.URL + "/v1", Model: "demo"}})
+			e, c, _, message := replyEnv(t, options{policy: &config.AI{BaseURL: server.URL + "/v1", Model: "demo", ReasoningEffort: "low"}})
 			var state gen.ModelState
 			c.call("GET", "/v1/me/model", nil, 200, &state)
 			c.call("PUT", "/v1/me/model/approval", gen.ModelApproval{Selection: *state.Effective}, 200, nil)
@@ -241,5 +245,33 @@ func TestUnusableModelFinish(t *testing.T) {
 			}
 			c.refused("POST", proposals(message), map[string]any{}, 502, gen.ProblemCodeModelUnusable)
 		})
+	}
+}
+
+func TestDisableBeforeCutoffRetry(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"length","message":{"content":"partial"}}],"usage":{"prompt_tokens":15,"completion_tokens":8}}`)
+	}))
+	defer server.Close()
+	limit := int64(100000)
+	e := newEnv(t, options{policy: &config.AI{BaseURL: server.URL + "/v1", Model: "demo", DailyTokens: &limit}})
+	c := e.signIn(ada)
+	var me gen.Me
+	var state gen.ModelState
+	c.call("GET", "/v1/me", nil, 200, &me)
+	c.call("GET", "/v1/me/model", nil, 200, &state)
+	c.call("PUT", "/v1/me/model/approval", gen.ModelApproval{Selection: *state.Effective}, 200, nil)
+	ticket, ok := e.worker.Triage.Prepare(t.Context(), me.Id)
+	if !ok {
+		t.Fatal("missing permission")
+	}
+	_, err := e.worker.Triage.AskWithCutoffs(t.Context(), triage.Mail{Ticket: ticket}, func() {
+		c.call("DELETE", "/v1/me/model/approval", nil, 200, nil)
+	})
+	if !triage.Denied(err) || calls.Load() != 1 || e.count("SELECT count(*) FROM ai_reservations WHERE input_tokens=15") != 1 {
+		t.Fatal("expected one settled call and no retry after disable")
 	}
 }

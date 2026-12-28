@@ -122,7 +122,7 @@ var subjectLine = regexp.MustCompile(`(?m)^Subject: (.*)$`)
 
 func complete(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		MaxTokens int `json:"max_tokens"`
+		MaxTokens int `json:"max_completion_tokens"`
 		Messages  []struct {
 			Content string `json:"content"`
 		} `json:"messages"`
