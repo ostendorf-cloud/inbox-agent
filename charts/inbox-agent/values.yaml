@@ -116,7 +116,7 @@ operator:
 modelProvider:
   # -- Name of the provider, for example the company that runs the model of `api.aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`.
   name: ""
-  # -- Country of the provider or of where it processes. Shown only with a name. ASCII only.
+  # -- With a provider name, show literal text in both languages or translate an ordered list of ISO 3166-1 alpha-2 codes such as `["DE", "FI"]`. Each phrase can have up to 200 ASCII characters. Empty hides the country.
   country: ""
 
 # The API server.

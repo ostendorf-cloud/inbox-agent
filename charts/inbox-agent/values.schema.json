@@ -200,9 +200,18 @@
           "pattern": "^[A-Za-z0-9 \\-_.,:@/+()!?#~*]*$"
         },
         "country": {
-          "type": "string",
-          "maxLength": 200,
-          "pattern": "^[A-Za-z0-9 \\-_.,:@/+()!?#~*]*$"
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9 \\-_.,:@/+()!?#~*]*$"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+            }
+          ]
         }
       }
     },

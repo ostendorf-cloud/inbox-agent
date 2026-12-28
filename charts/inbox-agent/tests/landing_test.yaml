@@ -139,19 +139,164 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_CONTENT_RESPONSIBLE, value: "Example Editor" } }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_OPERATOR_NAME }, any: true }
 
-  - it: names the provider of the model only when set
+  - it: omits the provider by default
     template: templates/deployment-landing.yaml
-    set: { landing.enabled: true, landing.ingressHost: landing.example.com }
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
     asserts:
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US }, any: true }
 
-  - it: gives the provider of the model and its country
+  - it: names the provider without a country
     template: templates/deployment-landing.yaml
-    set: { landing.enabled: true, landing.ingressHost: landing.example.com, modelProvider.name: Example Model Provider, modelProvider.country: Exampleland }
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.name: Example Model Provider
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example Model Provider" } }
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY, value: "Exampleland" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US }, any: true }
+
+  - it: keeps literal countries unchanged
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: "Germany or Finland"
+      modelProvider.name: Example Model Provider
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example Model Provider" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY, value: "Germany or Finland" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US }, any: true }
+
+  - it: keeps a single code literal when given as text
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: "DE"
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY, value: "DE" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US }, any: true }
+
+  - it: localizes a single country even without a provider name
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: ["DE"]
+    asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Deutschland" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Germany" } }
+
+  - it: joins two countries
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: ["DE", "FI"]
+      modelProvider.name: Example Model Provider
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example Model Provider" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Deutschland oder Finnland" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Germany or Finland" } }
+
+  - it: preserves the order
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: ["FI", "DE"]
+      modelProvider.name: Example Model Provider
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example Model Provider" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Finnland oder Deutschland" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Finland or Germany" } }
+
+  - it: uses ASCII names and the English serial comma
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: ["AT", "DE", "FI"]
+      modelProvider.name: Example Model Provider
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_NAME, value: "Example Model Provider" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY }, any: true }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_DE_DE, value: "Oesterreich, Deutschland oder Finnland" } }
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_EN_US, value: "Austria, Germany, or Finland" } }
+
+  - it: accepts a German phrase of exactly 200 bytes
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: [GS, GS, GS, GS, IQ]
+    asserts:
+      - isKind: { of: Deployment }
+
+  - it: rejects an unknown country with landing enabled
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: ["ZZ"]
+    asserts:
+      - failedTemplate: { errorMessage: "Unknown modelProvider.country code ZZ" }
+
+  - it: rejects a German phrase of 201 bytes with landing enabled
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: ["GS", "GS", "GS", "GS", "CN"]
+    asserts:
+      - failedTemplate: { errorMessage: "modelProvider.country must fit 200 ASCII text characters in de-DE" }
+
+  - it: rejects a long English phrase with landing enabled
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: true
+      landing.ingressHost: landing.example.com
+      modelProvider.country: ["CC", "CC", "CC", "CC", "CC", "CC", "CC", "CC"]
+    asserts:
+      - failedTemplate: { errorMessage: "modelProvider.country must fit 200 ASCII text characters in en-US" }
+
+  - it: rejects an unknown country with landing disabled
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: false
+      modelProvider.country: ["ZZ"]
+    asserts:
+      - failedTemplate: { errorMessage: "Unknown modelProvider.country code ZZ" }
+
+  - it: rejects a German phrase of 201 bytes with landing disabled
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: false
+      modelProvider.country: ["GS", "GS", "GS", "GS", "CN"]
+    asserts:
+      - failedTemplate: { errorMessage: "modelProvider.country must fit 200 ASCII text characters in de-DE" }
+
+  - it: rejects a long English phrase with landing disabled
+    template: templates/deployment-landing.yaml
+    set:
+      landing.enabled: false
+      modelProvider.country: ["CC", "CC", "CC", "CC", "CC", "CC", "CC", "CC"]
+    asserts:
+      - failedTemplate: { errorMessage: "modelProvider.country must fit 200 ASCII text characters in en-US" }
 
   - it: says in the release notes that the legal pages have no text without the operator
     templates: [templates/NOTES.txt]

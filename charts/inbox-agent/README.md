@@ -33,6 +33,10 @@ kubectl --namespace my-namespace create secret generic inbox-agent-vapid --from-
 
 Set `landing.enabled` and `docs.enabled` to install the landing page and the documentation site. Each needs `publicUrl` or `ingressHost`. The landing page has an imprint and a privacy page, filled by `operator`, the `privacy…` values and `modelProvider`. Their legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
 
+With `modelProvider.name` set, `modelProvider.country: ["DE", "FI"]` shows “Deutschland oder Finnland” in German and “Germany or Finland” in English. The chart translates assigned ISO 3166-1 alpha-2 codes in the order you give them. Use a nonempty list of uppercase codes. The names use ASCII spelling, so `AT` gives “Oesterreich” in German.
+
+The default `modelProvider.country: ""` hides the country. A string such as `modelProvider.country: "Germany or Finland"` or even `modelProvider.country: "DE"` appears unchanged in both languages. Each phrase can have up to 200 ASCII characters, including spaces and punctuation. The allowed characters are letters, digits, spaces and `-_.,:@/+()!?#~*`.
+
 An HTTPRoute needs `httpRouteParentRefs` of its component.
 
 The file `ci/minimal-values.yaml` in the source of the chart shows the values an install needs. The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them through the NetworkPolicy.
@@ -241,7 +245,7 @@ Kubernetes: `>=1.30.0-0`
 | migrate.deadlineSeconds | int | `240` |  |
 | migrate.extraEnv | list | `[]` | More environment variables of the migration container, in the form of a container `env` list. |
 | migrate.resources | object | `{}` | Resources of the migration container. |
-| modelProvider.country | string | `""` | Country of the provider or of where it processes. Shown only with a name. ASCII only. |
+| modelProvider.country | string | `""` | With a provider name, show literal text in both languages or translate an ordered list of ISO 3166-1 alpha-2 codes such as `["DE", "FI"]`. Each phrase can have up to 200 ASCII characters. Empty hides the country. |
 | modelProvider.name | string | `""` | Name of the provider, for example the company that runs the model of `api.aiBaseUrl`. Empty means that the privacy page names none. ASCII only, as in `operator`. |
 | nameOverride | string | `""` | Replaces the chart name in resource names. |
 | networkPolicyAiTo | list | `[]` | Peers of the model on the port of `api.aiBaseUrl`. Used only with that address. Empty allows every destination. |

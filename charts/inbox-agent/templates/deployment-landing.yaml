@@ -1,4 +1,5 @@
 {{- /* SPDX-License-Identifier: Elastic-2.0 */ -}}
+{{- $legalVariables := include "inbox-agent.legalVariables" . -}}
 {{- if .Values.landing.enabled }}
 {{- $ctx := dict "root" . "component" "landing" "values" .Values.landing }}
 apiVersion: apps/v1
@@ -68,7 +69,7 @@ spec:
             {{- with include "inbox-agent.legalLinks" . }}
             {{- . | nindent 12 }}
             {{- end }}
-            {{- with include "inbox-agent.legalVariables" . }}
+            {{- with $legalVariables }}
             {{- . | nindent 12 }}
             {{- end }}
             - name: STATIC_SERVER_BEHIND_TLS_PROXY

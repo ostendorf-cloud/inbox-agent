@@ -18,6 +18,8 @@ variables:
   # The provider of the language model, which the privacy page names as the recipient.
   model_provider_name: {type: text}
   model_provider_country: {type: text}
+  model_provider_country_de_de: {type: text}
+  model_provider_country_en_us: {type: text}
   # The operator of the imprint and the privacy page. Without the name, the street, the postal
   # code, the city and the email address both pages show their title and one sentence.
   operator_name: {type: text}
