@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { themeColor } from '@inbox-agent/theme/browser'
 import { legalUrls, siteUrl } from './site'
 
 // The base path of the site, without a trailing slash. The theme writes the address of the logo as
@@ -11,7 +12,10 @@ const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
 // docs folder at the root of the repository. The API reference comes from api/openapi.yaml.
 export default defineNuxtConfig({
   appConfig: {
-    duxt: { logo: { src: `${basePath}/wordmark.svg`, srcDark: `${basePath}/wordmark-dark.svg` } },
+    duxt: {
+      ogImage: { accent: themeColor('dark') },
+      logo: { src: `${basePath}/wordmark.svg`, srcDark: `${basePath}/wordmark-dark.svg` },
+    },
   },
 
   compatibilityDate: '2026-12-01',
@@ -25,7 +29,7 @@ export default defineNuxtConfig({
   ogImage: { defaults: { width: 1200, height: 630 }, security: { renderTimeout: 120_000 } },
 
   // The brand tokens, loaded after the layer.
-  css: ['~/assets/css/main.css'],
+  css: ['@inbox-agent/theme/tokens.css'],
 
   devServer: {
     host: '127.0.0.1',

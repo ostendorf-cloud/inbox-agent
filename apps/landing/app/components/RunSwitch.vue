@@ -36,7 +36,7 @@ const ways = [
     <UiTabsContent v-for="way in ways" :key="way.value" :value="way.value">
       <pre
         tabindex="0"
-        class="overflow-x-auto rounded-lg border bg-card p-4 font-mono text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:text-sm"
+        class="overflow-x-auto rounded-lg border bg-card p-4 font-mono text-xs sm:text-sm"
       ><code>{{ commands[way.value] }}</code></pre>
       <p class="mt-2 text-center text-sm text-muted-foreground">{{ t(way.note) }}</p>
     </UiTabsContent>

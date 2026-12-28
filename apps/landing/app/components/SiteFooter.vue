@@ -3,8 +3,7 @@
 const { t } = useI18n()
 const links = useSiteLinks()
 
-const linkClass =
-  'rounded-sm underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none'
+const linkClass = 'rounded-sm underline-offset-4 hover:underline'
 
 // The imprint and the privacy policy are the pages of this site or own ones of the operator. They
 // show when the settings of the running image name them, and they are absent otherwise. What the file server can take out of

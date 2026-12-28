@@ -35,12 +35,32 @@ test('the start opens today with the groups in their order', async ({ page }) =>
   await expect(
     page.getByRole('contentinfo').or(page.getByRole('navigation', { name: 'Legal' })),
   ).toBeVisible()
+  const unread = page
+    .locator('li')
+    .filter({ has: page.getByText('Unread', { exact: true }) })
+    .last()
+  await expect(unread.getByRole('heading', { level: 3 })).toHaveCSS('font-weight', '600')
+  await expect(unread.getByText('Unread', { exact: true })).toBeVisible()
   const info = group(page, /^Good to know/)
   await expect(info).toContainText('This mail server cannot move mail.')
   await expect(info).toContainText('(done)')
   await expect(info).toContainText('(no longer applies)')
   await expect(info).toContainText('(confirmed, not done yet)')
   await expectAccessible(page)
+})
+
+test('the browser follows system changes and the saved color mode', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/en-US/settings')
+  const color = page.locator('meta[name="theme-color"]')
+  await expect(color).toHaveAttribute('content', '#a8b6fb')
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(color).toHaveAttribute('content', '#444cb2')
+  await page.locator('#color-mode-dark').click()
+  await expect(color).toHaveAttribute('content', '#a8b6fb')
+  await page.reload()
+  await expect(page.locator('#color-mode-dark')).toBeChecked()
+  await expect(color).toHaveAttribute('content', '#a8b6fb')
 })
 
 test('HTML in a subject and in a summary appears as text, and addresses are no links', async ({ page }) => {

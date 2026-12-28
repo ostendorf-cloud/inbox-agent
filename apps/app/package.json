@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@inbox-agent/api-client": "workspace:*",
+    "@inbox-agent/theme": "workspace:*",
     "@lucide/vue": "1.93.0",
     "@nuxtjs/i18n": "10.8.0",
     "@ostendorf-cloud/ui": "0.6.0",

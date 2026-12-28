@@ -37,7 +37,7 @@ function confirmAll() {
       <h3 class="min-w-0 flex-1 basis-56 text-base">
         <button
           type="button"
-          class="flex min-h-11 w-full items-center gap-2 rounded-sm px-1 text-left focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+          class="flex min-h-11 w-full items-center gap-2 rounded-sm px-1 text-left"
           :aria-expanded="open"
           :aria-controls="id"
           @click="open = !open"

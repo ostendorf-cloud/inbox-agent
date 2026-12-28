@@ -86,6 +86,10 @@ for (const { locale, heading } of pages) {
       await page.goto(`/${locale}`)
       for (const mode of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: mode })
+        await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
+          'content',
+          mode === 'dark' ? '#a8b6fb' : '#444cb2',
+        )
         const shot = page.locator(`img[src$="day-${locale}-${mode}.png"]`)
         await shot.scrollIntoViewIfNeeded()
         await expect(shot).toBeVisible()
@@ -179,4 +183,21 @@ test('shows no app and no legal link without the addresses, and no error', async
   // The page is interactive, so a mismatch of the hydration would be on the console by now.
   await page.getByRole('tab', { name: 'Helm' }).click()
   await expect(page.getByRole('tabpanel')).toContainText('helm install inbox-agent')
+})
+
+test('the keyboard choice overrides the system for the browser and the day image', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/en-US')
+  const menu = page.getByRole('button', { name: /Color mode/ })
+  await menu.focus()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(menu).toHaveCSS('outline-style', 'solid')
+  await menu.press('Enter')
+  await page.getByRole('menuitemradio', { name: 'Dark' }).press('Enter')
+  const color = page.locator('meta[name="theme-color"]')
+  await expect(color).toHaveAttribute('content', '#a8b6fb')
+  await page.reload()
+  await expect(color).toHaveAttribute('content', '#a8b6fb')
+  await expect(page.locator('img[src$="day-en-US-dark.png"]')).toBeVisible()
 })

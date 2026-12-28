@@ -25,7 +25,7 @@ const { time } = useFormat()
     <h3 :class="['min-w-0 text-base break-words', message.seen ? 'font-normal' : 'font-semibold']">
       <NuxtLink
         :to="localePath(`/messages/${message.id}`)"
-        class="inline-block rounded-sm py-0.5 underline-offset-4 hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+        class="inline-block rounded-sm py-0.5 underline-offset-4 hover:underline"
       >
         <bdi>{{ message.subject || t('message.noSubject') }}</bdi>
       </NuxtLink>
