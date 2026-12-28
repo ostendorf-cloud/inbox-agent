@@ -9,6 +9,7 @@ export interface HeadInput {
   locale: string
   /** The part of the address after the language, such as /imprint. Empty on the start page. */
   path?: string
+  product: string
   title: string
   description: string
   /** The absolute address of the picture for link previews, with its size. */
@@ -26,7 +27,7 @@ export function buildHead(input: HeadInput) {
   const meta = [
     { name: 'description', content: description },
     { property: 'og:type', content: 'website' },
-    { property: 'og:site_name', content: 'Inbox-Agent' },
+    { property: 'og:site_name', content: input.product },
     { property: 'og:title', content: title },
     { property: 'og:description', content: description },
     { property: 'og:url', content: canonical },
@@ -78,14 +79,14 @@ export function structuredData(input: HeadInput): string {
       '@type': 'WebSite',
       // One entity for each language: the address and the language differ, so the identifier does too.
       '@id': `${page}#website`,
-      name: 'Inbox-Agent',
+      name: input.product,
       url: page,
       inLanguage: locale,
     },
     {
       '@type': 'SoftwareApplication',
       '@id': `${page}#software`,
-      name: 'Inbox-Agent',
+      name: input.product,
       headline: title,
       description,
       url: page,

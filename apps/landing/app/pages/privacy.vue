@@ -20,6 +20,7 @@ import { browserStorage, privacySections } from '../legal/text'
 // chooses the blocks on hosting, Cloudflare and mail, it sets how long the database copies at
 // Hetzner are kept, and it can name the provider of the model.
 const { t, locale } = useI18n()
+const legalText = (paragraph: string) => paragraph.replaceAll('{product}', t('app.name'))
 const switchLocalePath = useSwitchLocalePath()
 useLegalHead(
   '/privacy',
@@ -54,7 +55,7 @@ useLegalHead(
         class="flex flex-col gap-3"
       >
         <h2 class="text-xl font-semibold">{{ section.title }}</h2>
-        <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ paragraph }}</p>
+        <p v-for="paragraph in section.paragraphs" :key="paragraph">{{ legalText(paragraph) }}</p>
         <ModelProvider
           v-if="section.id === 'model'"
           :locale="locale"
@@ -65,7 +66,7 @@ useLegalHead(
       </section>
     </div>
     <LegalLocalStorage :locale="locale">
-      <p v-for="paragraph in browserStorage[locale]" :key="paragraph">{{ paragraph }}</p>
+      <p v-for="paragraph in browserStorage[locale]" :key="paragraph">{{ legalText(paragraph) }}</p>
     </LegalLocalStorage>
     <LegalServerLogs
       :locale="locale"

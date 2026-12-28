@@ -6,7 +6,13 @@ import { readSettings } from '../shared/settings'
 
 // The tests use their own addresses, so they do not depend on the name of the repository.
 const settings = readSettings({ SITE_URL: 'https://example.com', DOCS_URL: 'https://docs.example.com' })
-const input = { settings, locale: 'de-DE', title: 'Titel', description: 'Beschreibung' }
+const input = {
+  product: 'Inbox Agent',
+  settings,
+  locale: 'de-DE',
+  title: 'Titel',
+  description: 'Beschreibung',
+}
 
 describe('buildHead', () => {
   it('names the canonical address of the locale', () => {
@@ -83,7 +89,7 @@ describe('structured data', () => {
     })
     expect(software).toMatchObject({
       '@type': 'SoftwareApplication',
-      name: 'Inbox-Agent',
+      name: 'Inbox Agent',
       description: 'Beschreibung',
       url: 'https://example.com/de-DE/',
       image: image.url,

@@ -2,6 +2,7 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
+import { developerSetup } from '../../app/scripts/i18n-check-lib'
 import { expectHeader } from './header'
 
 // Every test fails on a console error, a page error or a request to another origin.
@@ -45,6 +46,32 @@ const pages = [
   { locale: 'en-US', heading: 'Your inbox, one page per day' },
   { locale: 'de-DE', heading: 'Dein Posteingang, eine Seite pro Tag' },
 ]
+
+// Read the HTML as served, before the language chooser redirects or Vue hydrates.
+base.describe('prerendered copy', () => {
+  base.use({ javaScriptEnabled: false })
+  for (const path of [
+    '/',
+    '/imprint',
+    '/privacy',
+    ...pages.flatMap(({ locale }) => [`/${locale}`, `/${locale}/privacy`, `/${locale}/imprint`]),
+  ]) {
+    base(path, async ({ page }) => {
+      await page.goto(path)
+      expect(await page.locator('body').innerText()).not.toMatch(developerSetup)
+      if (path === '/imprint' || path === '/privacy') return
+      await expect(page).toHaveTitle(/Inbox Agent/)
+      if (path === '/') return
+      await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute('content', 'Inbox Agent')
+      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', /Inbox Agent/)
+      await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute('content', /Inbox Agent/)
+      if (path.endsWith('/privacy')) await expect(page.locator('#scope')).toContainText('Inbox Agent')
+      if (path.endsWith('/imprint') || path.endsWith('/privacy')) return
+      const data = JSON.parse(await page.locator('script[type="application/ld+json"]').innerText())
+      expect(data['@graph']).toMatchObject([{ name: 'Inbox Agent' }, { name: 'Inbox Agent' }])
+    })
+  }
+})
 
 for (const { locale, heading } of pages) {
   test.describe(locale, () => {
@@ -102,7 +129,7 @@ for (const { locale, heading } of pages) {
     })
 
     for (const repository of ['https://git.example.com/inbox-agent', '']) {
-      test(`switches start commands on a phone ${repository ? 'with' : 'without'} a repository`, async ({
+      test(`copies the Helm command on a phone ${repository ? 'with' : 'without'} a repository`, async ({
         page,
       }) => {
         await page.setViewportSize({ width: 360, height: 800 })
@@ -110,33 +137,17 @@ for (const { locale, heading } of pages) {
         await expect(page.getByRole('banner').getByRole('link', { name: /GitHub/ })).toHaveCount(
           repository ? 1 : 0,
         )
-        const clone = repository ? `git clone ${repository}\ncd inbox-agent\n` : ''
-        const tabs = page.getByRole('tab')
-        const panel = page.getByRole('tabpanel')
-        await expect(tabs).toHaveText(['Docker Compose', 'Podman Compose', 'Helm'])
-        const commands = [
-          clone + 'docker compose --profile app up --build --detach',
-          clone + 'podman compose --profile app up --build --detach',
-          'helm install inbox-agent oci://ghcr.io/ostendorf-cloud/charts/inbox-agent \\\n  --namespace inbox-agent --values values.yaml',
-        ]
-        for (const [index, command] of commands.entries()) {
-          if (index) await tabs.nth(index - 1).press('ArrowRight')
-          const tab = tabs.nth(index)
-          await expect(tab).toHaveAttribute('aria-selected', 'true')
-          await expect(panel.locator('code')).toHaveJSProperty('textContent', command)
-          await expect(panel).not.toContainText(/\b(mise|task)\b|COMPOSE=/i)
-          expect(
-            await tab.evaluate(
-              (el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= 360,
-            ),
-          ).toBe(true)
-          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
-        }
-        await expect(panel.locator('p')).toHaveText(
-          locale === 'de-DE'
-            ? 'Schreibe values.yaml und lege die Secrets an, wie die Dokumentation es beschreibt.'
-            : 'Write values.yaml and create the Secrets as the documentation describes.',
-        )
+        const command =
+          'helm install inbox-agent oci://ghcr.io/ostendorf-cloud/charts/inbox-agent \\\n  --namespace inbox-agent --values values.yaml'
+        await expect(page.locator('pre code')).toHaveJSProperty('textContent', command)
+        await expect(page.getByText(/Kubernetes/)).toContainText('values.yaml')
+        await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+        await page.getByRole('button', { name: /Helm/ }).click()
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(command)
+        const prefix = locale === 'de-DE' ? '/de-DE' : ''
+        const guide = `https://docs.example.com${prefix}/getting-started/run-inbox-agent`
+        await expect(page.locator(`a[href="${guide}"]`)).toHaveCount(2)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
         if (repository) await expectAccessible(page)
       })
     }
@@ -189,8 +200,6 @@ test('shows no app and no legal link without the addresses, and no error', async
     'Lizenz',
   ])
   // The page is interactive, so a mismatch of the hydration would be on the console by now.
-  await page.getByRole('tab', { name: 'Helm' }).click()
-  await expect(page.getByRole('tabpanel')).toContainText('helm install inbox-agent')
 })
 
 test('the keyboard choice overrides the system for the browser and the day image', async ({ page }) => {
@@ -216,7 +225,7 @@ for (const locale of ['en-US', 'de-DE']) {
       const { origin, checkFooter } = footerFixture(page, locale, links)
       await page.setViewportSize({ width: locale === 'de-DE' ? 360 : 1440, height: 900 })
       await page.goto(`${origin}/${locale}`)
-      await page.getByRole('tab', { name: 'Helm' }).click()
+      await expect(page.getByRole('contentinfo')).toContainText('Inbox Agent')
       await checkFooter()
     })
 
@@ -235,7 +244,7 @@ for (const locale of ['en-US', 'de-DE']) {
 function footerFixture(page: Page, locale: string, links: string) {
   const german = locale === 'de-DE'
   const release = page.getByRole('link', {
-    name: german ? 'Versionshinweise für Inbox-Agent v1.2.3' : 'Release notes for Inbox-Agent v1.2.3',
+    name: german ? 'Versionshinweise für Inbox Agent v1.2.3' : 'Release notes for Inbox Agent v1.2.3',
   })
   const local = page.getByText(german ? 'Lokaler Build' : 'Local build', { exact: true })
   const checkFooter = async () => {

@@ -96,7 +96,9 @@ for (const locale of locales) {
     for (const section of privacySections[locale]) {
       const element = page.locator(`section#${section.id}`)
       await expect(element.getByRole('heading', { level: 2 })).toHaveText(section.title)
-      await expect(element.locator('p:not([data-model-provider])')).toHaveText([...section.paragraphs])
+      await expect(element.locator('p:not([data-model-provider])')).toHaveText(
+        section.paragraphs.map((text) => text.replaceAll('{product}', 'Inbox Agent')),
+      )
     }
     await expect(page.locator('section#model')).toContainText(
       locale === 'de-DE' ? 'nach Ihrem eigenen Vertrag' : 'under your own contract',
@@ -104,7 +106,9 @@ for (const locale of locales) {
     const provider = page.locator('section#model [data-model-provider]')
     await expect(provider).toContainText(providerSentence[locale])
     for (const paragraph of browserStorage[locale]) {
-      await expect(page.locator('section#local-storage')).toContainText(paragraph)
+      await expect(page.locator('section#local-storage')).toContainText(
+        paragraph.replaceAll('{product}', 'Inbox Agent'),
+      )
     }
   })
 }

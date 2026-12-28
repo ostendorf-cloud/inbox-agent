@@ -1,6 +1,6 @@
 // Content, all rights reserved. See NOTICE.
 
-// The own sections of the privacy page of Inbox-Agent, and what the browser stores for the app and
+// The own sections of the privacy page of Inbox Agent, and what the browser stores for the app and
 // the documentation beyond the shared text of the library. They describe the code as it is: a change
 // of what the service stores, sends or deletes changes this text in both languages. The German text
 // is the binding one.
@@ -17,14 +17,14 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'scope',
       title: 'Geltungsbereich',
       paragraphs: [
-        'Diese Datenschutzerklärung gilt für die Startseite, die App und die Dokumentation von Inbox-Agent. In der App liest, ordnet und beantwortet eine angemeldete Person die Mails ihrer eigenen Postfächer. Anmelden können sich nur die E-Mail-Adressen, die der Betreiber eingetragen hat.',
+        'Diese Datenschutzerklärung gilt für die Startseite, die App und die Dokumentation von {product}. In der App liest, ordnet und beantwortet eine angemeldete Person die Mails ihrer eigenen Postfächer. Anmelden können sich nur die E-Mail-Adressen, die der Betreiber eingetragen hat.',
       ],
     },
     {
       id: 'account',
       title: 'Konto und Anmeldung',
       paragraphs: [
-        'Sie melden sich über einen Anmeldedienst nach dem Standard OpenID Connect an. Ihr Browser leitet Sie dorthin weiter, und der Dienst erfährt, dass Sie sich bei Inbox-Agent anmelden. Zu Ihrem Konto speichern wir die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihren Namen, Ihre E-Mail-Adresse, Ihre Sprache und Ihre Zeitzone sowie den Zeitpunkt, zu dem das Konto angelegt und zuletzt geändert wurde.',
+        'Sie melden sich über einen Anmeldedienst nach dem Standard OpenID Connect an. Ihr Browser leitet Sie dorthin weiter, und der Dienst erfährt, dass Sie sich bei {product} anmelden. Zu Ihrem Konto speichern wir die Adresse des Dienstes, die Kennung, unter der er Sie führt, Ihren Namen, Ihre E-Mail-Adresse, Ihre Sprache und Ihre Zeitzone sowie den Zeitpunkt, zu dem das Konto angelegt und zuletzt geändert wurde.',
         'Für jede Anmeldung speichern wir eine Sitzung. Ihr Schlüssel steht bei uns nur als Hash, also als Prüfwert, der den Schlüssel nicht enthält. Die Sitzung endet, wenn Sie sich abmelden, und in der Voreinstellung nach 7 Tagen. Abgelaufene Sitzungen löscht der Server, wenn sie erneut benutzt werden, spätestens bei der nächsten Anmeldung im Dienst. Für eine begonnene Anmeldung speichern wir Prüfwerte und die Sprache. Sie gilt 10 Minuten. Danach löscht der Server den Eintrag, sobald jemand eine neue Anmeldung beginnt.',
         'Wir verarbeiten diese Daten, um Ihnen das Konto bereitzustellen und es vor fremdem Zugriff zu schützen. Grundlage ist Art. 6 Abs. 1 lit. b DSGVO. Sie können Ihr Konto in den Einstellungen der App selbst löschen. Damit löschen wir alles, was zu Ihrem Konto in der Datenbank steht.',
       ],
@@ -92,14 +92,14 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
       id: 'scope',
       title: 'Scope',
       paragraphs: [
-        'This privacy policy applies to the start page, the app and the documentation of Inbox-Agent. In the app, a signed-in person reads, sorts and answers the mail of their own mailboxes. Only the email addresses that the operator has listed can sign in.',
+        'This privacy policy applies to the start page, the app and the documentation of {product}. In the app, a signed-in person reads, sorts and answers the mail of their own mailboxes. Only the email addresses that the operator has listed can sign in.',
       ],
     },
     {
       id: 'account',
       title: 'Account and sign-in',
       paragraphs: [
-        'You sign in through a sign-in service that follows the OpenID Connect standard. Your browser takes you there, and the service learns that you sign in to Inbox-Agent. For your account we store the address of the service, the identifier under which it knows you, your name, your email address, your language and your time zone, and the time at which the account was created and last changed.',
+        'You sign in through a sign-in service that follows the OpenID Connect standard. Your browser takes you there, and the service learns that you sign in to {product}. For your account we store the address of the service, the identifier under which it knows you, your name, your email address, your language and your time zone, and the time at which the account was created and last changed.',
         'For each sign-in we store a session. We hold its key only as a hash, a check value that does not contain the key. The session ends when you sign out, and after 7 days by default. The server deletes an expired session when it is used again, at the latest at the next sign-in to the service. For a sign-in that has started we store check values and the language. It is valid for 10 minutes. After that the server deletes the entry as soon as someone starts a new sign-in.',
         'We process this data to provide the account to you and to protect it against access by others. The basis is Art. 6(1)(b) GDPR. You can delete your account yourself in the settings of the app. This deletes everything the database holds for your account.',
       ],
@@ -166,12 +166,12 @@ export const privacySections: Record<'de-DE' | 'en-US', readonly PrivacySection[
 
 export const browserStorage: Record<'de-DE' | 'en-US', readonly string[]> = {
   'de-DE': [
-    'Die App und die Dokumentation von Inbox-Agent setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.',
+    'Die App und die Dokumentation von {product} setzen außerdem die Cookies, die im Abschnitt „Cookies“ stehen.',
     'Wenn Sie in der App Benachrichtigungen einschalten, installiert Ihr Browser für die App einen Service Worker, ein Programm, das eingehende Nachrichten anzeigt und nichts zwischenspeichert, und legt ein Abonnement beim Push-Dienst an. Wenn Sie die Benachrichtigungen ausschalten, endet das Abonnement. Der Service Worker bleibt installiert, bis Sie die Daten der Website in Ihrem Browser löschen.',
     'Die Dokumentation legt eigene Einträge im lokalen Speicher an. Schon beim ersten Aufruf speichert Ihr Browser unter „nuxt-color-mode“ die Farbdarstellung, unter „duxt:recent-pages“ die Adressen und Titel der Seiten, die Sie zuletzt gelesen haben, und unter „duxt:announcements“ die Hinweise, die Sie geschlossen haben. Wenn Sie die Suche öffnen, speichert Ihr Browser den Suchindex unter Schlüsseln, die mit „content_“ beginnen. Die Suche läuft in Ihrem Browser, und Ihre Suchbegriffe werden nicht an unseren Server gesendet. Die Einträge bleiben gespeichert, bis Sie sie in den Einstellungen Ihres Browsers löschen.',
   ],
   'en-US': [
-    'The app and the documentation of Inbox-Agent also set the cookies named in the section "Cookies".',
+    'The app and the documentation of {product} also set the cookies named in the section "Cookies".',
     'If you switch on notifications in the app, your browser installs a service worker for the app, a program that shows incoming messages and caches nothing, and creates a subscription at the push service. If you switch the notifications off, the subscription ends. The service worker stays installed until you delete the data of the website in your browser.',
     'The documentation creates entries of its own in the local storage. From the first visit on, your browser stores the color scheme under "nuxt-color-mode", the addresses and titles of the pages you read last under "duxt:recent-pages", and the notices you have closed under "duxt:announcements". If you open the search, your browser stores the search index under keys that start with "content_". The search runs in your browser, and your search terms are not sent to our server. The entries stay stored until you delete them in the settings of your browser.',
   ],

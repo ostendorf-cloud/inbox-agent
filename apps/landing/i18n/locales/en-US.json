@@ -1,10 +1,10 @@
 {
-  "version": { "local": "Local build", "release": "Release notes for Inbox-Agent v{value}" },
+  "version": { "local": "Local build", "release": "Release notes for @:app.name v{value}" },
   "app": {
-    "name": "Inbox-Agent"
+    "name": "Inbox Agent"
   },
   "meta": {
-    "title": "Inbox-Agent sorts your mail onto one page per day",
+    "title": "@:app.name sorts your mail onto one page per day",
     "description": "A self-hosted service that reads your mailboxes by IMAP, shows each day as one page and lets a model you choose summarize the mail and propose what to do with it."
   },
   "a11y": {
@@ -12,7 +12,7 @@
   },
   "nav": {
     "label": "Main",
-    "home": "Inbox-Agent, start page",
+    "home": "{product}, start page",
     "docs": "Documentation",
     "repository": "Source code on GitHub"
   },
@@ -28,23 +28,21 @@
   "hero": {
     "eyebrow": "Self-hosted mail assistant with AI",
     "title": "Your inbox, one page per day",
-    "lead": "Inbox-Agent reads your existing mailboxes by IMAP and sorts the mail of each day onto one page. A model you choose summarizes a mail and proposes what to do with it.",
+    "lead": "@:app.name reads your existing mailboxes by IMAP and sorts the mail of each day onto one page. A model you choose summarizes a mail and proposes what to do with it.",
     "start": "Read the documentation",
     "source": "View the source",
-    "screenshot": "The day page of Inbox-Agent with invented mail: the groups \"Needs you\" and \"Good to know\", each mail with sender, subject and summary, some with a proposal."
+    "screenshot": "The day page of @:app.name with invented mail: the groups \"Needs you\" and \"Good to know\", each mail with sender, subject and summary, some with a proposal."
   },
   "run": {
-    "label": "Ways to run Inbox-Agent",
-    "docker": "Docker Compose",
-    "podman": "Podman Compose",
-    "helm": "Helm",
-    "composeNote": "Try Inbox-Agent with invented mail. Stubs take the place of the sign-in service, mail server and model.",
-    "helmNote": "Write values.yaml and create the Secrets as the documentation describes."
+    "copy": "Copy Helm command",
+    "copied": "Command copied",
+    "failed": "Select the command and copy it manually.",
+    "helmNote": "To install with Helm, you need a Kubernetes cluster. Create values.yaml and the Secrets as described in the documentation."
   },
   "features": {
     "eyebrow": "What it does",
     "title": "Find the mail that needs you",
-    "intro": "Inbox-Agent works beside your mail client. You keep writing and reading your mail there.",
+    "intro": "@:app.name works beside your mail client. You keep writing and reading your mail there.",
     "day": {
       "title": "The day page",
       "text": "Each day has the groups \"Needs you\", \"Good to know\", \"Newsletters and advertising\" and \"Automatic messages\". The mail of one mailing list is one group with its number."
@@ -55,7 +53,7 @@
     },
     "rules": {
       "title": "Rules",
-      "text": "You write fixed conditions, and a matching mail needs no model to get its category and proposal. A rule you switch on archives, moves or marks new mail as read without a click, and you can undo it. After five equal decisions about similar mail, Inbox-Agent suggests a rule. A rule can also notify your browser about a new mail that stays in the inbox."
+      "text": "You write fixed conditions, and a matching mail needs no model to get its category and proposal. A rule you switch on archives, moves or marks new mail as read without a click, and you can undo it. After five equal decisions about similar mail, @:app.name suggests a rule. A rule can also notify your browser about a new mail that stays in the inbox."
     },
     "cleanup": {
       "title": "Cleanup",
@@ -63,7 +61,7 @@
     },
     "replies": {
       "title": "Replies",
-      "text": "The model proposes a reply when you ask. You edit it and save it as a draft in your mailbox. Inbox-Agent sends no mail."
+      "text": "The model proposes a reply when you ask. You edit it and save it as a draft in your mailbox. @:app.name sends no mail."
     },
     "model": {
       "title": "Your model",
@@ -80,7 +78,7 @@
     },
     "open": {
       "title": "Open the day",
-      "text": "Inbox-Agent looks for new mail every 15 minutes, unless the operator sets another time. Reading it does not mark it as read."
+      "text": "@:app.name looks for new mail every 15 minutes, unless the operator sets another time. Reading it does not mark it as read."
     },
     "decide": {
       "title": "Finish a mail",
@@ -90,13 +88,13 @@
   "hosting": {
     "eyebrow": "Self hosting",
     "title": "You run it yourself",
-    "intro": "Your mail stays on your mail server, and Inbox-Agent stores no body of it. Sender, recipients, subject and summary stay in your database for 90 days, rules until you delete them. If you set a model, it gets the text of the mail that it summarizes or answers.",
+    "intro": "Your mail stays on your mail server, and @:app.name stores no body of it. Sender, recipients, subject and summary stay in your database for 90 days, rules until you delete them. If you set a model, it gets the text of the mail that it summarizes or answers.",
     "security": "Only the e-mail addresses you list can sign in, through your OpenID Connect provider. Mailbox passwords are encrypted, and the database keeps the data of each person apart.",
     "license": "The source is available under the Elastic License 2.0"
   },
   "cta": {
     "title": "Try it with invented mail",
-    "text": "The first guide runs Inbox-Agent on your machine and shows a day of invented mail."
+    "text": "The first guide runs @:app.name on your machine and shows a day of invented mail."
   },
   "footer": {
     "text": "The source and the license are in the repository.",
@@ -116,11 +114,11 @@
   },
   "imprint": {
     "title": "Imprint",
-    "description": "Who is responsible for this website of Inbox-Agent and how to reach them."
+    "description": "Who is responsible for this website of @:app.name and how to reach them."
   },
   "privacy": {
     "title": "Privacy policy",
-    "description": "Which data the start page, the app and the documentation of Inbox-Agent process, and for how long."
+    "description": "Which data the start page, the app and the documentation of @:app.name process, and for how long."
   },
   "legal": {
     "missing": "The operator of this installation has not entered the details for this page."

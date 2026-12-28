@@ -12,7 +12,7 @@ function position(item: Locator) {
 export async function expectHeader(page: Page, locale: string, app = true) {
   const german = locale === 'de-DE'
   const banner = page.getByRole('banner')
-  const home = banner.getByRole('link', { name: /Inbox-Agent/ })
+  const home = banner.getByRole('link', { name: /Inbox Agent/ })
   const label = german ? 'Dokumentation' : 'Documentation'
   const docs = banner.getByRole('link', { name: label })
   const language = banner.getByRole('button', { name: german ? 'Sprache: Deutsch' : 'Language: English' })
@@ -20,7 +20,7 @@ export async function expectHeader(page: Page, locale: string, app = true) {
   const repository = banner.getByRole('link', { name: /GitHub/ })
   const open = banner.getByRole('link', { name: german ? 'App öffnen' : 'Open the app' })
   await expect(home).toHaveAttribute('href', '/' + locale)
-  await expect(home).toHaveText('Inbox-Agent')
+  await expect(home).toHaveText('Inbox Agent')
   expect(await home.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
   await expect(docs).toHaveAttribute(
     'href',

@@ -8,6 +8,7 @@ export function useLegalHead(path: string, title: () => string, description: () 
   const settings = useSiteSettings()
   useHead(() =>
     buildHead({
+      product: t('app.name'),
       settings,
       locale: locale.value,
       path,

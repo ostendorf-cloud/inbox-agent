@@ -1,10 +1,10 @@
 {
-  "version": { "local": "Lokaler Build", "release": "Versionshinweise für Inbox-Agent v{value}" },
+  "version": { "local": "Lokaler Build", "release": "Versionshinweise für @:app.name v{value}" },
   "app": {
-    "name": "Inbox-Agent"
+    "name": "Inbox Agent"
   },
   "meta": {
-    "title": "Inbox-Agent sortiert deine Mail auf eine Seite pro Tag",
+    "title": "@:app.name sortiert deine Mail auf eine Seite pro Tag",
     "description": "Ein selbst gehosteter Dienst, der deine Postfächer über IMAP liest, jeden Tag auf einer Seite zeigt und ein Modell deiner Wahl die Mail zusammenfassen lässt."
   },
   "a11y": {
@@ -12,7 +12,7 @@
   },
   "nav": {
     "label": "Hauptnavigation",
-    "home": "Inbox-Agent, Startseite",
+    "home": "{product}, Startseite",
     "docs": "Dokumentation",
     "repository": "Quellcode auf GitHub"
   },
@@ -28,23 +28,21 @@
   "hero": {
     "eyebrow": "Selbst gehosteter Mail-Assistent mit KI",
     "title": "Dein Posteingang, eine Seite pro Tag",
-    "lead": "Inbox-Agent liest deine vorhandenen Postfächer über IMAP und sortiert die Mail jedes Tages auf eine Seite. Ein Modell, das du wählst, fasst eine Mail zusammen und schlägt vor, was du mit ihr machst.",
+    "lead": "@:app.name liest deine vorhandenen Postfächer über IMAP und sortiert die Mail jedes Tages auf eine Seite. Ein Modell, das du wählst, fasst eine Mail zusammen und schlägt vor, was du mit ihr machst.",
     "start": "Dokumentation lesen",
     "source": "Quellcode ansehen",
-    "screenshot": "Die Tagesseite von Inbox-Agent mit erfundener Mail: die Gruppen „Braucht dich“ und „Gut zu wissen“, jede Mail mit Absender, Betreff und Zusammenfassung, manche mit einem Vorschlag."
+    "screenshot": "Die Tagesseite von @:app.name mit erfundener Mail: die Gruppen „Braucht dich“ und „Gut zu wissen“, jede Mail mit Absender, Betreff und Zusammenfassung, manche mit einem Vorschlag."
   },
   "run": {
-    "label": "Wege, Inbox-Agent zu starten",
-    "docker": "Docker Compose",
-    "podman": "Podman Compose",
-    "helm": "Helm",
-    "composeNote": "Du siehst erfundene Mails. Stubs ersetzen den Anmeldedienst, den Mailserver und das Modell.",
-    "helmNote": "Schreibe values.yaml und lege die Secrets an, wie die Dokumentation es beschreibt."
+    "copy": "Helm-Befehl kopieren",
+    "copied": "Befehl kopiert",
+    "failed": "Markiere den Befehl und kopiere ihn von Hand.",
+    "helmNote": "Für die Installation mit Helm brauchst du einen Kubernetes-Cluster. Erstelle values.yaml und die Secrets wie in der Dokumentation beschrieben."
   },
   "features": {
     "eyebrow": "Funktionen",
     "title": "Die Mail finden, die dich braucht",
-    "intro": "Inbox-Agent arbeitet neben deinem Mailprogramm, in dem du weiterhin liest und schreibst.",
+    "intro": "@:app.name arbeitet neben deinem Mailprogramm, in dem du weiterhin liest und schreibst.",
     "day": {
       "title": "Die Tagesseite",
       "text": "Jeder Tag hat die Gruppen „Braucht dich“, „Gut zu wissen“, „Newsletter und Werbung“ und „Automatische Nachrichten“. Die Mail einer Mailingliste steht als eine Gruppe mit ihrer Anzahl da."
@@ -55,7 +53,7 @@
     },
     "rules": {
       "title": "Regeln",
-      "text": "Du schreibst Regeln mit festen Bedingungen, und eine passende Mail bekommt Kategorie und Vorschlag ohne Modell. Eine Regel, die du einschaltest, archiviert oder verschiebt neue Mail oder markiert sie ohne Klick als gelesen, und du kannst das rückgängig machen. Nach fünf gleichen Entscheidungen zu ähnlicher Mail schlägt Inbox-Agent dir eine Regel vor. Eine Regel kann dich auch im Browser über eine neue Mail benachrichtigen, die im Posteingang bleibt."
+      "text": "Du schreibst Regeln mit festen Bedingungen, und eine passende Mail bekommt Kategorie und Vorschlag ohne Modell. Eine Regel, die du einschaltest, archiviert oder verschiebt neue Mail oder markiert sie ohne Klick als gelesen, und du kannst das rückgängig machen. Nach fünf gleichen Entscheidungen zu ähnlicher Mail schlägt @:app.name dir eine Regel vor. Eine Regel kann dich auch im Browser über eine neue Mail benachrichtigen, die im Posteingang bleibt."
     },
     "cleanup": {
       "title": "Aufräumen",
@@ -63,7 +61,7 @@
     },
     "replies": {
       "title": "Antworten",
-      "text": "Auf Wunsch schlägt das Modell eine Antwort vor. Du bearbeitest sie und speicherst sie als Entwurf in deinem Postfach. Inbox-Agent versendet keine Mail."
+      "text": "Auf Wunsch schlägt das Modell eine Antwort vor. Du bearbeitest sie und speicherst sie als Entwurf in deinem Postfach. @:app.name versendet keine Mail."
     },
     "model": {
       "title": "Dein Modell",
@@ -80,7 +78,7 @@
     },
     "open": {
       "title": "Tag öffnen",
-      "text": "Inbox-Agent sucht alle 15 Minuten nach neuer Mail, wenn der Betreiber nichts anderes einstellt. Dabei wird keine Mail als gelesen markiert."
+      "text": "@:app.name sucht alle 15 Minuten nach neuer Mail, wenn der Betreiber nichts anderes einstellt. Dabei wird keine Mail als gelesen markiert."
     },
     "decide": {
       "title": "Mail erledigen",
@@ -90,13 +88,13 @@
   "hosting": {
     "eyebrow": "Selbst betreiben",
     "title": "Du betreibst es selbst",
-    "intro": "Deine Mail bleibt auf deinem Mailserver, und Inbox-Agent speichert keinen Mailtext. Absender, Empfänger, Betreff und Zusammenfassung stehen 90 Tage in deiner Datenbank, Regeln so lange, bis du sie löschst. Wenn du ein Modell einstellst, bekommt es den Text der Mail, die es zusammenfasst oder beantwortet.",
+    "intro": "Deine Mail bleibt auf deinem Mailserver, und @:app.name speichert keinen Mailtext. Absender, Empfänger, Betreff und Zusammenfassung stehen 90 Tage in deiner Datenbank, Regeln so lange, bis du sie löschst. Wenn du ein Modell einstellst, bekommt es den Text der Mail, die es zusammenfasst oder beantwortet.",
     "security": "Anmelden können sich nur die E-Mail-Adressen, die du einträgst, und zwar über deinen OpenID-Connect-Anbieter. Die Passwörter der Postfächer sind verschlüsselt, und die Datenbank trennt die Daten der einzelnen Personen.",
     "license": "Der Quellcode ist unter der Elastic License 2.0 verfügbar"
   },
   "cta": {
     "title": "Mit erfundener Mail ausprobieren",
-    "text": "Mit der ersten Anleitung startest du Inbox-Agent auf deinem Rechner und siehst einen Tag mit erfundener Mail."
+    "text": "Mit der ersten Anleitung startest du @:app.name auf deinem Rechner und siehst einen Tag mit erfundener Mail."
   },
   "footer": {
     "text": "Quellcode und Lizenz liegen im Repository.",
@@ -116,11 +114,11 @@
   },
   "imprint": {
     "title": "Impressum",
-    "description": "Wer für diese Website von Inbox-Agent verantwortlich ist und wie man Kontakt aufnimmt."
+    "description": "Wer für diese Website von @:app.name verantwortlich ist und wie man Kontakt aufnimmt."
   },
   "privacy": {
     "title": "Datenschutzerklärung",
-    "description": "Welche Daten die Startseite, die App und die Dokumentation von Inbox-Agent verarbeiten, und wie lange."
+    "description": "Welche Daten die Startseite, die App und die Dokumentation von @:app.name verarbeiten, und wie lange."
   },
   "legal": {
     "missing": "Der Betreiber dieser Installation hat die Angaben für diese Seite nicht eingetragen."
