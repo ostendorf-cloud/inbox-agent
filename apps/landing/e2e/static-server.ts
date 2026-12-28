@@ -10,7 +10,9 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const port = Number(process.env.E2E_LANDING_PORT)
-const root = fileURLToPath(new URL('../.output/public', import.meta.url))
+const root = fileURLToPath(
+  new URL(process.env.E2E_RELEASE ? '../.tmp/footer/.output/public' : '../.output/public', import.meta.url),
+)
 
 // A second server of the suite runs without the app and the legal addresses, as a container does
 // that has none set.
@@ -26,7 +28,7 @@ const settings: [string, string][] = [
   ['https://__ss_repository_url__.invalid', 'https://git.example.com/inbox-agent'],
   ['https://__ss_app_url__.invalid', bare ? '' : 'https://app.example.com'],
   ['https://__ss_imprint_url__.invalid', bare ? '' : 'https://example.com/imprint'],
-  ['https://__ss_privacy_url__.invalid', bare ? '' : 'https://example.com/privacy'],
+  ['https://__ss_privacy_url__.invalid', bare || noCopies ? '' : 'https://example.com/privacy'],
   ['/__ss_base__', ''],
 ]
 

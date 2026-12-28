@@ -250,9 +250,12 @@ tasks:
   check:web-e2e:
     desc: Playwright tests with axe of the built web app against a mock API, in Chromium
     deps: [build:web]
+    dotenv: [build/app/build.env]
     cmds:
       - pnpm --filter @inbox-agent/app exec playwright install chromium
       - pnpm --filter @inbox-agent/app exec playwright test
+      - RELEASE_VERSION=1.2.3 pnpm --filter @inbox-agent/app exec nuxt generate --envName footer
+      - E2E_RELEASE=1 pnpm --filter @inbox-agent/app exec playwright test --grep @footer
 
   check:web-format:
     desc: Prettier check of the web workspace
@@ -554,8 +557,12 @@ tasks:
 
   check:docs-build:
     desc: The documentation site builds as static files with the placeholders of its image
+    dotenv: [build/docs/build.env]
     cmds:
       - task: build:docs
+      - pnpm --filter @inbox-agent/docs exec node scripts/check-footer.ts
+      - RELEASE_VERSION=1.2.3 pnpm --filter @inbox-agent/docs exec nuxt generate --envName footer
+      - E2E_RELEASE=1 pnpm --filter @inbox-agent/docs exec node scripts/check-footer.ts
 
   check:docs-i18n:
     desc: Both languages of the documentation have the same pages, the front matter is complete and a translation keeps the structure
@@ -626,9 +633,12 @@ tasks:
   check:landing-e2e:
     desc: Playwright tests with axe of the built landing page, in Chromium
     deps: [build:landing]
+    dotenv: [build/landing/build.env]
     cmds:
       - pnpm --filter @inbox-agent/landing exec playwright install chromium
       - pnpm --filter @inbox-agent/landing exec playwright test
+      - RELEASE_VERSION=1.2.3 pnpm --filter @inbox-agent/landing exec nuxt generate --envName footer
+      - E2E_RELEASE=1 pnpm --filter @inbox-agent/landing exec playwright test --grep @footer
 
   check:landing-i18n:
     desc: Both languages of the landing page have the same keys and placeholders, no key is unused and no template holds fixed text

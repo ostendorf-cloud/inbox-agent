@@ -1,0 +1,3 @@
+{
+  "version": { "local": "Local build", "release": "Release notes for Inbox-Agent v{value}" }
+}
