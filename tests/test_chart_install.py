@@ -138,6 +138,17 @@ class InstallArgumentsTest(unittest.TestCase):
         ):
             self.assertIn((chart_install.LANDING, path, text), chart_install.ADDRESSES)
 
+    def test_the_privacy_pages_show_the_provider_countries_in_each_language(self) -> None:
+        values = set_values(chart_install.install_arguments())
+        self.assertTrue(values["modelProvider.name"])
+        self.assertEqual(values["modelProvider.country[0]"], "DE")
+        self.assertEqual(values["modelProvider.country[1]"], "FI")
+        for path, text in (
+            ("/en-US/privacy/", "Country: Germany or Finland"),
+            ("/de-DE/privacy/", "Land: Deutschland oder Finnland"),
+        ):
+            self.assertIn((chart_install.LANDING, path, text), chart_install.ADDRESSES)
+
     def test_all_country_names_fit_the_country_text_schema(self) -> None:
         chart = chart_install.CHART
         countries = json.loads((chart / "countries.json").read_text(encoding="utf-8"))

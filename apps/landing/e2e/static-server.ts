@@ -34,6 +34,8 @@ const settings: [string, string][] = [
 
 // The operator, the privacy values and the model provider of the legal pages, all invented. The
 // bare server has none.
+const variant = process.env.E2E_PROVIDER
+const localized = variant !== 'LEGACY' && variant !== 'NO_COUNTRY'
 const values: Record<string, string> = {
   operator_name: 'Example Operator',
   operator_street: 'Example Street 1',
@@ -52,12 +54,14 @@ const values: Record<string, string> = {
   privacy_cloudflare: 'on',
   privacy_hetzner_mail: 'on',
   privacy_hetzner_database_backup_days: noCopies ? '' : '31',
-  model_provider_name: 'Example Model Provider',
-  model_provider_country: 'Exampleland',
+  model_provider_name: variant === 'NO_PROVIDER' ? '' : 'Example Model Provider',
+  model_provider_country: variant === 'LEGACY' ? 'Germany or Finland' : '',
+  model_provider_country_de_de: localized ? 'Deutschland oder Finnland' : '',
+  model_provider_country_en_us: localized ? 'Germany or Finland' : '',
 }
 const fill = (text: string) =>
   text.replace(/https:\/\/__ss_([a-z_]+?)__\.invalid/g, (_, name: string) =>
-    bare ? '' : (values[name] ?? ''),
+    bare || (variant === 'NO_OPERATOR' && name.startsWith('operator_')) ? '' : (values[name] ?? ''),
   )
 
 const types: Record<string, string> = {
@@ -103,7 +107,7 @@ function policy(html: string): string {
 /** As static-server does: an element whose variables are all empty leaves the page, with what it holds. */
 function withoutEmpty(html: string): string {
   for (;;) {
-    const start = /<([a-z]+)\b[^>]*\sdata-ss-any="\s*"[^>]*>/.exec(html)
+    const start = /<([a-z]+)\b[^>]*\sdata-ss-(?:any|operator)="\s*"[^>]*>/.exec(html)
     if (!start) return html
     let depth = 0
     let end = html.length

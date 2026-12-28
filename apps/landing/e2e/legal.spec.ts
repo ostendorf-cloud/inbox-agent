@@ -99,7 +99,6 @@ for (const locale of locales) {
     )
     const provider = page.locator('section#model [data-model-provider]')
     await expect(provider).toContainText('Example Model Provider.')
-    await expect(provider).toContainText('Exampleland.')
     for (const paragraph of browserStorage[locale]) {
       await expect(page.locator('section#local-storage')).toContainText(paragraph)
     }
@@ -158,4 +157,64 @@ for (const [language, target] of [
       }
     })
   })
+}
+
+for (const variant of ['LOCALIZED', 'LEGACY', 'NO_COUNTRY', 'NO_PROVIDER', 'NO_OPERATOR']) {
+  const port =
+    variant === 'LOCALIZED' ? process.env.E2E_LANDING_PORT : process.env[`E2E_LANDING_${variant}_PORT`]
+  const server = `http://127.0.0.1:${port}`
+
+  async function checkProvider(page: Page, locale: string) {
+    const provider = page.locator('#model [data-model-provider]')
+    expect(await page.content()).not.toContain('__ss_')
+    if (variant === 'NO_PROVIDER' || variant === 'NO_OPERATOR') {
+      await expect(provider).toHaveCount(0)
+      await expect(page.getByRole('main')).not.toContainText('Example Model Provider')
+      return
+    }
+    await expect(provider).toHaveCount(1)
+    await expect(provider).toContainText('Example Model Provider.')
+    const german = locale === 'de-DE'
+    const country = german && variant === 'LOCALIZED' ? 'Deutschland oder Finnland' : 'Germany or Finland'
+    const labels = variant === 'NO_COUNTRY' ? [] : [`${german ? 'Land' : 'Country'}: ${country}.`]
+    await expect(provider.locator('span')).toHaveText(labels)
+  }
+
+  for (const locale of locales) {
+    test(`provider ${variant} in ${locale} before and after hydration`, async ({ browser, page }) => {
+      const url = `${server}/${locale}/privacy/`
+      const initial = await browser.newPage({ javaScriptEnabled: false })
+      try {
+        const response = await initial.goto(url)
+        expect(response?.ok()).toBe(true)
+        expect(await response!.text()).not.toContain('__ss_')
+        await checkProvider(initial, locale)
+      } finally {
+        await initial.close()
+      }
+      await page.goto(url)
+      await hydrated(page)
+      await checkProvider(page, locale)
+      const target = locale === 'en-US' ? 'de-DE' : 'en-US'
+      await page
+        .getByRole('banner')
+        .getByRole('button', { name: /^(Language|Sprache)/ })
+        .press('Enter')
+      await page
+        .getByRole('menuitemradio', { name: target === 'de-DE' ? 'Deutsch' : 'English' })
+        .press('Enter')
+      await page.waitForURL(address(target, '/privacy'))
+      await checkProvider(page, target)
+      if (variant === 'LOCALIZED' || variant === 'LEGACY') {
+        for (const width of [360, 1280]) {
+          await page.setViewportSize({ width, height: 800 })
+          for (const colorScheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+            await expect(page.locator('[data-model-provider]')).toBeVisible()
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+          }
+        }
+      }
+    })
+  }
 }
