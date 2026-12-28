@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { appVersion } from '@inbox-agent/theme/app-version'
 import { themeColor } from '@inbox-agent/theme/browser'
@@ -9,6 +10,8 @@ import { legalUrls, siteUrl } from './site'
 // it finds it, so the address carries the base path. The image build sets a placeholder for it,
 // which the file server replaces when it starts.
 const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
+
+const uiApp = fileURLToPath(new URL('./app', import.meta.resolve('@ostendorf-cloud/ui')))
 
 // The documentation site of Inbox-Agent. It extends the duxt layer and reads its pages from the
 // docs folder at the root of the repository. The API reference comes from api/openapi.yaml.
@@ -38,17 +41,24 @@ export default defineNuxtConfig({
   },
 
   compatibilityDate: '2026-12-01',
-  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference', '@ostendorf-cloud/ui'],
+  extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference'],
   modules: ['@nuxt/eslint'],
-  // Duxt registers its own Ui components. Only import the compact version from the UI layer.
-  hooks: {
-    'components:dirs'(dirs) {
-      for (const dir of dirs) {
-        if (typeof dir !== 'string' && dir.path.endsWith('/@ostendorf-cloud/ui/app/components')) {
-          dir.pattern = 'custom/CustomAppVersion.vue'
-        }
-      }
-    },
+  // Use only the version component. The full UI layer overrides Duxt's font and stores
+  // the reader's theme under a different key. Duxt's Tailwind builds the component styles.
+  alias: { '#ui': uiApp },
+  imports: { transform: { include: [/\/CustomAppVersion\.vue/] } },
+  vite: {
+    plugins: [
+      {
+        name: 'docs-version-styles',
+        enforce: 'pre',
+        async load(id) {
+          if (id.endsWith('/@kirchdev/duxt/app/assets/css/duxt.css')) {
+            return `${await readFile(id, 'utf8')}\n@source "${uiApp}/components/custom/CustomAppVersion.vue";`
+          }
+        },
+      },
+    ],
   },
   devtools: { enabled: false },
   telemetry: false,

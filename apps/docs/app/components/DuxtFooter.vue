@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import CustomAppVersion from '#ui/components/custom/CustomAppVersion.vue'
 import type { AppVersion } from '#ui/app-version'
 
 // Both Duxt layouts resolve this footer. The layer has no slot in its legal row.
@@ -23,9 +24,18 @@ const version = computed<AppVersion>(() =>
     <div
       class="flex flex-col items-center gap-2 border-t py-5 text-sm text-muted-foreground sm:flex-row sm:justify-between sm:gap-3"
     >
-      <NuxtLink :to="localeLink('/')" :aria-label="duxt.title" class="text-foreground sm:flex-1">
-        <DuxtBrand size="sm" />
-      </NuxtLink>
+      <div
+        class="flex flex-col items-center gap-2 sm:flex-1 sm:basis-0 sm:flex-row sm:flex-wrap sm:gap-x-4 sm:gap-y-1"
+      >
+        <NuxtLink
+          :to="localeLink('/')"
+          :aria-label="duxt.logo?.alt || duxt.title"
+          class="inline-flex items-center gap-2 font-medium text-foreground"
+        >
+          <DuxtBrand size="sm" />
+        </NuxtLink>
+        <span v-if="duxt.footer?.copyright">{{ duxt.footer.copyright }}</span>
+      </div>
       <p
         v-if="duxt.poweredBy !== false && duxt.layerVersion"
         class="sm:flex-1 sm:text-center"

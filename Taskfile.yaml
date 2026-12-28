@@ -560,6 +560,7 @@ tasks:
     dotenv: [build/docs/build.env]
     cmds:
       - task: build:docs
+      - pnpm --filter @inbox-agent/docs exec playwright install chromium
       - pnpm --filter @inbox-agent/docs exec node scripts/check-footer.ts
       - RELEASE_VERSION=1.2.3 pnpm --filter @inbox-agent/docs exec nuxt generate --envName footer
       - E2E_RELEASE=1 pnpm --filter @inbox-agent/docs exec node scripts/check-footer.ts
