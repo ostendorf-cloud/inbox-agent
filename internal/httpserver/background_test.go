@@ -255,7 +255,8 @@ func TestUnusableAnswersCountForAutomaticMail(t *testing.T) {
 // A stranger's mail with headers beyond the limit of a command does not stop the mailbox.
 func TestHeadersTooLargeDoNotStopTheMailbox(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, options{})
+	// Under -race, the header FETCH can take more than five seconds to reach the 32 MiB limit.
+	e := newEnv(t, options{imapTimeout: time.Minute})
 	c := e.signIn(ada)
 	e.deliver("1", strings.Repeat("a ", 17<<20), "1")
 	e.deliver("2", "Normal", "2")

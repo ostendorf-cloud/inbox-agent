@@ -207,7 +207,8 @@ type options struct {
 	noModel bool
 	noPush  bool
 	// limit is the most mails a rule changes by itself per look.
-	limit int
+	limit       int
+	imapTimeout time.Duration
 	// replyTimeout is 90 seconds when 0, replyDeadline the default of the server.
 	replyTimeout  time.Duration
 	replyDeadline time.Duration
@@ -230,6 +231,9 @@ func newEnv(t *testing.T, o options) *env {
 	}
 	if o.allowed == nil {
 		o.allowed = []string{ada, grace}
+	}
+	if o.imapTimeout == 0 {
+		o.imapTimeout = 5 * time.Second
 	}
 	if o.replyTimeout == 0 {
 		o.replyTimeout = 90 * time.Second
@@ -268,7 +272,7 @@ func newEnv(t *testing.T, o options) *env {
 	}
 	// The stub listens on a free port, the mailbox is entered with the port of IMAPS.
 	dialer := &mailbox.Dialer{
-		PrivateHosts: []string{"127.0.0.1"}, Roots: roots, Timeout: 5 * time.Second,
+		PrivateHosts: []string{"127.0.0.1"}, Roots: roots, Timeout: o.imapTimeout,
 		DialPort: func(port int) int {
 			if port == 143 && e.dead != 0 {
 				return e.dead
