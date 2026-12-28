@@ -371,11 +371,26 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			seedRules(t, p, ids)
 			seedRuns(t, p, ids)
 		}
+		const data = "SELECT id::text || state || kind FROM actions ORDER BY id"
+		var preserved []string
+		if source.Version == 20261228153542 {
+			preserved = column(t, p, data)
+		}
 		apply(false)
+		if preserved != nil {
+			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
+				t.Error(diff)
+			}
+		}
 		if diff := cmp.Diff(before, snapshot(t, p)); diff != "" {
 			t.Errorf("down %d does not restore the schema:\n%s", source.Version, diff)
 		}
 		apply(true)
+		if preserved != nil {
+			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
+				t.Error(diff)
+			}
+		}
 		if diff := cmp.Diff(up, snapshot(t, p)); diff != "" {
 			t.Errorf("up again %d differs:\n%s", source.Version, diff)
 		}
@@ -582,5 +597,26 @@ func TestBackgroundFunctionsOfTheAutomaticRules(t *testing.T) {
 	}
 	if left := column(t, owner, "SELECT id::text FROM rule_run_mails"); len(left) != 0 {
 		t.Errorf("mails of a run are left: %v", left)
+	}
+}
+
+func TestDoneFolderScope(t *testing.T) {
+	t.Parallel()
+	database := dbtest.NewMigrated(t)
+	p := pool(t, database.Owner)
+	first := seed(t, p, "first")
+	second := seed(t, p, "second")
+	seedDone(t, p, first)
+	if _, err := p.Exec(t.Context(), "UPDATE done_folders SET mailbox_id=$1 WHERE user_id=$2", second.mailbox, first.user); err == nil {
+		t.Fatal("cross-account mailbox accepted")
+	}
+	other := uuid.Must(uuid.NewV7())
+	insert(t, p, []statement{{"INSERT INTO mailboxes (id,user_id,name,host,port,security,username,password,key_id) VALUES ($1,$2,'another','server',993,'tls','another','x','k')", []any{other, first.user}}})
+	seedDone(t, p, person{user: first.user, mailbox: other})
+	if _, err := p.Exec(t.Context(), "DELETE FROM mailboxes WHERE id=$1", first.mailbox); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{other.String()}, column(t, p, "SELECT mailbox_id::text FROM done_folders WHERE created_at=updated_at")); diff != "" {
+		t.Error(diff)
 	}
 }

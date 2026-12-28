@@ -729,3 +729,38 @@ func TestDoneSenders(t *testing.T) {
 	}
 	e.mails(map[string]int{mailstub.Inbox: 3})
 }
+
+func TestDoneMixedChoices(t *testing.T) {
+	a := newAutomated(t, options{})
+	e, c := a.e, a.c
+	c.rule(map[string]any{"subject": "Letter", "category": "needs_you", "action": "keep", "mailbox_id": a.box.Id})
+	for i, subject := range []string{"Letter", "Another", "Later"} {
+		var flags []imap.Flag
+		if i == 0 {
+			flags = []imap.Flag{imap.FlagAnswered}
+		}
+		if _, err := e.mail.Append(mailstub.Inbox, []byte("From: a@example.net\nSubject: "+subject+"\n\nx\n"), e.clock.Now(), flags...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.sync()
+	messages := c.messages()
+	if messages["Letter"].Done.Warning {
+		t.Fatal("warning for answered mail")
+	}
+	yes := true
+	var results gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: []uuid.UUID{messages["Letter"].Id, messages["Another"].Id, messages["Later"].Id}, Kind: gen.ActionKindMove, Done: &[]gen.DoneChoice{
+		{Folder: mailstub.Trash, Override: &yes}, {Folder: "missing", Override: &yes}, {Folder: folderGitHub, Override: &yes, Remember: &yes},
+	}}, http.StatusOK, &results)
+	for i, want := range []gen.ResultResult{gen.ResultResultFolderUnavailable, gen.ResultResultFolderUnavailable, gen.ResultResultConfirmed} {
+		if results.Items[i].Result != want {
+			t.Errorf("item %d: %s", i, results.Items[i].Result)
+		}
+	}
+	e.drain()
+	e.mails(map[string]int{mailstub.Inbox: 2, folderGitHub: 1})
+	if d := c.messages()["Letter"].Done; d.Source != gen.DoneSourceSender || d.Folder != folderGitHub {
+		t.Fatal("sender choice missing")
+	}
+}
