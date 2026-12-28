@@ -14,8 +14,10 @@ WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/app/package.json apps/app/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
+COPY packages/theme/package.json packages/theme/package.json
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile --filter @inbox-agent/app...
 
+COPY packages/theme ./packages/theme
 COPY apps/app ./apps/app
 COPY packages/api-client ./packages/api-client
 # The app is built once. The base path is a placeholder of static-server, which writes the real

@@ -1,9 +1,13 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { themeColor } from '@inbox-agent/theme/browser'
+
 const { locale, t } = useI18n()
 const base = useRuntimeConfig().app.baseURL
 
+const mode = useColorMode()
 useHead({
+  meta: [{ name: 'theme-color', content: () => themeColor(mode.value) }],
   htmlAttrs: { lang: locale },
   titleTemplate: (title) => (title ? `${title} - ${t('app.name')}` : t('app.name')),
   // The base path comes from the runtime config: the image builds with a placeholder and runs under a path.

@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@iconify-json/vscode-icons": "1.2.107",
+    "@inbox-agent/theme": "workspace:*",
     "@kirchdev/duxt": "0.25.0",
     "@kirchdev/duxt-api-reference": "0.23.0",
     "nuxt": "4.7.1",
