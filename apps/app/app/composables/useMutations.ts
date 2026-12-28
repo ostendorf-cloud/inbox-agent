@@ -52,7 +52,7 @@ export function useMutations() {
     mutation: async (id: string) => {
       await $api.POST('/v1/messages/{message_id}/retry-summary', { params: { path: { message_id: id } } })
     },
-    onSettled: () => refresh('messages'),
+    onSettled: () => cache.invalidateQueries({ key: ['messages'] }),
   })
 
   const syncMailbox = useMutation({

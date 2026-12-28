@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import type { APIRequestContext, Page } from '@playwright/test'
-import { htmlSubject, htmlSummary, longList, shortList, today } from './data.ts'
+import { htmlSubject, htmlSummary, longList, shortList, summaryNotFailed, today } from './data.ts'
 import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
@@ -283,11 +283,23 @@ for (const [locale, label, pending] of [
       await release.promise
       await route.continue()
     })
+    const refreshing = Promise.withResolvers<undefined>()
+    const refreshed = Promise.withResolvers<undefined>()
+    await page.route('**/v1/messages/*', async (route) => {
+      refreshing.resolve(undefined)
+      await refreshed.promise
+      await route.continue()
+    })
     await retry.press('Enter')
     await expect(retry).toBeDisabled()
     release.resolve(undefined)
+    await refreshing.promise
+    await expect(retry).toBeDisabled()
+    await retry.press('Enter')
+    refreshed.resolve(undefined)
     await expect(page.getByText(pending)).toBeVisible()
     await expect(retry).toHaveCount(0)
+    expect((await calls(request)).filter((call) => call.path.endsWith('/retry-summary'))).toHaveLength(1)
     await request.post(`${apiOrigin}/__mock/summary-failed`)
     await retry.click()
     await expect(page.getByText(pending)).toBeVisible()
@@ -311,7 +323,7 @@ test.describe('a refused summary request', () => {
   test.use({ allowStatuses: [401, 409] })
 
   test('shows the reason and releases the button', async ({ page }) => {
-    await page.goto('/en-US')
+    await page.goto('/de-DE')
     await page.getByRole('link', { name: 'Hard to read' }).click()
     await page.route('**/retry-summary', (route) =>
       route.fulfill({
@@ -320,12 +332,15 @@ test.describe('a refused summary request', () => {
           'Access-Control-Allow-Origin': process.env.E2E_APP_ORIGIN!,
           'Access-Control-Allow-Credentials': 'true',
         },
-        json: { title: 'Conflict', status: 409, code: 'summary_not_failed' },
+        contentType: 'application/problem+json',
+        json: summaryNotFailed,
       }),
     )
-    const button = page.getByRole('button', { name: 'Try summarizing again' })
+    const button = page.getByRole('button', { name: 'Erneut zusammenfassen' })
     await button.click()
-    await expect(page.getByText('Only a failed summary can be requested again.')).toBeVisible()
+    await expect(
+      page.getByText('Du kannst die Zusammenfassung nur erneut anfordern, wenn sie fehlgeschlagen ist.'),
+    ).toBeVisible()
     await expect(button).toBeEnabled()
   })
 })

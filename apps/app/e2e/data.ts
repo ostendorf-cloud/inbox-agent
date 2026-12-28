@@ -337,3 +337,9 @@ export function addFiled(state: State) {
     })
   }
 }
+
+export const summaryNotFailed = {
+  title: 'Only a failed summary can be requested again',
+  status: 409,
+  code: 'summary_not_failed',
+}

@@ -24,6 +24,7 @@ import {
   id,
   mailboxId,
   seed,
+  summaryNotFailed,
   senders,
   suggestion,
   today,
@@ -359,7 +360,7 @@ createServer(async (request, response) => {
     const message = state.messages.find((m) => m.id === item)
     if (!message) return problem(response, 404, 'not_found')
     if (action === 'retry-summary') {
-      if (message.state !== 'failed') return problem(response, 409, 'summary_not_failed')
+      if (message.state !== 'failed') return send(response, 409, summaryNotFailed)
       message.state = 'pending'
       return send(response, 202)
     }
