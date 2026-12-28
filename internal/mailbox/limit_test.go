@@ -27,7 +27,15 @@ type answers map[string]func(w io.Writer)
 // hostile is a session with a hostileServer.
 func hostile(t *testing.T, security string, a answers) *Session {
 	t.Helper()
+	return hostileWithTimeout(t, security, a, 0)
+}
+
+func hostileWithTimeout(t *testing.T, security string, a answers, timeout time.Duration) *Session {
+	t.Helper()
 	dialer, login := hostileServer(t, security, a)
+	if timeout != 0 {
+		dialer.Timeout = timeout
+	}
 	s, err := dialer.Connect(t.Context(), login)
 	if err != nil {
 		t.Fatal(err)
@@ -123,6 +131,7 @@ func say(head, chunk string, times int, tail string) func(io.Writer) {
 func TestTooMuchFromTheServer(t *testing.T) {
 	t.Parallel()
 	const huge = 500 << 20
+	const manyFlags = "many flags"
 	// One message/rfc822 inside the other, which the limit on parentheses in a row does not see.
 	const attached = `("message" "rfc822" NIL NIL NIL NIL 1 (NIL NIL NIL NIL NIL NIL NIL NIL NIL NIL) `
 	folders := func(s *Session) error { _, err := s.Folders(); return err }
@@ -136,7 +145,7 @@ func TestTooMuchFromTheServer(t *testing.T) {
 		call    func(*Session) error
 	}{
 		"one folder name": {"LIST", say(fmt.Sprintf("* LIST () \"/\" {%d}\r\n", huge), "a", huge, "\r\n"), folders},
-		"many flags":      {"FETCH", say("", "* 1 FETCH (UID 1 FLAGS ())\r\n", 1<<20, ""), seen},
+		manyFlags:         {"FETCH", say("", "* 1 FETCH (UID 1 FLAGS ())\r\n", 1<<20, ""), seen},
 		"nested parts":    {"FETCH", say("* 1 FETCH (UID 1 BODYSTRUCTURE ", "(", huge, ""), text},
 		"nested unasked":  {"FETCH", say("* 1 FETCH (UID 1 BODYSTRUCTURE ", "(", huge, ""), seen},
 		"attached mails":  {"FETCH", say("* 1 FETCH (UID 1 BODYSTRUCTURE ", attached, huge/len(attached), ""), headers},
@@ -153,7 +162,12 @@ func TestTooMuchFromTheServer(t *testing.T) {
 				var before, after runtime.MemStats
 				runtime.GC()
 				runtime.ReadMemStats(&before)
-				s := hostile(t, security, answers{tc.command: tc.answer})
+				var timeout time.Duration
+				if name == manyFlags {
+					// Under -race, reading enough short FETCH responses to reach 16 MiB can take over a minute.
+					timeout = 2 * time.Minute
+				}
+				s := hostileWithTimeout(t, security, answers{tc.command: tc.answer}, timeout)
 				if err := tc.call(s); !errors.Is(err, ErrTooMuch) || Code(err) != "connect_failed" {
 					t.Errorf("%v", err)
 				}
