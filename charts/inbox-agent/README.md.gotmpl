@@ -35,6 +35,10 @@ kubectl --namespace my-namespace create secret generic inbox-agent-vapid --from-
 
 Set `landing.enabled` and `docs.enabled` to install the landing page and the documentation site. Each needs `publicUrl` or `ingressHost`. The landing page has an imprint and a privacy page, filled by `operator`, the `privacy…` values and `modelProvider`. Their legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty.
 
+With `modelProvider.name` set, `modelProvider.country: ["DE", "FI"]` shows “Deutschland oder Finnland” in German and “Germany or Finland” in English. The chart translates assigned ISO 3166-1 alpha-2 codes in the order you give them. Use a nonempty list of uppercase codes. The names use ASCII spelling, so `AT` gives “Oesterreich” in German. The chart passes the English phrase to `INBOX_AGENT_AI_COUNTRY` for Settings.
+
+The default `modelProvider.country: ""` hides the country. A string such as `modelProvider.country: "Germany or Finland"` or even `modelProvider.country: "DE"` appears unchanged in both languages. Each phrase can have up to 200 ASCII characters, including spaces and punctuation. The allowed characters are letters, digits, spaces and `-_.,:@/+()!?#~*`.
+
 An HTTPRoute needs `httpRouteParentRefs` of its component.
 
 The file `ci/minimal-values.yaml` in the source of the chart shows the values an install needs. The API answers on port 8080 and serves its metrics on port 9090, which the Service does not expose. Set `networkPolicyMetricsFrom` to let a scraper reach them through the NetworkPolicy.

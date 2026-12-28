@@ -225,6 +225,28 @@ else the pages of the landing page once the operator is complete, else nothing.
 {{- end }}
 {{- end }}
 
+{{/* Format the ordered ISO codes for one language of the privacy page. */}}
+{{- define "inbox-agent.providerCountry" -}}
+{{- $countries := .root.Files.Get "countries.json" | fromJson -}}
+{{- $names := list -}}
+{{- range .root.Values.modelProvider.country -}}
+  {{- $entry := index $countries . | required (printf "Unknown modelProvider.country code %s" .) -}}
+  {{- $names = append $names (index $entry $.locale) -}}
+{{- end -}}
+{{- $phrase := last $names -}}
+{{- if gt (len $names) 1 -}}
+  {{- $separator := " oder " -}}
+  {{- if eq .locale "en-US" -}}
+    {{- $separator = ternary ", or " " or " (gt (len $names) 2) -}}
+  {{- end -}}
+  {{- $phrase = printf "%s%s%s" (initial $names | join ", ") $separator $phrase -}}
+{{- end -}}
+{{- if or (gt (len $phrase) 200) (not (regexMatch `^[A-Za-z0-9 \-_.,:@/+()!?#~*]+$` $phrase)) -}}
+  {{- fail (printf "modelProvider.country must fit 200 ASCII text characters in %s" .locale) -}}
+{{- end -}}
+{{- $phrase -}}
+{{- end -}}
+
 {{/*
 What the legal pages of the landing page show. The image takes any text of a privacy switch as on,
 also `false`, so a switch that is off gives no variable. `0` days of backups gives no variable either,
@@ -256,8 +278,15 @@ because the page would show "0 days".
   value: {{ . | quote }}
 {{- end }}
 {{- with .Values.modelProvider.country }}
+{{- if kindIs "slice" . }}
+{{- range $locale := list "de-DE" "en-US" }}
+- name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY_{{ $locale | upper | replace "-" "_" }}
+  value: {{ include "inbox-agent.providerCountry" (dict "root" $ "locale" $locale) | quote }}
+{{- end }}
+{{- else }}
 - name: STATIC_SERVER_VAR_MODEL_PROVIDER_COUNTRY
   value: {{ . | quote }}
+{{- end }}
 {{- end }}
 {{- range $key, $value := .Values.operator }}
 {{- with $value }}

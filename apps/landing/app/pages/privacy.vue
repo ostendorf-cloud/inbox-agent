@@ -8,7 +8,11 @@ import {
   operatorPlaceholders,
   selfHostingPlaceholder,
 } from '#ui/operator'
-import { modelProviderCountryPlaceholder, modelProviderPlaceholder } from '../legal/model-provider'
+import {
+  localizedCountries,
+  modelProviderCountryPlaceholder,
+  modelProviderPlaceholder,
+} from '../legal/model-provider'
 import ModelProvider from '../legal/ModelProvider.vue'
 import { browserStorage, privacySections } from '../legal/text'
 
@@ -56,6 +60,7 @@ useLegalHead(
           :locale="locale"
           :name="modelProviderPlaceholder"
           :country="modelProviderCountryPlaceholder"
+          :localized-country="localizedCountries[locale]"
         />
       </section>
     </div>

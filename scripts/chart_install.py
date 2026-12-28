@@ -224,6 +224,8 @@ ADDRESSES = (
     (LANDING, "/en-US/imprint/", OPERATOR),
     (LANDING, "/en-US/privacy/", "up to 31 days"),
     (LANDING, "/de-DE/privacy/", "bis zu 31 Tage"),
+    (LANDING, "/en-US/privacy/", "Country: Germany or Finland"),
+    (LANDING, "/de-DE/privacy/", "Land: Deutschland oder Finnland"),
     (DOCS, "/healthz", "ok"),
 )
 
@@ -268,6 +270,9 @@ def install_arguments() -> list[str]:
         "app.imagePullPolicy": "Never",
         "landing.enabled": "true",
         "privacyHetznerDatabaseBackupDays": "31",
+        "modelProvider.name": "Example Model Provider",
+        "modelProvider.country[0]": "DE",
+        "modelProvider.country[1]": "FI",
         "landing.imageRepository": LANDING_IMAGE.rsplit(":", 1)[0],
         "landing.imageTag": "local",
         "landing.imagePullPolicy": "Never",

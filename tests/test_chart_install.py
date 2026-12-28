@@ -138,6 +138,33 @@ class InstallArgumentsTest(unittest.TestCase):
         ):
             self.assertIn((chart_install.LANDING, path, text), chart_install.ADDRESSES)
 
+    def test_the_privacy_pages_show_the_provider_countries_in_each_language(self) -> None:
+        values = set_values(chart_install.install_arguments())
+        self.assertTrue(values["modelProvider.name"])
+        self.assertEqual(values["modelProvider.country[0]"], "DE")
+        self.assertEqual(values["modelProvider.country[1]"], "FI")
+        for path, text in (
+            ("/en-US/privacy/", "Country: Germany or Finland"),
+            ("/de-DE/privacy/", "Land: Deutschland oder Finnland"),
+        ):
+            self.assertIn((chart_install.LANDING, path, text), chart_install.ADDRESSES)
+
+    def test_all_country_names_fit_the_country_text_schema(self) -> None:
+        chart = chart_install.CHART
+        countries = json.loads((chart / "countries.json").read_text(encoding="utf-8"))
+        schema = json.loads((chart / "values.schema.json").read_text(encoding="utf-8"))
+        country = schema["properties"]["modelProvider"]["properties"]["country"]
+        literal, codes = country["oneOf"]
+        self.assertEqual(len(countries), 249)
+        for code, names in countries.items():
+            with self.subTest(code=code):
+                self.assertRegex(code, codes["items"]["pattern"])
+                self.assertEqual(set(names), {"de-DE", "en-US"})
+                for name in names.values():
+                    self.assertTrue(name)
+                    self.assertRegex(name, literal["pattern"])
+                    self.assertLessEqual(len(name), literal["maxLength"])
+
     def test_the_policy_admits_the_own_namespace_only(self) -> None:
         values = set_values(chart_install.install_arguments())
         self.assertEqual(json.loads(values["networkPolicyIngressFrom"]), [{"podSelector": {}}])

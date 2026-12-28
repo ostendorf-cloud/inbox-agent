@@ -152,6 +152,11 @@ tests:
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_COUNTRY, value: "Germany or Finland" } }
 
+  - it: shows the English list of provider countries in settings
+    set: { api.aiBaseUrl: "https://llm.example.com/v1", api.aiModel: demo, modelProvider.country: ["DE", "FI"] }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_COUNTRY, value: "Germany or Finland" } }
+
   - it: leaves the shared token allowance unlimited by default
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "" } }

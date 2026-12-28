@@ -17,6 +17,16 @@ const bare = `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
 process.env.E2E_LANDING_NO_COPIES_PORT ||= freePort()
 const noCopies = `http://127.0.0.1:${process.env.E2E_LANDING_NO_COPIES_PORT}`
 
+const providerServers = ['LEGACY', 'NO_COUNTRY', 'NO_PROVIDER', 'NO_OPERATOR'].map((variant) => {
+  const port = (process.env[`E2E_LANDING_${variant}_PORT`] ||= freePort())
+  return {
+    command: 'node e2e/static-server.ts',
+    url: `http://127.0.0.1:${port}/en-US`,
+    env: { E2E_LANDING_PORT: port, E2E_PROVIDER: variant },
+    reuseExistingServer: false,
+  }
+})
+
 // The suite runs the build of the image. `task check:landing-e2e` builds first.
 export default defineConfig({
   testDir: 'e2e',
@@ -27,6 +37,7 @@ export default defineConfig({
   use: { baseURL: site, locale: 'en-US', trace: 'off' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
+    ...providerServers,
     { command: 'node e2e/static-server.ts', url: `${site}/en-US`, reuseExistingServer: false },
     {
       command: 'node e2e/static-server.ts',

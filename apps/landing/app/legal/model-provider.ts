@@ -5,3 +5,7 @@
 // code builds from parts.
 export const modelProviderPlaceholder = 'https://__ss_model_provider_name__.invalid'
 export const modelProviderCountryPlaceholder = 'https://__ss_model_provider_country__.invalid'
+export const localizedCountries = {
+  'de-DE': 'https://__ss_model_provider_country_de_de__.invalid',
+  'en-US': 'https://__ss_model_provider_country_en_us__.invalid',
+}
