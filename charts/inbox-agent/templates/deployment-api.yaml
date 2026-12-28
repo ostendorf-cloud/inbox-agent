@@ -120,7 +120,7 @@ spec:
             - name: INBOX_AGENT_AI_ALLOWED_EMAILS
               value: {{ join "," .Values.api.aiAllowedEmails | quote }}
             - name: INBOX_AGENT_AI_DAILY_TOKENS
-              value: {{ .Values.api.aiDailyTokens | quote }}
+              value: {{ if kindIs "string" .Values.api.aiDailyTokens }}{{ .Values.api.aiDailyTokens | quote }}{{ else }}{{ .Values.api.aiDailyTokens | int64 | quote }}{{ end }}
             - name: INBOX_AGENT_AI_DAILY_MESSAGES
               value: {{ int .Values.api.aiDailyMessages | quote }}
             {{- with .Values.api.aiReplyTimeout }}

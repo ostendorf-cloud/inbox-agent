@@ -146,3 +146,22 @@ tests:
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_PUBLIC_URL, value: "https://api.example.com" } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_APP_URL, value: "https://app.example.com" } }
+
+  - it: keeps the provider location as display text
+    set: { api.aiBaseUrl: "https://llm.example.com/v1", api.aiModel: demo, modelProvider.country: "Germany or Finland" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_COUNTRY, value: "Germany or Finland" } }
+
+  - it: leaves the shared token allowance unlimited by default
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "" } }
+
+  - it: keeps a zero token allowance
+    set: { api.aiDailyTokens: 0 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "0" } }
+
+  - it: renders a million tokens in decimal
+    set: { api.aiDailyTokens: 1000000 }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "1000000" } }
