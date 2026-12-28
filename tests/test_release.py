@@ -194,15 +194,21 @@ class Build(unittest.TestCase):
             ("landing", "landing"),
         ):
             with self.subTest(name):
-                command = release.build_command(name, "1.2.3", REVISION, "Owner", "now")
+                version = release.version_from_tag("v1.2.3")
+                command = release.build_command(name, version, REVISION, "Owner", "now")
                 tags = [command[i + 1] for i, part in enumerate(command) if part == "--tag"]
                 self.assertEqual(tags, [f"ghcr.io/owner/inbox-agent-{name}:1.2.3"])
                 containerfile = command[command.index("--file") + 1]
                 self.assertEqual(containerfile, f"build/{folder}/Containerfile")
                 self.assertTrue((ROOT / containerfile).is_file())
                 platform = release.platform_command(
-                    name, "linux/arm64", "1.2.3", REVISION, "Owner", "now", "m.json"
+                    name, "linux/arm64", version, REVISION, "Owner", "now", "m.json"
                 )
+                for args, published in ((command, False), (platform, name != "api")):
+                    values = [args[i + 1] for i, arg in enumerate(args) if arg == "--build-arg"]
+                    self.assertIn("VERSION=1.2.3", values)
+                    footer = [v for v in values if v.startswith("RELEASE_VERSION=")]
+                    self.assertEqual(footer, ["RELEASE_VERSION=1.2.3"] if published else [])
                 self.assertEqual(platform[platform.index("--file") + 1], containerfile)
                 output = platform[platform.index("--output") + 1]
                 self.assertIn(f"name=ghcr.io/owner/inbox-agent-{name},", output)
