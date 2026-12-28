@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { appVersion } from '@inbox-agent/theme/app-version'
+
 export default defineNuxtConfig({
   // The release fixture must not overwrite the local build or its generated types.
   $env: {

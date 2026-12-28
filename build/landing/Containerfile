@@ -23,9 +23,9 @@ COPY apps/landing ./apps/landing
 # the variables of build/landing/static-server.yaml). The file build/landing/build.env holds them,
 # and the task build:landing reads the same file.
 COPY build/landing/build.env /tmp/build.env
-# The result is in apps/landing/.output/public.
 # Only publishing sets the footer version. Local builds keep the empty default.
 ARG RELEASE_VERSION=""
+# The result is in apps/landing/.output/public.
 RUN set -a && . /tmp/build.env && set +a && pnpm --filter @inbox-agent/landing exec nuxt generate
 
 FROM ${BASE}
