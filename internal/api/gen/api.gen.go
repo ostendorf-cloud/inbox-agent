@@ -427,9 +427,11 @@ const (
 	ResultResultDestinationChanged ResultResult = "destination_changed"
 	ResultResultDismissed          ResultResult = "dismissed"
 	ResultResultFolderUnavailable  ResultResult = "folder_unavailable"
+	ResultResultMailboxUnavailable ResultResult = "mailbox_unavailable"
 	ResultResultMoveNotSupported   ResultResult = "move_not_supported"
 	ResultResultNotFound           ResultResult = "not_found"
 	ResultResultNotOpen            ResultResult = "not_open"
+	ResultResultSignInFailed       ResultResult = "sign_in_failed"
 	ResultResultUndoRequested      ResultResult = "undo_requested"
 )
 
@@ -448,11 +450,15 @@ func (e ResultResult) Valid() bool {
 		return true
 	case ResultResultFolderUnavailable:
 		return true
+	case ResultResultMailboxUnavailable:
+		return true
 	case ResultResultMoveNotSupported:
 		return true
 	case ResultResultNotFound:
 		return true
 	case ResultResultNotOpen:
+		return true
+	case ResultResultSignInFailed:
 		return true
 	case ResultResultUndoRequested:
 		return true
@@ -1066,10 +1072,10 @@ type Finished struct {
 	// Example: Receipt
 	Subject string `json:"subject"`
 
-	// UndoState Progress of undo.
+	// UndoState The undo of an action of a rule.
 	//
-	// Example: requested
-	UndoState *string `json:"undo_state,omitempty"`
+	// Example: done
+	UndoState *UndoState `json:"undo_state,omitempty"`
 }
 
 // Folder A folder of a mailbox.

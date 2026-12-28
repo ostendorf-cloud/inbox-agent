@@ -75,6 +75,8 @@ export function undoMessageKey(code: string): string {
 
 /** Why the server did not take one id of a call for several. */
 export const resultMessageKeys: Record<Exclude<ResultCode, Taken>, string> = {
+  mailbox_unavailable: byCode.mailbox_unavailable,
+  sign_in_failed: byCode.sign_in_failed,
   not_found: messageKey('bulk.refused.notFound'),
   destination_changed: messageKey('done.changed'),
   folder_unavailable: messageKey('done.unavailable'),

@@ -1700,11 +1700,7 @@ export interface components {
              * @example Archive
              */
             folder: string;
-            /**
-             * @description Progress of undo.
-             * @example requested
-             */
-            undo_state?: string;
+            undo_state?: components["schemas"]["UndoState"];
         };
         /** @description A sender selected in the inbox scan. */
         SenderFolder: {
@@ -1750,7 +1746,7 @@ export interface components {
              * @example confirmed
              * @enum {string}
              */
-            result: "confirmed" | "dismissed" | "undo_requested" | "not_found" | "not_open" | "move_not_supported" | "archive_unknown" | "action_open" | "destination_changed" | "folder_unavailable";
+            result: "confirmed" | "dismissed" | "undo_requested" | "not_found" | "not_open" | "move_not_supported" | "archive_unknown" | "action_open" | "destination_changed" | "folder_unavailable" | "mailbox_unavailable" | "sign_in_failed";
         };
         /** @description One result per id. */
         ResultList: {

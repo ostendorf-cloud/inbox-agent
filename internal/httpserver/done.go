@@ -4,6 +4,7 @@ package httpserver
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -32,6 +33,7 @@ func destination(sorting []rules.Rule, m sqlcgen.GetMessageRow) *gen.Done {
 type filing struct {
 	folders []mailbox.Folder
 	move    bool
+	refusal gen.ResultResult
 }
 
 func (a *api) filing(ctx context.Context, id uuid.UUID) (filing, error) {
@@ -50,7 +52,7 @@ func (a *api) filing(ctx context.Context, id uuid.UUID) (filing, error) {
 	if err != nil {
 		return filing{}, mailError(err)
 	}
-	return filing{folders, session.MoveSupported()}, nil
+	return filing{folders: folders, move: session.MoveSupported()}, nil
 }
 
 func remember(ctx context.Context, q *sqlcgen.Queries, user, box uuid.UUID, kind, key, folder string) error {
@@ -113,9 +115,17 @@ func (a *api) finishMail(ctx context.Context, b *gen.ActionsCreate) (gen.CreateA
 	live := map[uuid.UUID]filing{}
 	for _, id := range boxes {
 		info, err := a.filing(ctx, id)
-		if err == nil {
-			live[id] = info
+		if err != nil {
+			problem, ok := errors.AsType[*problemError](err)
+			if !ok || problem.code == gen.ProblemCodeInternal {
+				return nil, err
+			}
+			info.refusal = gen.ResultResultMailboxUnavailable
+			if problem.code == gen.ProblemCodeSignInFailed || problem.status == http.StatusConflict && problem.code == gen.ProblemCodeMailboxUnavailable {
+				info.refusal = gen.ResultResultSignInFailed
+			}
 		}
+		live[id] = info
 	}
 	out := gen.CreateActions200JSONResponse{Items: []gen.Result{}}
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
@@ -171,6 +181,8 @@ func (a *api) queueDone(ctx context.Context, q *sqlcgen.Queries, item *gen.Resul
 		item.Result = gen.ResultResultNotOpen
 	case m.ActionState == "confirmed":
 		item.Result = gen.ResultResultActionOpen
+	case live.refusal != "":
+		item.Result = live.refusal
 	case !m.MoveSupported || connected && !live.move:
 		item.Result = gen.ResultResultMoveNotSupported
 	case !override && choice.Folder != item.Done.Folder:

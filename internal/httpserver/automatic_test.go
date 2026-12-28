@@ -676,16 +676,55 @@ func TestDoneAndUndo(t *testing.T) {
 }
 
 func TestDoneRecovery(t *testing.T) {
-	for _, mode := range []string{"disconnect", "refused", "no move", "changed"} {
+	for _, mode := range []string{"disconnect", "refused", "no move", "changed", "offline", "password", "internal", "exhausted", "junk", "restore unavailable"} {
 		t.Run(mode, func(t *testing.T) {
 			a := newAutomated(t, options{mail: mailstub.Options{NoMove: mode == "no move"}})
 			e, c := a.e, a.c
 			e.deliver("one", "Invoice", "Body")
 			e.sync()
 			m := c.messages()["Invoice"]
+			if mode == "internal" {
+				if _, err := e.admin.Exec(t.Context(), "UPDATE mailboxes SET password = '' WHERE id = $1", a.box.Id); err != nil {
+					t.Fatal(err)
+				}
+				c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: []uuid.UUID{m.Id}, Kind: gen.ActionKindMove, Done: &[]gen.DoneChoice{{Folder: m.Done.Folder}}}, http.StatusInternalServerError, nil)
+				return
+			}
+			if mode == "offline" {
+				e.mail.Close()
+			} else if mode == "password" {
+				e.mail.SetPassword("changed")
+			}
 			var results gen.ResultList
 			c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: []uuid.UUID{m.Id}, Kind: gen.ActionKindMove, Done: &[]gen.DoneChoice{{Folder: m.Done.Folder}}}, http.StatusOK, &results)
 			switch mode {
+			case "offline", "password":
+				want := gen.ResultResultMailboxUnavailable
+				if mode == "password" {
+					want = gen.ResultResultSignInFailed
+				}
+				if results.Items[0].Result != want {
+					t.Fatalf("got %s, want %s", results.Items[0].Result, want)
+				}
+				return
+			case "exhausted", "junk", "restore unavailable":
+				e.mail.DropAtMove(1)
+				e.drain()
+				if e.mail.Unseen(mailstub.Inbox) != 0 {
+					t.Fatal("expected read before retry")
+				}
+				switch mode {
+				case "junk":
+					e.mail.MarkJunk(mailstub.Archive)
+				case "restore unavailable":
+					e.mail.Close()
+				default:
+					e.mail.DropAtMove(1)
+					e.clock.Advance(5 * time.Minute)
+					e.drain()
+					e.mail.DropAtMove(1)
+				}
+				e.clock.Advance(5 * time.Minute)
 			case "no move":
 				if results.Items[0].Result != gen.ResultResultMoveNotSupported {
 					t.Fatal("missing MOVE accepted")
@@ -701,6 +740,12 @@ func TestDoneRecovery(t *testing.T) {
 			e.drain()
 			e.clock.Advance(5 * time.Minute)
 			e.drain()
+			if mode == "restore unavailable" {
+				if e.count("SELECT count(*) FROM actions WHERE state='failed' AND error_code='read_restore_failed'") != 1 {
+					t.Fatal("missing read recovery warning")
+				}
+				return
+			}
 			if mode == "disconnect" {
 				e.mails(map[string]int{mailstub.Inbox: 0, mailstub.Archive: 1})
 				c.undo(gen.ResultResultUndoRequested, *results.Items[0].ActionId)

@@ -1440,7 +1440,7 @@ components:
         id: { type: string, format: uuid, description: Action id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71 }
         subject: { type: string, description: Message subject., example: Receipt }
         folder: { type: string, description: Destination., example: Archive }
-        undo_state: { type: string, description: Progress of undo., example: requested }
+        undo_state: { $ref: "#/components/schemas/UndoState" }
     SenderFolder:
       type: object
       description: A sender selected in the inbox scan.
@@ -1471,7 +1471,7 @@ components:
         result:
           type: string
           description: not_open means that the proposal is already decided or gone.
-          enum: [confirmed, dismissed, undo_requested, not_found, not_open, move_not_supported, archive_unknown, action_open, destination_changed, folder_unavailable]
+          enum: [confirmed, dismissed, undo_requested, not_found, not_open, move_not_supported, archive_unknown, action_open, destination_changed, folder_unavailable, mailbox_unavailable, sign_in_failed]
           example: confirmed
     ResultList:
       type: object

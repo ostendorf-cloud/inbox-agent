@@ -560,7 +560,7 @@ func (a *api) GetDay(ctx context.Context, r gen.GetDayRequestObject) (gen.GetDay
 		}
 		items := []gen.Finished{}
 		for _, f := range finished {
-			items = append(items, gen.Finished{Id: f.ID, Folder: f.Folder, Subject: f.Subject, UndoState: f.UndoState})
+			items = append(items, gen.Finished{Id: f.ID, Folder: f.Folder, Subject: f.Subject, UndoState: (*gen.UndoState)(f.UndoState)})
 		}
 		out.Finished = &items
 		counts, err := q.CountDay(ctx, sqlcgen.CountDayParams{UserID: a.user(ctx), FromTime: from, ToTime: to})
