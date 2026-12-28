@@ -123,8 +123,14 @@ VALUES (@id, @user_id, @mailbox_id, @key_kind, lower(btrim(@key_value::text)), @
 ON CONFLICT (user_id, mailbox_id, key_kind, key_value)
 DO UPDATE SET folder = excluded.folder, updated_at = now();
 
--- name: LockDone :one
-SELECT id FROM messages WHERE user_id = @user_id AND id = @id FOR UPDATE;
+-- name: DoneMailboxes :many
+SELECT DISTINCT mailbox_id FROM messages
+WHERE user_id = @user_id AND id = ANY(@ids::uuid[]) AND in_inbox
+ORDER BY mailbox_id LIMIT 100;
+
+-- name: LockDone :exec
+SELECT id FROM messages WHERE user_id = @user_id AND id = ANY(@ids::uuid[])
+ORDER BY id LIMIT 100 FOR UPDATE;
 
 -- name: FinishedDay :many
 SELECT a.id, m.subject, coalesce(a.moved_to, '')::text AS folder, a.undo_state

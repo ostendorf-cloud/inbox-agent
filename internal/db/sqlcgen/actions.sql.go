@@ -243,6 +243,37 @@ func (q *Queries) DismissOpenProposal(ctx context.Context, arg DismissOpenPropos
 	return err
 }
 
+const doneMailboxes = `-- name: DoneMailboxes :many
+SELECT DISTINCT mailbox_id FROM messages
+WHERE user_id = $1 AND id = ANY($2::uuid[]) AND in_inbox
+ORDER BY mailbox_id LIMIT 100
+`
+
+type DoneMailboxesParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
+
+func (q *Queries) DoneMailboxes(ctx context.Context, arg DoneMailboxesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, doneMailboxes, arg.UserID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var mailbox_id uuid.UUID
+		if err := rows.Scan(&mailbox_id); err != nil {
+			return nil, err
+		}
+		items = append(items, mailbox_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dropAutomatic = `-- name: DropAutomatic :exec
 UPDATE actions SET automatic = false, updated_at = now()
 WHERE user_id = $1 AND rule_id = $2 AND state = 'proposed' AND automatic
@@ -555,20 +586,19 @@ func (q *Queries) ListUndo(ctx context.Context, arg ListUndoParams) ([]ListUndoR
 	return items, nil
 }
 
-const lockDone = `-- name: LockDone :one
-SELECT id FROM messages WHERE user_id = $1 AND id = $2 FOR UPDATE
+const lockDone = `-- name: LockDone :exec
+SELECT id FROM messages WHERE user_id = $1 AND id = ANY($2::uuid[])
+ORDER BY id LIMIT 100 FOR UPDATE
 `
 
 type LockDoneParams struct {
 	UserID uuid.UUID
-	ID     uuid.UUID
+	Ids    []uuid.UUID
 }
 
-func (q *Queries) LockDone(ctx context.Context, arg LockDoneParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockDone, arg.UserID, arg.ID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) LockDone(ctx context.Context, arg LockDoneParams) error {
+	_, err := q.db.Exec(ctx, lockDone, arg.UserID, arg.Ids)
+	return err
 }
 
 const releaseAction = `-- name: ReleaseAction :exec

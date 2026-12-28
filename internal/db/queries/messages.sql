@@ -147,8 +147,7 @@ LEFT JOIN LATERAL (
     ORDER BY x.created_at DESC, x.id DESC LIMIT 1
 ) a ON true
 WHERE m.user_id = @user_id AND m.received_at >= @from_time AND m.received_at < @to_time
-  AND (m.in_inbox OR NOT coalesce((SELECT d.is_done_action AND d.state = 'done' FROM actions d
-      WHERE d.user_id = m.user_id AND d.message_id = m.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1), false))
+  AND (m.in_inbox OR NOT coalesce(a.is_done_action AND a.state = 'done', false))
   AND (sqlc.narg('mailbox_id')::uuid IS NULL OR m.mailbox_id = sqlc.narg('mailbox_id'))
   AND (sqlc.narg('list_id')::text IS NULL OR (m.list_id = sqlc.narg('list_id') AND m.state = 'grouped'))
   AND (sqlc.narg('category')::text IS NULL

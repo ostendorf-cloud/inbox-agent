@@ -454,8 +454,7 @@ LEFT JOIN LATERAL (
     ORDER BY x.created_at DESC, x.id DESC LIMIT 1
 ) a ON true
 WHERE m.user_id = $1 AND m.received_at >= $2 AND m.received_at < $3
-  AND (m.in_inbox OR NOT coalesce((SELECT d.is_done_action AND d.state = 'done' FROM actions d
-      WHERE d.user_id = m.user_id AND d.message_id = m.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1), false))
+  AND (m.in_inbox OR NOT coalesce(a.is_done_action AND a.state = 'done', false))
   AND ($4::uuid IS NULL OR m.mailbox_id = $4)
   AND ($5::text IS NULL OR (m.list_id = $5 AND m.state = 'grouped'))
   AND ($6::text IS NULL
