@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"os"
@@ -165,7 +166,7 @@ func (r *reader) model() AI {
 		r.fail("AI_ALLOWED_EMAILS", "want email addresses")
 	}
 	for i, v := range s.AllowedEmails {
-		if !strings.Contains(v, "@") || strings.ContainsAny(v, " \t\n") {
+		if parsed, err := mail.ParseAddress(v); err != nil || parsed.Address != v {
 			r.fail("AI_ALLOWED_EMAILS", "want email addresses")
 		}
 		s.AllowedEmails[i] = strings.ToLower(v)

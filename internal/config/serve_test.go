@@ -143,6 +143,11 @@ func TestLoadServiceRefusesModelSettings(t *testing.T) {
 		{"INBOX_AGENT_AI_MODEL", ""},
 		{"INBOX_AGENT_AI_BASE_URL", "ftp://llm.example.com"},
 		{"INBOX_AGENT_AI_BASE_URL", "https://user:hunter2@llm.example.com"}, //nolint:gosec // Made up.
+		{"INBOX_AGENT_AI_ALLOW_OWN", "hunter2"},
+		{"INBOX_AGENT_AI_ALLOWED_EMAILS", "hunter2@"},
+		{"INBOX_AGENT_AI_DAILY_TOKENS", "-1"},
+		{"INBOX_AGENT_AI_DAILY_TOKENS", "hunter2"},
+		{"INBOX_AGENT_AI_COUNTRY", "hunter2"},
 		{"INBOX_AGENT_AI_DAILY_MESSAGES", "-1"},
 		{"INBOX_AGENT_AI_DAILY_MESSAGES", "many"},
 		{"INBOX_AGENT_AI_REPLY_TIMEOUT", "0s"},

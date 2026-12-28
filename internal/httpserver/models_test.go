@@ -68,6 +68,9 @@ func TestModelApproval(t *testing.T) {
 	c.call("PUT", path, entry, 200, nil)
 	entry.Endpoint = "https://another.example.org/v1"
 	c.call("PUT", path, entry, 400, nil)
+	if strings.Contains(e.logs.String(), key) || strings.Contains(e.logs.String(), entry.Endpoint) {
+		t.Fatal("sensitive settings logged")
+	}
 	c.call("DELETE", path, nil, 200, nil)
 	if state(c).Enabled {
 		t.Fatal("automatic fallback")
