@@ -134,3 +134,12 @@ func TestReplyGoesFirst(t *testing.T) {
 		}
 	})
 }
+
+func TestTruncatedReply(t *testing.T) {
+	t.Parallel()
+	m := &truncated{}
+	_, err := triage.NewWithEffort(m, "low").Reply(t.Context(), triage.ReplyMail{})
+	if !errors.Is(err, ai.ErrAnswer) || m.calls != 1 || m.request.MaxTokens != 800 || m.request.ReasoningEffort != "" {
+		t.Error("a reply used summary settings or retried a cutoff")
+	}
+}

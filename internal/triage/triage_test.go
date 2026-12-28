@@ -112,11 +112,15 @@ func TestProvider(t *testing.T) {
 	}
 }
 
-type truncated struct{ calls int }
+type truncated struct {
+	calls   int
+	request ai.Request
+}
 
 func (*truncated) Model() string { return "test" }
-func (m *truncated) Complete(context.Context, ai.Request) (string, error) {
+func (m *truncated) Complete(_ context.Context, req ai.Request) (string, error) {
 	m.calls++
+	m.request = req
 	return "", ai.ErrTruncated
 }
 
