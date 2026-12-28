@@ -105,9 +105,10 @@ describe.each([
     expect(contrast(theme['primary-foreground']!, hover)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('distinguishes the radio border from its fill', () => {
+  it('keeps input borders and validation errors visible on the blended fill', () => {
     const fill = mode === 'dark' ? over(theme.input!, theme.card!, 0.3) : theme.card!
     expect(contrast(theme.input!, fill)).toBeGreaterThanOrEqual(3)
+    expect(contrast(theme.destructive!, fill)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('defines every token it checks', () => {
