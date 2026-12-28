@@ -13,10 +13,10 @@ WHERE issuer = @issuer AND subject = @subject
 RETURNING id;
 
 -- name: GetUser :one
-SELECT id, email, name, locale, time_zone FROM users WHERE id = @id;
+SELECT id, email, name, locale, time_zone, mark_read_on_done FROM users WHERE id = @id;
 
 -- name: UpdateUserSettings :execrows
-UPDATE users SET locale = @locale, time_zone = @time_zone, updated_at = now() WHERE id = @id;
+UPDATE users SET mark_read_on_done = coalesce(sqlc.narg(mark_read_on_done)::boolean, mark_read_on_done), locale = @locale, time_zone = @time_zone, updated_at = now() WHERE id = @id;
 
 -- name: DeleteUser :exec
 DELETE FROM users WHERE id = @id;

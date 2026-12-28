@@ -344,3 +344,141 @@ test.describe('a refused summary request', () => {
     await expect(button).toBeEnabled()
   })
 })
+
+test('Done uses the focused row and Undo survives a reload', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const invoice = page.getByRole('link', { name: 'Invoice 42' })
+  await expect(page.getByText(/No reply detected/)).toBeVisible()
+  await invoice.press('d')
+  await expect(invoice).toHaveCount(0)
+  await page.reload()
+  await page.getByRole('button', { name: 'Undo for Invoice 42' }).click()
+  await expect(invoice).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Select Invoice 42' }).click()
+  await group(page, /^Needs you/)
+    .getByRole('checkbox')
+    .last()
+    .click()
+  await expect(page.getByText('Invoices (1)', { exact: true })).toBeVisible()
+  await expect(page.getByText('Archive (1)', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Done (2)', exact: true }).click()
+  await expect(invoice).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo all', exact: true }).click()
+  await expect(invoice).toBeVisible()
+})
+
+test('Done keeps a refused message selected and refreshes its destination', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const invoice = page.getByRole('checkbox', { name: 'Select Invoice 42' })
+  await invoice.click()
+  await group(page, /^Needs you/)
+    .getByRole('checkbox')
+    .last()
+    .click()
+  await request.post(apiOrigin + '/__mock/change-folder')
+  await page.getByRole('button', { name: 'Done (2)', exact: true }).click()
+  await expect(page.getByText('Travel (1)', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Invoice 42 · The destination changed/)).toBeVisible()
+  await expect(invoice).toBeChecked()
+  await page.getByRole('button', { name: 'Done (1)', exact: true }).click()
+  await expect(invoice).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Done', exact: true })).toBeVisible()
+})
+
+test('Done in German on a phone and the read setting', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/de-DE/settings')
+  const toggle = page.getByRole('switch', { name: 'Beim Erledigen als gelesen markieren' })
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await page.reload()
+  await expect(toggle).not.toBeChecked()
+  await page.goto('/de-DE')
+  const invoice = page.getByRole('link', { name: 'Invoice 42' })
+  await invoice.click()
+  await expect(page.getByRole('button', { name: 'Erledigt, nach Invoices' })).toBeVisible()
+  await page.goto('/de-DE')
+  await invoice.evaluate((el) => {
+    for (const [type, x, y] of [
+      ['touchstart', 10, 10],
+      ['touchend', 150, 15],
+    ] as const) {
+      const touch = new Touch({ identifier: 1, target: el, clientX: x, clientY: y })
+      el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: [touch], changedTouches: [touch] }))
+    }
+  })
+  await expect(invoice).toHaveCount(0)
+})
+
+async function selectCollapsedList(page: Page, request: APIRequestContext) {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const automatic = group(page, /^Automatic messages/)
+  const list = automatic
+    .getByRole('listitem')
+    .filter({ has: page.locator('button[aria-expanded]').filter({ hasText: longList }) })
+  await list.getByRole('button', { name: 'Select all for Done' }).click()
+  await expect(page.getByText('Archive (230)', { exact: true })).toBeVisible()
+}
+
+test('Done drops missing and filed messages and keeps unreachable ones', async ({ page, request }) => {
+  await selectCollapsedList(page, request)
+  await page.route('**/v1/actions', (route) => {
+    const ids: string[] = route.request().postDataJSON().message_ids
+    return route.fulfill({
+      json: {
+        items: ids.map((id, index) => ({
+          id,
+          result: ['not_found', 'not_open'][index] ?? 'mailbox_unavailable',
+        })),
+      },
+    })
+  })
+  await page.getByRole('button', { name: 'Done (230)', exact: true }).click()
+  await expect(page.getByText('Archive (224)', { exact: true })).toBeVisible()
+  await expect(page.getByText('3 messages no longer exist.')).toBeVisible()
+  await expect(page.getByText('3 messages have left the inbox.')).toBeVisible()
+  await expect(page.getByText(/The mailbox is not reachable/)).toContainText('224 messages')
+})
+
+test('Done retries a collapsed list with one notice across batches', async ({ page, request }) => {
+  await selectCollapsedList(page, request)
+  await request.post(apiOrigin + '/__mock/change-list-folder')
+  const finish = page.getByRole('button', { name: 'Done (230)', exact: true })
+  await finish.click()
+  await expect(page.getByText('Travel (230)', { exact: true })).toBeVisible()
+  const notice = page.getByText(/The destination changed/)
+  await expect(notice).toHaveCount(1)
+  await expect(notice).toContainText('230 messages')
+  await finish.click()
+  await expect(page.getByRole('button', { name: 'Clear selection' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Done', exact: true })).toBeVisible()
+})
+
+test('Done counts the whole list and canceling folder creation leaves mail alone', async ({
+  page,
+  request,
+}) => {
+  await selectCollapsedList(page, request)
+  await page.getByRole('button', { name: 'Clear selection' }).click()
+  const invoice = group(page, /^Needs you/)
+    .getByRole('listitem')
+    .filter({ hasText: 'Invoice 42' })
+  await invoice.getByRole('button', { name: 'Choose folder' }).click()
+  await invoice.getByRole('button', { name: 'New folder' }).click()
+  await expect(invoice.getByLabel('Name of the new folder')).toHaveValue('Jamie')
+  await invoice.getByRole('button', { name: 'Cancel' }).click()
+  expect(
+    (await calls(request)).filter((c) => c.path.endsWith('/folders') || c.path === '/v1/actions'),
+  ).toEqual([])
+  await invoice.getByLabel('Folder', { exact: true }).selectOption('Travel')
+  await invoice.getByRole('checkbox', { name: /Remember for/ }).click()
+  await invoice.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(invoice).toHaveCount(0)
+  expect((await calls(request)).find((c) => c.path === '/v1/actions')?.body).toMatchObject({
+    done: [{ folder: 'Travel', override: true, remember: true }],
+  })
+})

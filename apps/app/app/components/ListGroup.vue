@@ -29,6 +29,7 @@ function confirmAll() {
     return { kind: 'confirm', ...openProposals(messages) }
   }, t('bulk.nothingOpen'))
 }
+const { select } = useDoneSelection()
 </script>
 
 <template>
@@ -59,6 +60,14 @@ function confirmAll() {
         </button>
       </h3>
       <div v-if="list.in_inbox > 0" class="flex flex-wrap gap-2">
+        <UiButton
+          v-if="list.in_inbox > 0"
+          size="sm"
+          variant="outline"
+          class="max-md:h-11"
+          @click="select(date, [{ list_id: list.list_id }])"
+          >{{ t('done.selectGroup') }}</UiButton
+        >
         <UiButton
           v-if="list.open_proposals > 0"
           size="sm"

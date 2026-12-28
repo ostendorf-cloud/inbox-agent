@@ -218,7 +218,11 @@ export interface paths {
          */
         get: operations["listSenders"];
         put?: never;
-        post?: never;
+        /**
+         * Remember selected Done folders
+         * @description Saves choices for later clicks without moving mail.
+         */
+        post: operations["saveSenderFolders"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1177,6 +1181,11 @@ export interface components {
         /** @description The signed-in person. */
         Me: {
             /**
+             * @description Mark mail read on Done.
+             * @example true
+             */
+            mark_read_on_done?: boolean;
+            /**
              * Format: uuid
              * @description The id.
              * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
@@ -1211,6 +1220,11 @@ export interface components {
         };
         /** @description The settings to change. */
         MeUpdate: {
+            /**
+             * @description Mark mail read on Done.
+             * @example true
+             */
+            mark_read_on_done?: boolean;
             locale?: components["schemas"]["Locale"];
             /**
              * @description An IANA time zone.
@@ -1373,6 +1387,16 @@ export interface components {
         /** @description A folder of a mailbox. */
         Folder: {
             /**
+             * @description Hierarchy separator or empty for flat folders.
+             * @example /
+             */
+            separator?: string;
+            /**
+             * @description Server marks it as junk.
+             * @example false
+             */
+            junk?: boolean;
+            /**
              * @description The name at the server.
              * @example Archive
              */
@@ -1473,6 +1497,8 @@ export interface components {
         };
         /** @description One day. */
         Day: {
+            /** @description Done moves for this day. */
+            finished?: components["schemas"]["Finished"][];
             /**
              * Format: date
              * @description The day.
@@ -1525,6 +1551,11 @@ export interface components {
         ActionState: "proposed" | "confirmed" | "done" | "failed" | "dismissed" | "obsolete";
         /** @description An action on a message. */
         Action: {
+            /**
+             * @description Move requested with Done.
+             * @example true
+             */
+            is_done_action?: boolean;
             /**
              * Format: uuid
              * @description The id.
@@ -1583,6 +1614,8 @@ export interface components {
         };
         /** @description One action for several messages. */
         ActionsCreate: {
+            /** @description For Done use move with one choice per message in order. */
+            done?: components["schemas"]["DoneChoice"][];
             /**
              * @description The messages.
              * @example [
@@ -1596,6 +1629,92 @@ export interface components {
              * @example Invoices
              */
             target_folder?: string;
+        };
+        /** @description Expected destination or an explicit replacement. */
+        DoneChoice: {
+            /**
+             * @description Destination.
+             * @example Archive
+             */
+            folder: string;
+            /**
+             * @description Explicit picker choice.
+             * @example false
+             */
+            override?: boolean;
+            /**
+             * @description Remember the picker choice.
+             * @example false
+             */
+            remember?: boolean;
+        };
+        /** @description Current destination for Done. */
+        Done: {
+            /**
+             * @description Mailbox supports MOVE.
+             * @example true
+             */
+            move_supported?: boolean;
+            /**
+             * @description Configured archive.
+             * @example Archive
+             */
+            archive_folder?: string;
+            /**
+             * @description Destination.
+             * @example Archive
+             */
+            folder: string;
+            /**
+             * @description How the folder was chosen.
+             * @example rule
+             * @enum {string}
+             */
+            source: "rule" | "list" | "sender" | "archive";
+            /**
+             * @description A destination is configured and MOVE supported. Checked live before submission.
+             * @example true
+             */
+            available: boolean;
+            /**
+             * @description No reply detected for mail needing attention.
+             * @example false
+             */
+            warning: boolean;
+        };
+        /** @description A completed Done action. */
+        Finished: {
+            /**
+             * Format: uuid
+             * @description Action id.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
+             */
+            id: string;
+            /**
+             * @description Message subject.
+             * @example Receipt
+             */
+            subject: string;
+            /**
+             * @description Destination.
+             * @example Archive
+             */
+            folder: string;
+            undo_state?: components["schemas"]["UndoState"];
+        };
+        /** @description A sender selected in the inbox scan. */
+        SenderFolder: {
+            /**
+             * Format: uuid
+             * @description Sender id.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
+             */
+            id: string;
+            /**
+             * @description Destination.
+             * @example Archive
+             */
+            folder: string;
         };
         /** @description Proposals. */
         ActionIDs: {
@@ -1611,6 +1730,13 @@ export interface components {
         Result: {
             /**
              * Format: uuid
+             * @description Confirmed action.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
+             */
+            action_id?: string;
+            done?: components["schemas"]["Done"];
+            /**
+             * Format: uuid
              * @description The id of the request.
              * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
              */
@@ -1620,7 +1746,7 @@ export interface components {
              * @example confirmed
              * @enum {string}
              */
-            result: "confirmed" | "dismissed" | "undo_requested" | "not_found" | "not_open" | "move_not_supported" | "archive_unknown" | "action_open";
+            result: "confirmed" | "dismissed" | "undo_requested" | "not_found" | "not_open" | "move_not_supported" | "archive_unknown" | "action_open" | "destination_changed" | "folder_unavailable" | "mailbox_unavailable" | "sign_in_failed";
         };
         /** @description One result per id. */
         ResultList: {
@@ -1635,6 +1761,7 @@ export interface components {
         MessageState: "pending" | "summarized" | "failed" | "grouped" | "ruled";
         /** @description What is stored about a mail. */
         Message: {
+            done?: components["schemas"]["Done"];
             /**
              * Format: uuid
              * @description The id.
@@ -2087,6 +2214,11 @@ export interface components {
         };
         /** @description The mails of one address in the inbox, at the time of the scan. */
         Sender: {
+            /**
+             * @description Remembered Done folder.
+             * @example Invoices
+             */
+            done_folder?: string;
             /**
              * Format: uuid
              * @description The id, which changes with the next scan.
@@ -2886,6 +3018,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SenderPage"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    saveSenderFolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SenderFolder"][];
+            };
+        };
+        responses: {
+            /** @description Choices saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

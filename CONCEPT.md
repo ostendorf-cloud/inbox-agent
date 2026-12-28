@@ -16,6 +16,7 @@ People who get many mails, much of it from programs, and who run the service the
 - Shows the mail of one mailing list as one group with its number.
 - Proposes to archive a mail, to move it into a folder the person chose, or to mark it as read. The action runs after a click, or by a rule the person switched on.
 - Archives or marks a whole group at once.
+- Shows where Done will move a mail. The person can choose another folder, remember it for a sender or list, and undo the move. A remembered folder applies only when the person uses Done.
 - Shows the text of a mail, read from the mail server at that moment.
 - Reads the whole inbox after a click and shows which senders fill it, with the address to unsubscribe where a mail names one.
 - Archives, moves, marks as read or deletes all mail of a sender, or all mail older than a date. It first shows the number and a sample, and runs after a click.
@@ -40,6 +41,7 @@ People who get many mails, much of it from programs, and who run the service the
 ## Basics
 
 - The mail server stays the only home of the mail. What is stored is derived data, for 90 days. [Why](decisions/0001-keep-derived-data-only.md).
+- Remembered folders stay until replaced or the mailbox is removed.
 - Rules stay until they are deleted, because the person wrote them.
 - Suggestions are counted by code, not by the model, and apply only after a click.
 - A model reads mail written by strangers. Its answer is checked and only ever becomes a proposal.

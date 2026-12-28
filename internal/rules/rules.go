@@ -262,3 +262,19 @@ func Normalize(r Rule) (Rule, error) {
 	}
 	return r, nil
 }
+
+// DoneFolder looks past matching rules that do not name a destination.
+func DoneFolder(sorting []Rule, m Mail, list, sender, archive string) (folder, source string) {
+	for _, r := range sorting {
+		if r.Action == Move && r.Folder != "" && r.matches(m) {
+			return r.Folder, "rule"
+		}
+	}
+	if list != "" {
+		return list, "list"
+	}
+	if sender != "" {
+		return sender, "sender"
+	}
+	return archive, "archive"
+}

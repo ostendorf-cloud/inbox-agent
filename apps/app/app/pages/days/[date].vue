@@ -25,7 +25,7 @@ const total = computed(() => Object.values(day.value?.counts ?? {}).reduce((sum,
 const connected = computed(() => (day.value?.mailboxes.length ?? 0) > 0)
 const status = computed(() =>
   day.value
-    ? connected.value && total.value > 0
+    ? connected.value && (total.value > 0 || day.value.finished?.length)
       ? 'content'
       : 'empty'
     : query.status.value === 'error'
@@ -49,6 +49,9 @@ const openLists = computed({
 
 const listsOf = (group: Group) => (group === 'automated' ? day.value?.lists : undefined)
 const link = (value: string) => localePath(`/days/${value}`)
+const selected = reactive(new Map<string, import('@inbox-agent/api-client').Message>())
+provide(doneSelection, selected)
+watch(date, () => selected.clear())
 </script>
 
 <template>
@@ -105,6 +108,8 @@ const link = (value: string) => localePath(`/days/${value}`)
       {{ t('day.modelNote') }}
     </p>
     <div class="flex flex-col gap-10">
+      <DoneSelection />
+      <DoneHistory v-if="day?.finished?.length" :items="day.finished" />
       <AutomaticSection v-if="day && day.automatic.length > 0" :date="date" :entries="day.automatic" />
       <MessageGroup
         v-for="group in shown"

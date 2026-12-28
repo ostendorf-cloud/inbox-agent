@@ -662,5 +662,29 @@
     "show": "Mails anzeigen",
     "hide": "Mails ausblenden",
     "undoneAll": "Bei dieser Regel gibt es nichts mehr rückgängig zu machen."
+  },
+  "done": {
+    "into": "Erledigt, nach {folder}",
+    "submit": "Als erledigt markieren",
+    "warning": "Keine Antwort erkannt. Vielleicht hat dein Mailprogramm die Antwort nicht markiert.",
+    "unavailable": "Wähle einen anderen Ordner. Dieses Ziel ist nicht verfügbar.",
+    "pick": "Ordner wählen",
+    "remember": "Für {owner} merken",
+    "history": "Erledigt",
+    "notOpen": "{count} Mail ist nicht mehr im Posteingang. | {count} Mails sind nicht mehr im Posteingang.",
+    "refused": "{subject} · {reason}",
+    "changed": "Das Ziel hat sich geändert. Prüfe den Ordner und versuche es erneut.",
+    "restore": "Verschieben fehlgeschlagen. Prüfe, ob die Mail noch ungelesen ist.",
+    "count": "{folder} ({count})",
+    "finish": "Erledigt ({count})",
+    "clear": "Auswahl aufheben",
+    "select": "{subject} auswählen",
+    "selectGroup": "Alle zum Erledigen auswählen",
+    "save": "Gewählte Ordner speichern ({count})",
+    "saved": "Ordner für künftige Klicks auf Erledigt gespeichert.",
+    "setup": "Ordner für häufige Absender wählen",
+    "setupHint": "Wähle Absender aus der letzten Posteingangsanalyse. Die Auswahl gilt beim nächsten Klick auf Erledigt. Speichern verschiebt keine Mail und aktiviert keine Regel.",
+    "cancel": "Abbrechen",
+    "read": "Beim Erledigen als gelesen markieren"
   }
 }

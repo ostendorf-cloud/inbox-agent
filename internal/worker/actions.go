@@ -18,6 +18,8 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
 )
 
+var errEndConnection = errors.New("end action connection")
+
 const (
 	// actionsPerConnection is the most actions one connection carries out.
 	actionsPerConnection = 500
@@ -101,7 +103,7 @@ func (w *Worker) ActNext(ctx context.Context) (bool, error) {
 
 // reached drops errUnreachable, which is handled and no failure of the server.
 func reached(err error) error {
-	if errors.Is(err, errUnreachable) {
+	if errors.Is(err, errUnreachable) || errors.Is(err, errEndConnection) {
 		return nil
 	}
 	return err
@@ -148,8 +150,55 @@ func (w *Worker) pause(ctx context.Context, c claim, until *time.Time) error {
 	})
 }
 
+// restoreUnread uses the first attempt's snapshot. The previous connection
+// may have closed during MOVE, so verify the original inbox UID on a fresh one.
+func (w *Worker) restoreUnread(ctx context.Context, c claim) error {
+	a, err := db.InUser(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) (sqlcgen.GetActionRow, error) {
+		return q.GetAction(ctx, sqlcgen.GetActionParams{UserID: c.UserID, ID: c.ID})
+	})
+	if err != nil || a.State != "confirmed" || !a.IsDoneAction || !a.AlsoMarkRead || !deref(a.WasUnread) {
+		return err
+	}
+	m, err := db.InUser(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) (sqlcgen.GetMessageRow, error) {
+		return q.GetMessage(ctx, sqlcgen.GetMessageParams{UserID: c.UserID, ID: a.MessageID})
+	})
+	if err != nil {
+		return err
+	}
+	box, _, err := w.load(ctx, c.UserID, c.MailboxID)
+	if err != nil {
+		return err
+	}
+	session, inbox, err := w.open(ctx, box, false)
+	if err != nil {
+		return err
+	}
+	defer session.Close()
+	if int64(inbox.UIDValidity) != m.UidValidity {
+		return mailbox.ErrGone
+	}
+	uid := uint32(m.Uid) //nolint:gosec // A UID has 32 bits.
+	seen, err := session.Verify(uid, m.MessageIDHash)
+	if err != nil {
+		return err
+	}
+	if seen {
+		if err := session.MarkUnread([]uint32{uid}); err != nil {
+			return err
+		}
+	}
+	return db.InUserTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+		return q.SetMessagesSeen(ctx, sqlcgen.SetMessagesSeenParams{UserID: c.UserID, Ids: []uuid.UUID{m.ID}, Seen: false})
+	})
+}
+
 // finish stores how an action ended. extra runs in the same transaction.
 func (w *Worker) finish(ctx context.Context, c claim, state, code string, extra func(*sqlcgen.Queries) error) error {
+	if state == "failed" {
+		if err := w.restoreUnread(ctx, c); err != nil {
+			code = "read_restore_failed"
+		}
+	}
 	// A change in the mailbox is stored also when the shutdown began meanwhile.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
@@ -182,6 +231,7 @@ func (w *Worker) act(ctx context.Context, session *mailbox.Session, inbox mailbo
 	var action sqlcgen.GetActionRow
 	var message sqlcgen.GetMessageRow
 	switchedOff := false
+	changed := false
 	err := db.InUserTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
 		var err error
 		if action, err = q.GetAction(ctx, sqlcgen.GetActionParams{UserID: c.UserID, ID: c.ID}); err != nil {
@@ -201,6 +251,14 @@ func (w *Worker) act(ctx context.Context, session *mailbox.Session, inbox mailbo
 			}
 		}
 		message, err = q.GetMessage(ctx, sqlcgen.GetMessageParams{UserID: c.UserID, ID: action.MessageID})
+		if err == nil && action.IsDoneAction && !action.DoneOverride && action.MovedTo == nil {
+			sorting, e := LoadRules(ctx, q, c.UserID)
+			if e != nil {
+				return e
+			}
+			folder, _ := Destination(sorting, message)
+			changed = folder != deref(action.TargetFolder)
+		}
 		return err
 	})
 	if db.IsNoRows(err) {
@@ -209,7 +267,15 @@ func (w *Worker) act(ctx context.Context, session *mailbox.Session, inbox mailbo
 	if err != nil || switchedOff || action.State != "confirmed" {
 		return action.Automatic, err
 	}
-	return action.Automatic, w.change(ctx, session, inbox, box, c, action, message, folders)
+	if changed {
+		return false, w.finish(ctx, c, "failed", "destination_changed", nil)
+	}
+	err = w.change(ctx, session, inbox, box, c, action, message, folders)
+	if action.IsDoneAction && action.MovedTo != nil && err == nil {
+		// Recovery can select the destination. End this connection before claiming more inbox work.
+		return false, errEndConnection
+	}
+	return action.Automatic, err
 }
 
 // change does what an action says in the mailbox and stores how it ended.
@@ -247,6 +313,20 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 	}
 	// An earlier attempt got as far as the move: the connection ended after the server did it.
 	gone := func() error {
+		if action.IsDoneAction && action.MovedTo != nil {
+			if _, err := session.SelectFolder(*action.MovedTo, true); err != nil {
+				return w.give(ctx, c, err)
+			}
+			matches := 0
+			err := session.Find([][]byte{message.MessageIDHash, message.MessageIDHash}, func(batch []mailbox.Found) error { matches += len(batch); return nil })
+			if err != nil {
+				return w.give(ctx, c, err)
+			}
+			if matches == 1 {
+				return w.finish(ctx, c, "done", "", done)
+			}
+			return w.finish(ctx, c, "failed", "message_gone", nil)
+		}
 		if action.Automatic && action.MovedTo != nil {
 			return w.finish(ctx, c, "done", "", done)
 		}
@@ -264,11 +344,14 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 		return w.give(ctx, c, err)
 	}
 	// Without a click nothing goes where the server may delete it by itself.
-	if action.Automatic && target != nil {
+	if (action.Automatic || action.IsDoneAction) && target != nil {
 		if *folders == nil {
 			if *folders, err = session.Folders(); err != nil {
 				return w.give(ctx, c, err)
 			}
+		}
+		if action.IsDoneAction && !mailbox.CanFile(*folders, *target) {
+			return w.finish(ctx, c, "failed", "folder_unavailable", nil)
 		}
 		if mailbox.TrashOrJunk(*folders, *target) {
 			return w.finish(ctx, c, "failed", CodeFolderNotAllowed, nil)

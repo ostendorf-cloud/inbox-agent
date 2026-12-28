@@ -76,15 +76,16 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, name, locale, time_zone FROM users WHERE id = $1
+SELECT id, email, name, locale, time_zone, mark_read_on_done FROM users WHERE id = $1
 `
 
 type GetUserRow struct {
-	ID       uuid.UUID
-	Email    string
-	Name     string
-	Locale   string
-	TimeZone string
+	ID             uuid.UUID
+	Email          string
+	Name           string
+	Locale         string
+	TimeZone       string
+	MarkReadOnDone bool
 }
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (GetUserRow, error) {
@@ -96,6 +97,7 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (GetUserRow, error)
 		&i.Name,
 		&i.Locale,
 		&i.TimeZone,
+		&i.MarkReadOnDone,
 	)
 	return i, err
 }
@@ -254,17 +256,23 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (uuid.UU
 }
 
 const updateUserSettings = `-- name: UpdateUserSettings :execrows
-UPDATE users SET locale = $1, time_zone = $2, updated_at = now() WHERE id = $3
+UPDATE users SET mark_read_on_done = coalesce($1::boolean, mark_read_on_done), locale = $2, time_zone = $3, updated_at = now() WHERE id = $4
 `
 
 type UpdateUserSettingsParams struct {
-	Locale   string
-	TimeZone string
-	ID       uuid.UUID
+	MarkReadOnDone *bool
+	Locale         string
+	TimeZone       string
+	ID             uuid.UUID
 }
 
 func (q *Queries) UpdateUserSettings(ctx context.Context, arg UpdateUserSettingsParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateUserSettings, arg.Locale, arg.TimeZone, arg.ID)
+	result, err := q.db.Exec(ctx, updateUserSettings,
+		arg.MarkReadOnDone,
+		arg.Locale,
+		arg.TimeZone,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

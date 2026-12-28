@@ -243,6 +243,37 @@ func (q *Queries) DismissOpenProposal(ctx context.Context, arg DismissOpenPropos
 	return err
 }
 
+const doneMailboxes = `-- name: DoneMailboxes :many
+SELECT DISTINCT mailbox_id FROM messages
+WHERE user_id = $1 AND id = ANY($2::uuid[]) AND in_inbox
+ORDER BY mailbox_id LIMIT 100
+`
+
+type DoneMailboxesParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
+
+func (q *Queries) DoneMailboxes(ctx context.Context, arg DoneMailboxesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, doneMailboxes, arg.UserID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var mailbox_id uuid.UUID
+		if err := rows.Scan(&mailbox_id); err != nil {
+			return nil, err
+		}
+		items = append(items, mailbox_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dropAutomatic = `-- name: DropAutomatic :exec
 UPDATE actions SET automatic = false, updated_at = now()
 WHERE user_id = $1 AND rule_id = $2 AND state = 'proposed' AND automatic
@@ -326,9 +357,57 @@ func (q *Queries) FinishUndo(ctx context.Context, arg FinishUndoParams) error {
 	return err
 }
 
+const finishedDay = `-- name: FinishedDay :many
+SELECT a.id, m.subject, coalesce(a.moved_to, '')::text AS folder, a.undo_state
+FROM messages m JOIN actions a ON a.user_id = m.user_id AND a.message_id = m.id
+WHERE m.user_id = $1 AND m.received_at >= $2 AND m.received_at < $3
+ AND NOT m.in_inbox AND a.is_done_action AND a.state = 'done'
+ AND NOT EXISTS (SELECT 1 FROM actions n WHERE n.user_id = a.user_id AND n.message_id = a.message_id
+                  AND (n.created_at, n.id) > (a.created_at, a.id))
+ORDER BY a.finished_at DESC, a.id DESC LIMIT 500
+`
+
+type FinishedDayParams struct {
+	UserID   uuid.UUID
+	FromTime time.Time
+	ToTime   time.Time
+}
+
+type FinishedDayRow struct {
+	ID        uuid.UUID
+	Subject   string
+	Folder    string
+	UndoState *string
+}
+
+func (q *Queries) FinishedDay(ctx context.Context, arg FinishedDayParams) ([]FinishedDayRow, error) {
+	rows, err := q.db.Query(ctx, finishedDay, arg.UserID, arg.FromTime, arg.ToTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FinishedDayRow{}
+	for rows.Next() {
+		var i FinishedDayRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Subject,
+			&i.Folder,
+			&i.UndoState,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAction = `-- name: GetAction :one
 SELECT id, message_id, kind, target_folder, proposed_by, state, attempts, error_code, rule_id, automatic, also_mark_read,
-       was_unread, moved_to, undo_state
+       was_unread, moved_to, undo_state, is_done_action, done_override
 FROM actions WHERE user_id = $1 AND id = $2
 `
 
@@ -352,6 +431,8 @@ type GetActionRow struct {
 	WasUnread    *bool
 	MovedTo      *string
 	UndoState    *string
+	IsDoneAction bool
+	DoneOverride bool
 }
 
 func (q *Queries) GetAction(ctx context.Context, arg GetActionParams) (GetActionRow, error) {
@@ -372,14 +453,16 @@ func (q *Queries) GetAction(ctx context.Context, arg GetActionParams) (GetAction
 		&i.WasUnread,
 		&i.MovedTo,
 		&i.UndoState,
+		&i.IsDoneAction,
+		&i.DoneOverride,
 	)
 	return i, err
 }
 
 const insertAction = `-- name: InsertAction :execrows
 
-INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 ON CONFLICT (message_id) WHERE state IN ('proposed', 'confirmed') DO NOTHING
 `
 
@@ -396,6 +479,8 @@ type InsertActionParams struct {
 	RuleID       *uuid.UUID
 	Automatic    bool
 	AlsoMarkRead bool
+	IsDoneAction bool
+	DoneOverride bool
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -414,6 +499,8 @@ func (q *Queries) InsertAction(ctx context.Context, arg InsertActionParams) (int
 		arg.RuleID,
 		arg.Automatic,
 		arg.AlsoMarkRead,
+		arg.IsDoneAction,
+		arg.DoneOverride,
 	)
 	if err != nil {
 		return 0, err
@@ -446,7 +533,7 @@ func (q *Queries) LeaseUndo(ctx context.Context, arg LeaseUndoParams) error {
 }
 
 const listUndo = `-- name: ListUndo :many
-SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, m.message_id_hash
+SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, a.is_done_action, m.message_id_hash
 FROM actions a JOIN messages m ON m.id = a.message_id AND m.user_id = a.user_id
 WHERE a.user_id = $1 AND a.id = ANY($2::uuid[]) AND a.undo_state = 'requested'
 ORDER BY a.id LIMIT 500
@@ -465,6 +552,7 @@ type ListUndoRow struct {
 	MovedTo       *string
 	WasUnread     *bool
 	UndoAttempts  int32
+	IsDoneAction  bool
 	MessageIDHash []byte
 }
 
@@ -485,6 +573,7 @@ func (q *Queries) ListUndo(ctx context.Context, arg ListUndoParams) ([]ListUndoR
 			&i.MovedTo,
 			&i.WasUnread,
 			&i.UndoAttempts,
+			&i.IsDoneAction,
 			&i.MessageIDHash,
 		); err != nil {
 			return nil, err
@@ -495,6 +584,21 @@ func (q *Queries) ListUndo(ctx context.Context, arg ListUndoParams) ([]ListUndoR
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockDone = `-- name: LockDone :exec
+SELECT id FROM messages WHERE user_id = $1 AND id = ANY($2::uuid[])
+ORDER BY id LIMIT 100 FOR UPDATE
+`
+
+type LockDoneParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
+
+func (q *Queries) LockDone(ctx context.Context, arg LockDoneParams) error {
+	_, err := q.db.Exec(ctx, lockDone, arg.UserID, arg.Ids)
+	return err
 }
 
 const releaseAction = `-- name: ReleaseAction :exec
@@ -518,7 +622,7 @@ UPDATE actions AS a SET undo_state = 'requested', undo_requested_at = $1::timest
        undo_lease_expires_at = NULL, undo_attempts = 0, undo_error_code = NULL, updated_at = now()
 FROM messages m
 WHERE a.user_id = $2 AND a.id = $3 AND m.id = a.message_id AND m.user_id = a.user_id
-  AND a.automatic AND a.state = 'done' AND (a.undo_state IS NULL OR a.undo_state = 'failed')
+  AND (a.automatic OR a.is_done_action) AND a.state = 'done' AND (a.undo_state IS NULL OR a.undo_state = 'failed')
   AND (a.kind = 'mark_read' OR NOT m.in_inbox)
   AND NOT EXISTS (SELECT 1 FROM actions n WHERE n.user_id = a.user_id AND n.message_id = a.message_id
                   AND (n.created_at, n.id) > (a.created_at, a.id))
@@ -530,7 +634,7 @@ type RequestUndoParams struct {
 	ID     uuid.UUID
 }
 
-// Only what a rule did by itself, as long as it is the latest action of the mail. A moved mail that
+// Done or what a rule did by itself, as long as it is the latest action of the mail. A moved mail that
 // is back in the inbox has nothing to undo.
 func (q *Queries) RequestUndo(ctx context.Context, arg RequestUndoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, requestUndo, arg.Now, arg.UserID, arg.ID)
@@ -574,6 +678,34 @@ func (q *Queries) RequeueAutomatic(ctx context.Context, arg RequeueAutomaticPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveDoneFolder = `-- name: SaveDoneFolder :exec
+INSERT INTO done_folders (id, user_id, mailbox_id, key_kind, key_value, folder)
+VALUES ($1, $2, $3, $4, lower(btrim($5::text)), $6)
+ON CONFLICT (user_id, mailbox_id, key_kind, key_value)
+DO UPDATE SET folder = excluded.folder, updated_at = now()
+`
+
+type SaveDoneFolderParams struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	MailboxID uuid.UUID
+	KeyKind   string
+	KeyValue  string
+	Folder    string
+}
+
+func (q *Queries) SaveDoneFolder(ctx context.Context, arg SaveDoneFolderParams) error {
+	_, err := q.db.Exec(ctx, saveDoneFolder,
+		arg.ID,
+		arg.UserID,
+		arg.MailboxID,
+		arg.KeyKind,
+		arg.KeyValue,
+		arg.Folder,
+	)
+	return err
 }
 
 const startChange = `-- name: StartChange :exec

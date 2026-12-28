@@ -293,21 +293,30 @@ func (w *Worker) release(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Ma
 }
 
 // apply stores what changed elsewhere: mails that left the inbox or were read.
-func apply(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, validity int64, seen map[uint32]bool) error {
+func apply(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, validity int64, seen map[uint32]mailbox.Flags) error {
 	known, err := q.ListInboxMessages(ctx, sqlcgen.ListInboxMessagesParams{UserID: box.UserID, MailboxID: box.ID, UidValidity: validity})
 	if err != nil {
 		return err
 	}
+	answers := map[bool][]uuid.UUID{}
 	var read, unread, gone []uuid.UUID
 	for _, m := range known {
-		isSeen, there := seen[uint32(m.Uid)] //nolint:gosec // A UID has 32 bits.
+		flags, there := seen[uint32(m.Uid)] //nolint:gosec // A UID has 32 bits.
+		if there && flags.Answered != m.Answered {
+			answers[flags.Answered] = append(answers[flags.Answered], m.ID)
+		}
 		switch {
 		case !there:
 			gone = append(gone, m.ID)
-		case isSeen && !m.Seen:
+		case flags.Seen && !m.Seen:
 			read = append(read, m.ID)
-		case !isSeen && m.Seen:
+		case !flags.Seen && m.Seen:
 			unread = append(unread, m.ID)
+		}
+	}
+	for v, ids := range answers {
+		if err := q.SetAnswered(ctx, sqlcgen.SetAnsweredParams{UserID: box.UserID, Ids: ids, Answered: v}); err != nil {
+			return err
 		}
 	}
 	if len(read) > 0 {
@@ -434,7 +443,7 @@ func (w *Worker) add(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbo
 	n, err := q.InsertMessage(ctx, sqlcgen.InsertMessageParams{
 		ID: id, UserID: box.UserID, MailboxID: box.ID, UidValidity: validity, Uid: int64(h.UID),
 		MessageIDHash: h.MessageIDHash, SenderName: h.SenderName, SenderAddress: h.SenderAddress, Subject: h.Subject,
-		ReceivedAt: h.ReceivedAt, Seen: h.Seen, ListID: h.ListID, GithubReason: h.GitHubReason, GithubKind: h.GitHubKind,
+		ReceivedAt: h.ReceivedAt, Answered: h.Answered, Seen: h.Seen, ListID: h.ListID, GithubReason: h.GitHubReason, GithubKind: h.GitHubKind,
 		Recipients: h.Recipients, Automated: h.Automated, State: out.State, Category: category, RuleID: ruleID, CreatedAt: now,
 	})
 	if err != nil || n == 0 {

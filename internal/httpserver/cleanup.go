@@ -189,7 +189,7 @@ func (a *api) ListSenders(ctx context.Context, r gen.ListSendersRequestObject) (
 	}
 	for _, s := range rows {
 		out.Items = append(out.Items, gen.Sender{
-			Id: s.ID, SenderName: s.SenderName, SenderAddress: s.SenderAddress, Total: int(s.Total), Unread: int(s.Unread),
+			DoneFolder: optional(s.DoneFolder), Id: s.ID, SenderName: s.SenderName, SenderAddress: s.SenderAddress, Total: int(s.Total), Unread: int(s.Unread),
 			Oldest: s.Oldest, Newest: s.Newest, Unsubscribable: s.Unsubscribable,
 		})
 	}
@@ -415,7 +415,7 @@ func (a *api) CreateCleanup(ctx context.Context, r gen.CreateCleanupRequestObjec
 	}
 	uids := slices.DeleteFunc(mails.uids, func(u int64) bool {
 		read, there := seen[uint32(u)] //nolint:gosec // A UID has 32 bits.
-		return !there || (read && b.Kind == gen.CleanupKindMarkRead)
+		return !there || (read.Seen && b.Kind == gen.CleanupKindMarkRead)
 	})
 	if len(uids) == 0 {
 		return nil, errScanNeeded

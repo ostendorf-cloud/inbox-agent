@@ -164,6 +164,30 @@ func (e CleanupState) Valid() bool {
 	}
 }
 
+// Defines values for DoneSource.
+const (
+	DoneSourceArchive DoneSource = "archive"
+	DoneSourceList    DoneSource = "list"
+	DoneSourceRule    DoneSource = "rule"
+	DoneSourceSender  DoneSource = "sender"
+)
+
+// Valid indicates whether the value is a known member of the DoneSource enum.
+func (e DoneSource) Valid() bool {
+	switch e {
+	case DoneSourceArchive:
+		return true
+	case DoneSourceList:
+		return true
+	case DoneSourceRule:
+		return true
+	case DoneSourceSender:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GitHubKind.
 const (
 	Ci          GitHubKind = "ci"
@@ -397,14 +421,18 @@ func (e ProblemCode) Valid() bool {
 
 // Defines values for ResultResult.
 const (
-	ResultResultActionOpen       ResultResult = "action_open"
-	ResultResultArchiveUnknown   ResultResult = "archive_unknown"
-	ResultResultConfirmed        ResultResult = "confirmed"
-	ResultResultDismissed        ResultResult = "dismissed"
-	ResultResultMoveNotSupported ResultResult = "move_not_supported"
-	ResultResultNotFound         ResultResult = "not_found"
-	ResultResultNotOpen          ResultResult = "not_open"
-	ResultResultUndoRequested    ResultResult = "undo_requested"
+	ResultResultActionOpen         ResultResult = "action_open"
+	ResultResultArchiveUnknown     ResultResult = "archive_unknown"
+	ResultResultConfirmed          ResultResult = "confirmed"
+	ResultResultDestinationChanged ResultResult = "destination_changed"
+	ResultResultDismissed          ResultResult = "dismissed"
+	ResultResultFolderUnavailable  ResultResult = "folder_unavailable"
+	ResultResultMailboxUnavailable ResultResult = "mailbox_unavailable"
+	ResultResultMoveNotSupported   ResultResult = "move_not_supported"
+	ResultResultNotFound           ResultResult = "not_found"
+	ResultResultNotOpen            ResultResult = "not_open"
+	ResultResultSignInFailed       ResultResult = "sign_in_failed"
+	ResultResultUndoRequested      ResultResult = "undo_requested"
 )
 
 // Valid indicates whether the value is a known member of the ResultResult enum.
@@ -416,13 +444,21 @@ func (e ResultResult) Valid() bool {
 		return true
 	case ResultResultConfirmed:
 		return true
+	case ResultResultDestinationChanged:
+		return true
 	case ResultResultDismissed:
+		return true
+	case ResultResultFolderUnavailable:
+		return true
+	case ResultResultMailboxUnavailable:
 		return true
 	case ResultResultMoveNotSupported:
 		return true
 	case ResultResultNotFound:
 		return true
 	case ResultResultNotOpen:
+		return true
+	case ResultResultSignInFailed:
 		return true
 	case ResultResultUndoRequested:
 		return true
@@ -606,6 +642,11 @@ type Action struct {
 	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
 	Id openapi_types.UUID `json:"id"`
 
+	// IsDoneAction Move requested with Done.
+	//
+	// Example: true
+	IsDoneAction *bool `json:"is_done_action,omitempty"`
+
 	// Kind What happens in the mailbox.
 	//
 	// Example: archive
@@ -675,6 +716,9 @@ type ActionState string
 
 // ActionsCreate One action for several messages.
 type ActionsCreate struct {
+	// Done For Done use move with one choice per message in order.
+	Done *[]DoneChoice `json:"done,omitempty"`
+
 	// Kind What happens in the mailbox.
 	//
 	// Example: archive
@@ -850,6 +894,9 @@ type Day struct {
 	// Example: 2026-12-25
 	Date openapi_types.Date `json:"date"`
 
+	// Finished Done moves for this day.
+	Finished *[]Finished `json:"finished,omitempty"`
+
 	// Lists The lists, the largest first.
 	Lists []DayList `json:"lists"`
 
@@ -936,6 +983,62 @@ type DayList struct {
 	Unread int `json:"unread"`
 }
 
+// Done Current destination for Done.
+type Done struct {
+	// ArchiveFolder Configured archive.
+	//
+	// Example: Archive
+	ArchiveFolder *string `json:"archive_folder,omitempty"`
+
+	// Available A destination is configured and MOVE supported. Checked live before submission.
+	//
+	// Example: true
+	Available bool `json:"available"`
+
+	// Folder Destination.
+	//
+	// Example: Archive
+	Folder string `json:"folder"`
+
+	// MoveSupported Mailbox supports MOVE.
+	//
+	// Example: true
+	MoveSupported *bool `json:"move_supported,omitempty"`
+
+	// Source How the folder was chosen.
+	//
+	// Example: rule
+	Source DoneSource `json:"source"`
+
+	// Warning No reply detected for mail needing attention.
+	//
+	// Example: false
+	Warning bool `json:"warning"`
+}
+
+// DoneSource How the folder was chosen.
+//
+// Example: rule
+type DoneSource string
+
+// DoneChoice Expected destination or an explicit replacement.
+type DoneChoice struct {
+	// Folder Destination.
+	//
+	// Example: Archive
+	Folder string `json:"folder"`
+
+	// Override Explicit picker choice.
+	//
+	// Example: false
+	Override *bool `json:"override,omitempty"`
+
+	// Remember Remember the picker choice.
+	//
+	// Example: false
+	Remember *bool `json:"remember,omitempty"`
+}
+
 // Draft A saved draft.
 type Draft struct {
 	// Folder The folder it is in.
@@ -952,6 +1055,29 @@ type DraftCreate struct {
 	Text string `json:"text"`
 }
 
+// Finished A completed Done action.
+type Finished struct {
+	// Folder Destination.
+	//
+	// Example: Archive
+	Folder string `json:"folder"`
+
+	// Id Action id.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
+	Id openapi_types.UUID `json:"id"`
+
+	// Subject Message subject.
+	//
+	// Example: Receipt
+	Subject string `json:"subject"`
+
+	// UndoState The undo of an action of a rule.
+	//
+	// Example: done
+	UndoState *UndoState `json:"undo_state,omitempty"`
+}
+
 // Folder A folder of a mailbox.
 type Folder struct {
 	// Archive The server marks it as the archive.
@@ -964,10 +1090,20 @@ type Folder struct {
 	// Example: false
 	Drafts bool `json:"drafts"`
 
+	// Junk Server marks it as junk.
+	//
+	// Example: false
+	Junk *bool `json:"junk,omitempty"`
+
 	// Name The name at the server.
 	//
 	// Example: Archive
 	Name string `json:"name"`
+
+	// Separator Hierarchy separator or empty for flat folders.
+	//
+	// Example: /
+	Separator *string `json:"separator,omitempty"`
 
 	// Trash The server marks it as the trash.
 	//
@@ -1190,6 +1326,11 @@ type Me struct {
 	// Example: de-DE
 	Locale Locale `json:"locale"`
 
+	// MarkReadOnDone Mark mail read on Done.
+	//
+	// Example: true
+	MarkReadOnDone *bool `json:"mark_read_on_done,omitempty"`
+
 	// ModelConfigured Whether a model is set, so a reply can be proposed.
 	//
 	// Example: true
@@ -1218,6 +1359,11 @@ type MeUpdate struct {
 	// Example: de-DE
 	Locale *Locale `json:"locale,omitempty"`
 
+	// MarkReadOnDone Mark mail read on Done.
+	//
+	// Example: true
+	MarkReadOnDone *bool `json:"mark_read_on_done,omitempty"`
+
 	// TimeZone An IANA time zone.
 	//
 	// Example: Europe/Berlin
@@ -1233,6 +1379,9 @@ type Message struct {
 	//
 	// Example: needs_you
 	Category *Category `json:"category,omitempty"`
+
+	// Done Current destination for Done.
+	Done *Done `json:"done,omitempty"`
 
 	// GithubKind What a mail of GitHub is about.
 	//
@@ -1487,6 +1636,14 @@ type ReplyProposalCreate struct {
 
 // Result What happened to one id.
 type Result struct {
+	// ActionId Confirmed action.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
+	ActionId *openapi_types.UUID `json:"action_id,omitempty"`
+
+	// Done Current destination for Done.
+	Done *Done `json:"done,omitempty"`
+
 	// Id The id of the request.
 	//
 	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
@@ -2108,6 +2265,11 @@ type Security string
 
 // Sender The mails of one address in the inbox, at the time of the scan.
 type Sender struct {
+	// DoneFolder Remembered Done folder.
+	//
+	// Example: Invoices
+	DoneFolder *string `json:"done_folder,omitempty"`
+
 	// Id The id, which changes with the next scan.
 	//
 	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
@@ -2147,6 +2309,19 @@ type Sender struct {
 	//
 	// Example: true
 	Unsubscribable bool `json:"unsubscribable"`
+}
+
+// SenderFolder A sender selected in the inbox scan.
+type SenderFolder struct {
+	// Folder Destination.
+	//
+	// Example: Archive
+	Folder string `json:"folder"`
+
+	// Id Sender id.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
+	Id openapi_types.UUID `json:"id"`
 }
 
 // SenderPage A page of senders.
@@ -2202,6 +2377,9 @@ type ListSendersParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// SaveSenderFoldersJSONBody defines body for SaveSenderFolders for application/json ContentType.
+type SaveSenderFoldersJSONBody = []SenderFolder
+
 // ListMessagesParams defines parameters for ListMessages.
 type ListMessagesParams struct {
 	// Date The day.
@@ -2249,6 +2427,9 @@ type CreateCleanupJSONRequestBody = CleanupCreate
 
 // CreateFolderJSONRequestBody defines body for CreateFolder for application/json ContentType.
 type CreateFolderJSONRequestBody = FolderCreate
+
+// SaveSenderFoldersJSONRequestBody defines body for SaveSenderFolders for application/json ContentType.
+type SaveSenderFoldersJSONRequestBody = SaveSenderFoldersJSONBody
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MeUpdate
@@ -2342,6 +2523,9 @@ type ServerInterface interface {
 	// ListSenders Who fills the inbox
 	// (GET /v1/mailboxes/{mailbox_id}/senders)
 	ListSenders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, params ListSendersParams)
+	// SaveSenderFolders Remember selected Done folders
+	// (POST /v1/mailboxes/{mailbox_id}/senders)
+	SaveSenderFolders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
@@ -2920,6 +3104,32 @@ func (siw *ServerInterfaceWrapper) ListSenders(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListSenders(w, r, mailboxId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveSenderFolders operation middleware
+func (siw *ServerInterfaceWrapper) SaveSenderFolders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveSenderFolders(w, r, mailboxId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3887,6 +4097,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/scan", wrapper.StartScan)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/scan/stop", wrapper.StopScan)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/senders", wrapper.ListSenders)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/senders", wrapper.SaveSenderFolders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/senders/{sender_id}/unsubscribe", wrapper.GetUnsubscribe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/cleanups", wrapper.ListCleanups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/cleanups", wrapper.CreateCleanup)
@@ -4691,6 +4902,40 @@ type ListSendersdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListSendersdefaultApplicationProblemPlusJSONResponse) VisitListSendersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveSenderFoldersRequestObject struct {
+	MailboxId MailboxID `json:"mailbox_id"`
+	Body      *SaveSenderFoldersJSONRequestBody
+}
+
+type SaveSenderFoldersResponseObject interface {
+	VisitSaveSenderFoldersResponse(w http.ResponseWriter) error
+}
+
+type SaveSenderFolders204Response struct {
+}
+
+func (response SaveSenderFolders204Response) VisitSaveSenderFoldersResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SaveSenderFoldersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SaveSenderFoldersdefaultApplicationProblemPlusJSONResponse) VisitSaveSenderFoldersResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6015,6 +6260,9 @@ type StrictServerInterface interface {
 	// ListSenders Who fills the inbox
 	// (GET /v1/mailboxes/{mailbox_id}/senders)
 	ListSenders(ctx context.Context, request ListSendersRequestObject) (ListSendersResponseObject, error)
+	// SaveSenderFolders Remember selected Done folders
+	// (POST /v1/mailboxes/{mailbox_id}/senders)
+	SaveSenderFolders(ctx context.Context, request SaveSenderFoldersRequestObject) (SaveSenderFoldersResponseObject, error)
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(ctx context.Context, request SyncMailboxRequestObject) (SyncMailboxResponseObject, error)
@@ -6716,6 +6964,39 @@ func (sh *strictHandler) ListSenders(w http.ResponseWriter, r *http.Request, mai
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListSendersResponseObject); ok {
 		if err := validResponse.VisitListSendersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveSenderFolders operation middleware
+func (sh *strictHandler) SaveSenderFolders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID) {
+	var request SaveSenderFoldersRequestObject
+
+	request.MailboxId = mailboxId
+
+	var body SaveSenderFoldersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveSenderFolders(ctx, request.(SaveSenderFoldersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveSenderFolders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveSenderFoldersResponseObject); ok {
+		if err := validResponse.VisitSaveSenderFoldersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -72,3 +72,25 @@ export function useBulk() {
 
   return { busy, plan, open, prepare, run }
 }
+
+type Selection = Map<string, import('@inbox-agent/api-client').Message>
+export const doneSelection: InjectionKey<Selection> = Symbol('doneSelection')
+
+export function useDoneSelection() {
+  const selected = inject(doneSelection, null)
+  const read = useMessagePageReader()
+  const notify = useNotify()
+  async function select(date: string, filters: MessageFilter[]) {
+    if (!selected) return
+    try {
+      for (const filter of filters) {
+        const messages = await walkPages((cursor) => read(date, filter, batchSize, cursor))
+        for (const m of messages)
+          if (m.in_inbox && m.done && m.action?.state !== 'confirmed') selected.set(m.id, m)
+      }
+    } catch (error) {
+      notify.failure(error)
+    }
+  }
+  return { selected, select }
+}

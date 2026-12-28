@@ -83,8 +83,8 @@
       "text": "Inbox-Agent looks for new mail every 15 minutes, unless the operator sets another time. Reading it does not mark it as read."
     },
     "decide": {
-      "title": "Decide on the proposals",
-      "text": "Confirm a proposal or dismiss it. You can confirm the proposals of a whole group together."
+      "title": "Finish a mail",
+      "text": "Done shows where the mail will go. Choose another folder once or remember it for the sender or list. You can undo the move on the day page."
     }
   },
   "hosting": {

@@ -2,9 +2,9 @@
 
 -- name: InsertMessage :execrows
 INSERT INTO messages (id, user_id, mailbox_id, uid_validity, uid, message_id_hash, sender_name, sender_address,
-    subject, received_at, seen, list_id, github_reason, github_kind, recipients, automated, state, category, rule_id, created_at)
+    subject, received_at, seen, answered, list_id, github_reason, github_kind, recipients, automated, state, category, rule_id, created_at)
 VALUES (@id, @user_id, @mailbox_id, @uid_validity, @uid, @message_id_hash, @sender_name, @sender_address,
-    @subject, @received_at, @seen, @list_id, @github_reason, @github_kind, @recipients, @automated, @state, @category, @rule_id, @created_at)
+    @subject, @received_at, @seen, @answered, @list_id, @github_reason, @github_kind, @recipients, @automated, @state, @category, @rule_id, @created_at)
 ON CONFLICT (mailbox_id, uid_validity, uid) DO NOTHING;
 
 -- name: ListStoredUIDs :many
@@ -24,7 +24,7 @@ WHERE messages.id = (
 );
 
 -- name: ListInboxMessages :many
-SELECT id, uid_validity, uid, seen, in_inbox FROM messages
+SELECT id, uid_validity, uid, seen, answered, in_inbox FROM messages
 WHERE user_id = @user_id AND mailbox_id = @mailbox_id AND uid_validity = @uid_validity AND in_inbox;
 
 -- name: SetMessagesSeen :exec
@@ -95,6 +95,8 @@ SELECT coalesce(m.category, 'not_summarized')::text AS category,
        count(*) AS total
 FROM messages m
 WHERE m.user_id = @user_id AND m.received_at >= @from_time AND m.received_at < @to_time
+  AND (m.in_inbox OR NOT coalesce((SELECT d.is_done_action AND d.state = 'done' FROM actions d
+      WHERE d.user_id = m.user_id AND d.message_id = m.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1), false))
 GROUP BY 1;
 
 -- name: CountDayAutomatic :many
@@ -121,24 +123,31 @@ SELECT list_id, count(*) AS total, count(*) FILTER (WHERE NOT seen) AS unread,
        )) AS open_proposals
 FROM messages
 WHERE messages.user_id = @user_id AND received_at >= @from_time AND received_at < @to_time AND messages.state = 'grouped'
+  AND (messages.in_inbox OR NOT coalesce((SELECT d.is_done_action AND d.state = 'done' FROM actions d
+      WHERE d.user_id = messages.user_id AND d.message_id = messages.id ORDER BY d.created_at DESC, d.id DESC LIMIT 1), false))
 GROUP BY list_id ORDER BY total DESC, list_id LIMIT 500;
 
 -- name: ListMessages :many
 -- Newest first. Without list_id the messages of lists are left out of their category.
-SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.received_at, m.seen, m.in_inbox,
+SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.received_at, m.seen, m.in_inbox, m.answered,
+       b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder,
        m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id, m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
        coalesce(a.proposed_by, '') AS proposed_by, coalesce(a.state, '') AS action_state, a.error_code,
-       coalesce(a.automatic, false) AS automatic, coalesce(a.also_mark_read, false) AS also_mark_read,
+       coalesce(a.is_done_action,false) AS is_done_action, coalesce(a.automatic, false) AS automatic, coalesce(a.also_mark_read, false) AS also_mark_read,
        a.undo_state, a.undo_error_code
 FROM messages m
+JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
+LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
 LEFT JOIN LATERAL (
-    SELECT x.id, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
+    SELECT x.id, x.is_done_action, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
            x.undo_state, x.undo_error_code, x.rule_id FROM actions x
     WHERE x.user_id = m.user_id AND x.message_id = m.id
     ORDER BY x.created_at DESC, x.id DESC LIMIT 1
 ) a ON true
 WHERE m.user_id = @user_id AND m.received_at >= @from_time AND m.received_at < @to_time
+  AND (m.in_inbox OR NOT coalesce(a.is_done_action AND a.state = 'done', false))
   AND (sqlc.narg('mailbox_id')::uuid IS NULL OR m.mailbox_id = sqlc.narg('mailbox_id'))
   AND (sqlc.narg('list_id')::text IS NULL OR (m.list_id = sqlc.narg('list_id') AND m.state = 'grouped'))
   AND (sqlc.narg('category')::text IS NULL
@@ -154,15 +163,19 @@ LIMIT @max_rows;
 
 -- name: GetMessage :one
 SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_name, m.sender_address, m.subject,
-       m.received_at, m.seen, m.in_inbox, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
+       m.received_at, m.seen, m.in_inbox, m.answered,
+       b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
        m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
        coalesce(a.proposed_by, '') AS proposed_by, coalesce(a.state, '') AS action_state, a.error_code,
-       coalesce(a.automatic, false) AS automatic, coalesce(a.also_mark_read, false) AS also_mark_read,
+       coalesce(a.is_done_action,false) AS is_done_action, coalesce(a.automatic, false) AS automatic, coalesce(a.also_mark_read, false) AS also_mark_read,
        a.undo_state, a.undo_error_code
 FROM messages m
+JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
+LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
 LEFT JOIN LATERAL (
-    SELECT x.id, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
+    SELECT x.id, x.is_done_action, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
            x.undo_state, x.undo_error_code, x.rule_id FROM actions x
     WHERE x.user_id = m.user_id AND x.message_id = m.id
     ORDER BY x.created_at DESC, x.id DESC LIMIT 1
@@ -183,3 +196,6 @@ WHERE messages.id = (
 
 -- name: SetMessageMoved :exec
 UPDATE messages SET in_inbox = false, updated_at = now() WHERE user_id = @user_id AND id = @id;
+
+-- name: SetAnswered :exec
+UPDATE messages SET answered = @answered, updated_at = now() WHERE user_id = @user_id AND id = ANY(@ids::uuid[]);

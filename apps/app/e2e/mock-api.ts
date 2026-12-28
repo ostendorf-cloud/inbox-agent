@@ -22,6 +22,7 @@ import {
   addMovingRule,
   addSecondMailbox,
   id,
+  longList,
   mailboxId,
   seed,
   summaryNotFailed,
@@ -68,7 +69,7 @@ async function read(request: IncomingMessage): Promise<Record<string, unknown>> 
 const view = ({ group: _group, reply_to: _replyTo, ...message }: StoredMessage) => message
 
 function ofDay(date: string) {
-  return date === today() ? state.messages : []
+  return date === today() ? state.messages.filter((m) => m.in_inbox || !m.action?.is_done_action) : []
 }
 
 /** What the rules did by themselves, one entry per rule. */
@@ -113,6 +114,9 @@ function day(date: string) {
     lists,
     mailboxes: state.mailboxes,
     automatic: automaticOf(messages),
+    finished: state.messages
+      .filter((m) => m.action?.is_done_action && !m.in_inbox)
+      .map((m) => ({ id: m.action!.id, subject: m.subject, folder: m.action!.target_folder })),
   }
 }
 
@@ -164,6 +168,26 @@ createServer(async (request, response) => {
         fingerprint: '0'.repeat(64),
         created_at: '2026-12-01T08:00:00Z',
       })
+    }
+    if (action === 'done') {
+      for (const m of state.messages) {
+        m.done = {
+          folder: m.subject === 'Invoice 42' ? 'Invoices' : 'Archive',
+          archive_folder: 'Archive',
+          source: m.subject === 'Invoice 42' ? 'rule' : 'archive',
+          available: true,
+          move_supported: true,
+          warning: m.subject === 'Invoice 42',
+        }
+      }
+    }
+    if (action === 'change-list-folder') {
+      for (const m of state.messages) {
+        if (m.list_id === longList && m.done) m.done.folder = 'Travel'
+      }
+    }
+    if (action === 'change-folder') {
+      state.messages.find((m) => m.subject === 'Invoice 42')!.done!.folder = 'Travel'
     }
     if (action === 'github') addGitHubLists(state)
     if (action === 'example') {
@@ -395,9 +419,25 @@ createServer(async (request, response) => {
     if (!item) {
       const ids = body.message_ids as string[]
       if (ids.length > 100) return problem(response, 400, 'invalid_request')
-      const items = ids.map((messageId) => {
+      const items = ids.map((messageId, index) => {
         const message = state.messages.find((m) => m.id === messageId)
         if (!message) return { id: messageId, result: 'not_found' }
+        if (Array.isArray(body.done)) {
+          const choice = body.done[index] as { folder: string; override?: boolean }
+          if (!choice.override && message.done?.folder !== choice.folder) {
+            return { id: messageId, result: 'destination_changed', done: message.done }
+          }
+          message.in_inbox = false
+          message.action = {
+            id: id(counter++),
+            kind: 'move',
+            target_folder: choice.folder,
+            proposed_by: 'person',
+            state: 'done',
+            is_done_action: true,
+          }
+          return { id: messageId, result: 'confirmed', action_id: message.action.id }
+        }
         message.action = {
           id: id(counter++),
           kind: body.kind as 'archive',
@@ -414,6 +454,11 @@ createServer(async (request, response) => {
     if (item === 'undo') {
       const items = ids.map((actionId) => {
         const found = state.messages.find((m) => m.action?.id === actionId)?.action
+        if (found?.is_done_action) {
+          state.messages.find((m) => m.action === found)!.in_inbox = true
+          found.undo_state = 'done'
+          return { id: actionId, result: 'undo_requested' }
+        }
         if (!found?.automatic || found.undo_state) return { id: actionId, result: 'not_open' }
         found.undo_state = 'done'
         return { id: actionId, result: 'undo_requested' }
@@ -486,6 +531,13 @@ createServer(async (request, response) => {
       publish('cleanup')
       return send(response, 202, state.scan.finished)
     }
+    if (action === 'senders' && Array.isArray(body)) {
+      for (const entry of body as { id: string; folder: string }[]) {
+        const sender = state.senders.find((s) => s.id === entry.id)
+        if (sender) sender.done_folder = entry.folder
+      }
+      return send(response, 204)
+    }
     if (action === 'senders') return send(response, 200, { items: first ? state.senders : [] })
     if (action === 'cleanups') {
       if (method === 'GET') {
@@ -529,6 +581,7 @@ createServer(async (request, response) => {
           .filter((name) => !(state.noTrash && name === 'Trash'))
           .map((name) => ({
             name,
+            separator: '/',
             archive: name === 'Archive',
             trash: name === 'Trash',
             drafts: name === 'Drafts',

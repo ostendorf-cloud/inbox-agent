@@ -30,7 +30,7 @@ const failure = computed(() => {
 })
 const undoable = computed(
   () =>
-    props.action.automatic &&
+    (props.action.automatic || props.action.is_done_action) &&
     props.action.state === 'done' &&
     (!props.action.undo_state || props.action.undo_state === 'failed'),
 )

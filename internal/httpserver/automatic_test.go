@@ -633,3 +633,219 @@ func TestUndoOfAGoneMailAndADeletedRule(t *testing.T) {
 	}
 	c.call(http.MethodGet, "/v1/messages?date="+c.today()+"&automatic_by=nothing", nil, http.StatusBadRequest, nil)
 }
+
+func TestDoneAndUndo(t *testing.T) {
+	for _, mark := range []bool{true, false} {
+		t.Run(fmt.Sprint(mark), func(t *testing.T) {
+			a := newAutomated(t, options{})
+			e, c := a.e, a.c
+			if !mark {
+				c.call(http.MethodPatch, "/v1/me", map[string]bool{"mark_read_on_done": false}, http.StatusOK, nil)
+			}
+			c.rule(map[string]any{"subject": "Invoice", "category": "needs_you", "action": "move", "target_folder": folderGitHub, "mailbox_id": a.box.Id})
+			e.deliver("bill", "Invoice", "Body")
+			e.sync()
+			m := c.messages()["Invoice"]
+			if m.Done == nil || !m.Done.Warning || m.Done.Folder != folderGitHub {
+				t.Fatalf("destination %+v", m.Done)
+			}
+			send := func(folder string, want gen.ResultResult) gen.Result {
+				t.Helper()
+				var out gen.ResultList
+				c.call(http.MethodPost, "/v1/actions", map[string]any{"message_ids": []uuid.UUID{m.Id}, "kind": "move", "done": []map[string]string{{"folder": folder}}}, http.StatusOK, &out)
+				if len(out.Items) != 1 || out.Items[0].Result != want {
+					t.Fatalf("result %+v", out)
+				}
+				return out.Items[0]
+			}
+			send("Archive", gen.ResultResultDestinationChanged)
+			result := send(folderGitHub, gen.ResultResultConfirmed)
+			send(folderGitHub, gen.ResultResultActionOpen)
+			e.drain()
+			if len(c.messages()) != 0 || len(*c.day().Finished) != 1 || (e.mail.Unseen(folderGitHub) == 0) != mark {
+				t.Fatal("unexpected Done state")
+			}
+			c.undo(gen.ResultResultUndoRequested, *result.ActionId)
+			e.drain()
+			e.sync()
+			if !c.messages()["Invoice"].InInbox || e.mail.Unseen(mailstub.Inbox) != 1 {
+				t.Fatal("undo did not restore unread mail")
+			}
+		})
+	}
+}
+
+func TestDoneRecovery(t *testing.T) {
+	for _, mode := range []string{"disconnect", "refused", "no move", "changed", "offline", "password", "internal", "exhausted", "junk", "restore unavailable"} {
+		t.Run(mode, func(t *testing.T) {
+			a := newAutomated(t, options{mail: mailstub.Options{NoMove: mode == "no move"}})
+			e, c := a.e, a.c
+			e.deliver("one", "Invoice", "Body")
+			e.sync()
+			m := c.messages()["Invoice"]
+			switch mode {
+			case "internal":
+				if _, err := e.admin.Exec(t.Context(), "UPDATE mailboxes SET password = '' WHERE id = $1", a.box.Id); err != nil {
+					t.Fatal(err)
+				}
+				c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: []uuid.UUID{m.Id}, Kind: gen.ActionKindMove, Done: &[]gen.DoneChoice{{Folder: m.Done.Folder}}}, http.StatusInternalServerError, nil)
+				return
+			case "offline":
+				e.mail.Close()
+			case "password":
+				e.mail.SetPassword("changed")
+			}
+			var results gen.ResultList
+			c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: []uuid.UUID{m.Id}, Kind: gen.ActionKindMove, Done: &[]gen.DoneChoice{{Folder: m.Done.Folder}}}, http.StatusOK, &results)
+			switch mode {
+			case "offline", "password":
+				want := gen.ResultResultMailboxUnavailable
+				if mode == "password" {
+					want = gen.ResultResultSignInFailed
+				}
+				if results.Items[0].Result != want {
+					t.Fatalf("got %s, want %s", results.Items[0].Result, want)
+				}
+				return
+			case "exhausted", "junk", "restore unavailable":
+				e.mail.DropAtMove(1)
+				e.drain()
+				if e.mail.Unseen(mailstub.Inbox) != 0 {
+					t.Fatal("expected read before retry")
+				}
+				switch mode {
+				case "junk":
+					e.mail.MarkJunk(mailstub.Archive)
+				case "restore unavailable":
+					e.mail.Close()
+				default:
+					e.mail.DropAtMove(1)
+					e.clock.Advance(5 * time.Minute)
+					e.drain()
+					e.mail.DropAtMove(1)
+				}
+				e.clock.Advance(5 * time.Minute)
+			case "no move":
+				if results.Items[0].Result != gen.ResultResultMoveNotSupported {
+					t.Fatal("missing MOVE accepted")
+				}
+				return
+			case "refused":
+				e.mail.RefuseMoves(true)
+			case "changed":
+				c.rule(map[string]any{"subject": "Invoice", "category": "info", "action": "move", "target_folder": folderGitHub, "mailbox_id": a.box.Id})
+			case "disconnect":
+				e.mail.DropAfterMove()
+			}
+			e.drain()
+			e.clock.Advance(5 * time.Minute)
+			e.drain()
+			if mode == "restore unavailable" {
+				if e.count("SELECT count(*) FROM actions WHERE state='failed' AND error_code='read_restore_failed'") != 1 {
+					t.Fatal("missing read recovery warning")
+				}
+				return
+			}
+			if mode == "disconnect" {
+				e.mails(map[string]int{mailstub.Inbox: 0, mailstub.Archive: 1})
+				c.undo(gen.ResultResultUndoRequested, *results.Items[0].ActionId)
+				e.drain()
+			} else if c.messages()["Invoice"].Action.State != gen.ActionStateFailed {
+				t.Fatal("missing failure")
+			}
+			if e.mail.Unseen(mailstub.Inbox) != 1 {
+				t.Fatal("expected unread inbox mail")
+			}
+		})
+	}
+}
+
+func TestDoneSenders(t *testing.T) {
+	a := newAutomated(t, options{})
+	e, c := a.e, a.c
+	e.old(news, 2, 1)
+	e.old(alex, 1, 1)
+	c.scan(a.box)
+	senders := c.senders(a.box)
+	c.call(http.MethodPost, path(a.box, "senders"), []gen.SenderFolder{{Id: senders[news].Id, Folder: folderGitHub}, {Id: senders[alex].Id, Folder: mailstub.Archive}}, http.StatusNoContent, nil)
+	after := c.senders(a.box)
+	if deref(after[news].DoneFolder) != folderGitHub || deref(after[alex].DoneFolder) != mailstub.Archive {
+		t.Fatal("choices not saved")
+	}
+	e.mails(map[string]int{mailstub.Inbox: 3})
+}
+
+func TestDoneMixedChoices(t *testing.T) {
+	a := newAutomated(t, options{})
+	e, c := a.e, a.c
+	c.rule(map[string]any{"subject": "Letter", "category": "needs_you", "action": "keep", "mailbox_id": a.box.Id})
+	for i, subject := range []string{"Letter", "Another", "Later"} {
+		var flags []imap.Flag
+		if i == 0 {
+			flags = []imap.Flag{imap.FlagAnswered}
+		}
+		if _, err := e.mail.Append(mailstub.Inbox, []byte("From: a@example.net\nSubject: "+subject+"\n\nx\n"), e.clock.Now(), flags...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.sync()
+	messages := c.messages()
+	if messages["Letter"].Done.Warning {
+		t.Fatal("warning for answered mail")
+	}
+	yes := true
+	var results gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: []uuid.UUID{messages["Letter"].Id, messages["Another"].Id, messages["Later"].Id}, Kind: gen.ActionKindMove, Done: &[]gen.DoneChoice{
+		{Folder: mailstub.Trash, Override: &yes}, {Folder: "missing", Override: &yes}, {Folder: folderGitHub, Override: &yes, Remember: &yes},
+	}}, http.StatusOK, &results)
+	for i, want := range []gen.ResultResult{gen.ResultResultFolderUnavailable, gen.ResultResultFolderUnavailable, gen.ResultResultConfirmed} {
+		if results.Items[i].Result != want {
+			t.Errorf("item %d: %s", i, results.Items[i].Result)
+		}
+	}
+	e.drain()
+	e.mails(map[string]int{mailstub.Inbox: 2, folderGitHub: 1})
+	if d := c.messages()["Letter"].Done; d.Source != gen.DoneSourceSender || d.Folder != folderGitHub {
+		t.Fatal("sender choice missing")
+	}
+}
+
+func TestDoneUndoAmbiguous(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		t.Run(fmt.Sprint(shared), func(t *testing.T) {
+			a := newAutomated(t, options{})
+			e, c := a.e, a.c
+			e.deliver("same", "First", "Body")
+			e.deliver("other", "Second", "Body")
+			if shared {
+				e.deliver("same", "First", "Body")
+			}
+			e.sync()
+			var ids, actions []uuid.UUID
+			var choices []gen.DoneChoice
+			var page gen.MessagePage
+			c.call(http.MethodGet, "/v1/messages?limit=100&date="+c.today(), nil, http.StatusOK, &page)
+			for _, m := range page.Items {
+				ids = append(ids, m.Id)
+				choices = append(choices, gen.DoneChoice{Folder: m.Done.Folder})
+			}
+			var results gen.ResultList
+			c.call(http.MethodPost, "/v1/actions", gen.ActionsCreate{MessageIds: ids, Kind: gen.ActionKindMove, Done: &choices}, http.StatusOK, &results)
+			for _, item := range results.Items {
+				actions = append(actions, *item.ActionId)
+			}
+			e.drain()
+			if !shared {
+				if _, err := e.mail.Append(mailstub.Archive, []byte("From: Sender Person <sender@example.net>\nMessage-ID: <same@example.net>\nSubject: First\n\nBody\n"), e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c.undo(gen.ResultResultUndoRequested, actions...)
+			e.drain()
+			e.mails(map[string]int{mailstub.Inbox: 1, mailstub.Archive: 2})
+			if e.count("SELECT count(*) FROM actions WHERE undo_state='failed'") != len(ids)-1 || e.count("SELECT count(*) FROM actions WHERE undo_state='done'") != 1 {
+				t.Fatal("only the unambiguous undo should succeed")
+			}
+		})
+	}
+}

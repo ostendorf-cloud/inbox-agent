@@ -41,6 +41,7 @@ function confirmAll() {
     return { kind: 'confirm', ...openProposals(messages) }
   }, t('bulk.nothingOpen'))
 }
+const { select } = useDoneSelection()
 </script>
 
 <template>
@@ -50,6 +51,14 @@ function confirmAll() {
         {{ title }}
         <UiBadge variant="secondary" class="ml-1 align-middle">{{ number(count) }}</UiBadge>
       </h2>
+      <UiButton
+        v-if="count > 0"
+        size="sm"
+        variant="outline"
+        class="max-md:h-11"
+        @click="select(date, [{ category: group }, ...(lists ?? []).map((l) => ({ list_id: l.list_id }))])"
+        >{{ t('done.selectGroup') }}</UiButton
+      >
       <UiButton
         v-if="confirmable"
         variant="outline"

@@ -392,3 +392,14 @@ test.describe('automatic rules at 360 px', () => {
     })
   }
 })
+
+test('Done setup saves frequent senders without filing mail', async ({ page, request }) => {
+  await page.goto('/en-US/rules')
+  await page.getByRole('button', { name: 'Choose Done folders for frequent senders' }).click()
+  await page.getByRole('button', { name: 'Read inbox' }).click()
+  await page.getByRole('checkbox', { name: /news@shop/ }).click()
+  await page.getByLabel('Folder', { exact: true }).selectOption('Invoices')
+  await page.getByRole('button', { name: 'Save selected folders (1)' }).click()
+  await expect(page.getByText(/news@shop.*Invoices/)).toBeVisible()
+  expect((await calls(request)).some((c) => c.path === '/v1/actions' || c.path === '/v1/rules')).toBe(false)
+})

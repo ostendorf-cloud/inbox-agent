@@ -4,7 +4,7 @@ import { FolderPlus } from '@lucide/vue'
 
 // The folder of a move, with the choice to create a new one. A folder is created when the person
 // selects the button for it, not while typing.
-const props = defineProps<{ mailboxId: string }>()
+const props = defineProps<{ mailboxId: string; sender?: string; address?: string; archive?: string }>()
 const model = defineModel<string>({ required: true })
 const { t } = useI18n()
 const notify = useNotify()
@@ -12,7 +12,9 @@ const { createFolder } = useMutations()
 
 const folders = useFoldersQuery(() => props.mailboxId)
 // A rule never deletes, so the trash is neither a target nor a place for a new folder.
-const offered = computed(() => (folders.data.value?.items ?? []).filter((folder) => !folder.trash))
+const offered = computed(() =>
+  (folders.data.value?.items ?? []).filter((folder) => !folder.trash && (!props.address || !folder.junk)),
+)
 const names = computed(() => {
   const listed = offered.value.map((folder) => folder.name)
   return [...new Set([...listed, ...(model.value ? [model.value] : [])])]
@@ -23,13 +25,26 @@ const options = computed(() => [
 ])
 const parents = computed(() => [
   { value: '', label: t('rules.folder.top') },
-  ...offered.value.map((folder) => ({ value: folder.name, label: folder.name })),
+  ...offered.value
+    .filter((f) => f.separator !== '')
+    .map((folder) => ({ value: folder.name, label: folder.name })),
 ])
 
 const adding = ref(false)
 const name = ref('')
 const parent = ref('')
 
+watch(
+  offered,
+  (items) => {
+    if (!props.address || !items.length || adding.value) return
+    const suggestion = suggestFolder(items, props.archive, props.sender ?? '', props.address)
+    name.value = suggestion.name
+    parent.value = suggestion.parent
+    if (!model.value && suggestion.existing) model.value = suggestion.existing
+  },
+  { immediate: true },
+)
 async function create() {
   if (!name.value.trim()) return
   try {
@@ -76,8 +91,12 @@ async function create() {
           :disabled="createFolder.isLoading.value || !name.trim()"
           @click="create"
         >
-          {{ t('rules.folder.create') }}
-        </UiButton>
+          {{ t('rules.folder.create') }} </UiButton><UiButton
+          type="button"
+          variant="ghost"
+          @click="adding = false"
+          >{{ t('done.cancel') }}</UiButton
+        >
       </div>
     </fieldset>
   </div>

@@ -2,8 +2,8 @@
 
 -- name: InsertAction :execrows
 -- One open action per message: a second one is not added.
-INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read)
-VALUES (@id, @user_id, @message_id, @kind, @target_folder, @proposed_by, @state, @decided_at, @created_at, @rule_id, @automatic, @also_mark_read)
+INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override)
+VALUES (@id, @user_id, @message_id, @kind, @target_folder, @proposed_by, @state, @decided_at, @created_at, @rule_id, @automatic, @also_mark_read, @is_done_action, @done_override)
 ON CONFLICT (message_id) WHERE state IN ('proposed', 'confirmed') DO NOTHING;
 
 -- name: DismissOpenProposal :exec
@@ -12,7 +12,7 @@ WHERE user_id = @user_id AND message_id = @message_id AND state = 'proposed';
 
 -- name: GetAction :one
 SELECT id, message_id, kind, target_folder, proposed_by, state, attempts, error_code, rule_id, automatic, also_mark_read,
-       was_unread, moved_to, undo_state
+       was_unread, moved_to, undo_state, is_done_action, done_override
 FROM actions WHERE user_id = @user_id AND id = @id;
 
 -- name: ConfirmAction :execrows
@@ -85,13 +85,13 @@ UPDATE actions SET state = 'proposed', automatic = false, lease_expires_at = NUL
 WHERE user_id = @user_id AND id = @id AND state = 'confirmed' AND automatic;
 
 -- name: RequestUndo :execrows
--- Only what a rule did by itself, as long as it is the latest action of the mail. A moved mail that
+-- Done or what a rule did by itself, as long as it is the latest action of the mail. A moved mail that
 -- is back in the inbox has nothing to undo.
 UPDATE actions AS a SET undo_state = 'requested', undo_requested_at = @now::timestamptz, undo_finished_at = NULL,
        undo_lease_expires_at = NULL, undo_attempts = 0, undo_error_code = NULL, updated_at = now()
 FROM messages m
 WHERE a.user_id = @user_id AND a.id = @id AND m.id = a.message_id AND m.user_id = a.user_id
-  AND a.automatic AND a.state = 'done' AND (a.undo_state IS NULL OR a.undo_state = 'failed')
+  AND (a.automatic OR a.is_done_action) AND a.state = 'done' AND (a.undo_state IS NULL OR a.undo_state = 'failed')
   AND (a.kind = 'mark_read' OR NOT m.in_inbox)
   AND NOT EXISTS (SELECT 1 FROM actions n WHERE n.user_id = a.user_id AND n.message_id = a.message_id
                   AND (n.created_at, n.id) > (a.created_at, a.id));
@@ -101,7 +101,7 @@ SELECT id::uuid AS id, user_id::uuid AS user_id, mailbox_id::uuid AS mailbox_id
 FROM inbox_agent_claim_undo(@now::timestamptz, @lease_until::timestamptz);
 
 -- name: ListUndo :many
-SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, m.message_id_hash
+SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, a.is_done_action, m.message_id_hash
 FROM actions a JOIN messages m ON m.id = a.message_id AND m.user_id = a.user_id
 WHERE a.user_id = @user_id AND a.id = ANY(@ids::uuid[]) AND a.undo_state = 'requested'
 ORDER BY a.id LIMIT 500;
@@ -116,3 +116,27 @@ WHERE user_id = @user_id AND id = ANY(@ids::uuid[]) AND undo_state = 'requested'
 UPDATE actions SET undo_lease_expires_at = @until::timestamptz, undo_attempts = coalesce(sqlc.narg('attempts')::integer, undo_attempts),
        updated_at = now()
 WHERE user_id = @user_id AND id = ANY(@ids::uuid[]) AND undo_state = 'requested';
+
+-- name: SaveDoneFolder :exec
+INSERT INTO done_folders (id, user_id, mailbox_id, key_kind, key_value, folder)
+VALUES (@id, @user_id, @mailbox_id, @key_kind, lower(btrim(@key_value::text)), @folder)
+ON CONFLICT (user_id, mailbox_id, key_kind, key_value)
+DO UPDATE SET folder = excluded.folder, updated_at = now();
+
+-- name: DoneMailboxes :many
+SELECT DISTINCT mailbox_id FROM messages
+WHERE user_id = @user_id AND id = ANY(@ids::uuid[]) AND in_inbox
+ORDER BY mailbox_id LIMIT 100;
+
+-- name: LockDone :exec
+SELECT id FROM messages WHERE user_id = @user_id AND id = ANY(@ids::uuid[])
+ORDER BY id LIMIT 100 FOR UPDATE;
+
+-- name: FinishedDay :many
+SELECT a.id, m.subject, coalesce(a.moved_to, '')::text AS folder, a.undo_state
+FROM messages m JOIN actions a ON a.user_id = m.user_id AND a.message_id = m.id
+WHERE m.user_id = @user_id AND m.received_at >= @from_time AND m.received_at < @to_time
+ AND NOT m.in_inbox AND a.is_done_action AND a.state = 'done'
+ AND NOT EXISTS (SELECT 1 FROM actions n WHERE n.user_id = a.user_id AND n.message_id = a.message_id
+                  AND (n.created_at, n.id) > (a.created_at, a.id))
+ORDER BY a.finished_at DESC, a.id DESC LIMIT 500;
