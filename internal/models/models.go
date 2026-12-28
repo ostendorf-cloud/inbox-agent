@@ -93,10 +93,10 @@ type session struct {
 	current *gen.ModelSelection
 }
 
-func (m *Manager) load(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, email string) (session, error) {
+func (m *Manager) load(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, email, expected string) (session, error) {
 	id := user.String()
 	allowed := len(m.policy.AllowedEmails) == 0 || slices.Contains(m.policy.AllowedEmails, strings.ToLower(email))
-	admission := ai.Admission{OperatorSubjects: []string{}, OperatorLimit: m.policy.DailyTokens, Store: m.store}
+	admission := ai.Admission{OperatorSubjects: []string{}, OperatorLimit: m.policy.DailyTokens, Store: budget{Postgres: m.store, manager: m, user: user, expected: expected}}
 	if allowed {
 		admission.OperatorSubjects = []string{id}
 	}
@@ -113,7 +113,7 @@ func (m *Manager) load(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, 
 		return session{}, err
 	}
 	s := session{service: svc, state: gen.ModelState{AllowOwn: m.config.AllowOwn}}
-	if op := m.config.Operator; op != nil {
+	if op := m.config.Operator; op != nil && allowed {
 		s.state.Operator = selection(ai.Operator, op.Model, m.policy.Provider, m.policy.Country, allowed, false)
 	}
 	choice, err := svc.Resolve(ctx, id)
@@ -195,14 +195,64 @@ func (m *Manager) apply(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID,
 	return nil
 }
 
-// Settings serializes changes, probes and dispatch with account deletion.
+// budget serializes the reservation with account deletion. Settle only
+// updates an existing hold, so it cannot recreate a deleted account's data.
+type budget struct {
+	ai.Postgres
+	manager  *Manager
+	user     uuid.UUID
+	expected string
+}
+
+func (b budget) Reserve(ctx context.Context, id string, source ai.Source, estimate int64, limits ai.Limits) (string, error) {
+	return db.InUser(ctx, b.manager.pool, b.user, func(q *sqlcgen.Queries) (string, error) {
+		email, err := q.LockModelUser(ctx, b.user)
+		if err != nil {
+			return "", ai.ErrStorage
+		}
+		// Only shared calls have limits. Recheck access after waiting for the
+		// lock. Explicit tests use invented data and need no approval.
+		s, err := b.manager.load(ctx, q, b.user, email, "")
+		if err != nil {
+			return "", err
+		}
+		if s.current == nil || s.current != s.state.Operator || (b.expected != "" && (!s.state.Enabled || s.current.Id != b.expected)) {
+			return "", ErrDisabled
+		}
+		return b.Postgres.Reserve(ctx, id, source, estimate, limits)
+	})
+}
+
+// read takes a snapshot without holding a connection during provider I/O.
+func (m *Manager) read(ctx context.Context, user uuid.UUID, expected string) (session, error) {
+	return db.InUser(ctx, m.pool, user, func(q *sqlcgen.Queries) (session, error) {
+		account, err := q.GetUser(ctx, user)
+		if err != nil {
+			return session{}, ai.ErrStorage
+		}
+		return m.load(ctx, q, user, account.Email, expected)
+	})
+}
+
+// Settings serializes changes with account deletion.
 func (m *Manager) Settings(ctx context.Context, user uuid.UUID, u Update) (gen.ModelState, error) {
+	if u == (Update{}) || u.Test != nil {
+		s, err := m.read(ctx, user, "")
+		if err != nil {
+			return gen.ModelState{}, err
+		}
+		if u.Test != nil {
+			d := s.probe(ctx, user.String(), *u.Test)
+			s.state.Diagnostic = &d
+		}
+		return s.state, nil
+	}
 	return db.InUser(ctx, m.pool, user, func(q *sqlcgen.Queries) (gen.ModelState, error) {
 		email, err := q.LockModelUser(ctx, user)
 		if err != nil {
 			return gen.ModelState{}, ai.ErrStorage
 		}
-		s, err := m.load(ctx, q, user, email)
+		s, err := m.load(ctx, q, user, email, "")
 		if err != nil && (u.Disable || u.Remove) {
 			if u.Remove {
 				svc, e := ai.New(m.config, m.store, m.key)
@@ -218,18 +268,10 @@ func (m *Manager) Settings(ctx context.Context, user uuid.UUID, u Update) (gen.M
 		if err != nil {
 			return gen.ModelState{}, err
 		}
-		if u.Test != nil {
-			d := s.probe(ctx, user.String(), *u.Test)
-			s.state.Diagnostic = &d
-			return s.state, nil
-		}
-		if u == (Update{}) {
-			return s.state, nil
-		}
 		if err = m.apply(ctx, q, user, s, u); err != nil {
 			return gen.ModelState{}, err
 		}
-		s, err = m.load(ctx, q, user, email)
+		s, err = m.load(ctx, q, user, email, "")
 		return s.state, err
 	})
 }
@@ -241,22 +283,12 @@ func (m Manager) Complete(ctx context.Context, user uuid.UUID, expected string, 
 	if r.Schema != nil && r.Schema.Name == "summary" && m.config.Operator != nil {
 		m.config.OperatorReasoningEffort = m.policy.ReasoningEffort
 	}
-	var answer, name string
-	err := db.InUserTx(ctx, m.pool, user, func(q *sqlcgen.Queries) error {
-		email, err := q.LockModelUser(ctx, user)
-		if err != nil {
-			return ErrDisabled
-		}
-		s, err := m.load(ctx, q, user, email)
-		if err != nil || !s.state.Enabled || s.current.Id != expected {
-			return ErrDisabled
-		}
-		name = s.current.Name
-		result, err := s.service.Complete(ctx, user.String(), r)
-		answer = result.Answer
-		return err
-	})
-	return answer, name, err
+	s, err := m.read(ctx, user, expected)
+	if err != nil || !s.state.Enabled || s.current.Id != expected {
+		return "", "", ErrDisabled
+	}
+	result, err := s.service.Complete(ctx, user.String(), r)
+	return result.Answer, s.current.Name, err
 }
 
 func (s session) probe(ctx context.Context, id string, t gen.ModelTest) gen.ModelStateDiagnostic {

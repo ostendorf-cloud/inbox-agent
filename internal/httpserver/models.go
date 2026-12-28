@@ -77,6 +77,9 @@ func (a *api) ApproveModel(ctx context.Context, r gen.ApproveModelRequestObject)
 
 // TestModel implements gen.StrictServerInterface.
 func (a *api) TestModel(ctx context.Context, r gen.TestModelRequestObject) (gen.TestModelResponseObject, error) {
+	if ok, _ := a.s.limits.probe.Allow(a.user(ctx).String()); !ok {
+		return nil, refuse(http.StatusTooManyRequests, gen.ProblemCodeRateLimited, "Too many tests, wait some minutes")
+	}
 	s, err := a.model(ctx, models.Update{Test: r.Body})
 	if err != nil {
 		return nil, err

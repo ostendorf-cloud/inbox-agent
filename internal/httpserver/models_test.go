@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 
@@ -38,7 +39,7 @@ func TestModelApproval(t *testing.T) {
 		return s
 	}
 	initial := state(c)
-	if initial.Enabled || initial.Effective == nil || state(other).Effective != nil {
+	if initial.Enabled || initial.Effective == nil || state(other).Effective != nil || state(other).Operator != nil {
 		t.Fatal("wrong eligibility")
 	}
 	shared := gen.ModelApproval{Selection: *initial.Effective}
@@ -131,6 +132,10 @@ func TestSharedProbeBudget(t *testing.T) {
 	if calls.Load() != 3 {
 		t.Fatal("daily reset")
 	}
+	for range 7 {
+		probe(c, "budget")
+	}
+	c.refused("POST", path+"/test", gen.ModelTest{Selection: initial.Effective}, 429, gen.ProblemCodeRateLimited)
 }
 
 func TestQueuedSelection(t *testing.T) {
@@ -164,5 +169,45 @@ func TestQueuedSelection(t *testing.T) {
 	c.call("DELETE", "/v1/me", nil, 204, nil)
 	if e.count("SELECT count(*) FROM ai_models") != 0 || e.count("SELECT count(*) FROM model_approvals") != 0 {
 		t.Fatal("model survived deletion")
+	}
+}
+
+func TestAccountDuringProbe(t *testing.T) {
+	t.Parallel()
+	started, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		select {
+		case <-release:
+		case <-time.After(5 * time.Second):
+			t.Error("account requests waited for the provider")
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"content":"{\"value\":7}"}}],"usage":{"prompt_tokens":15,"completion_tokens":8}}`))
+	}))
+	defer server.Close()
+	limit := int64(10000)
+	e := newEnv(t, options{policy: &config.AI{BaseURL: server.URL + "/v1", Model: "demo", DailyTokens: &limit}})
+	c := e.signIn(ada)
+	const path = "/v1/me/model"
+	var initial gen.ModelState
+	c.call("GET", path, nil, 200, &initial)
+	done := make(chan int, 1)
+	go func() { done <- c.request("POST", path+"/test", gen.ModelTest{Selection: initial.Effective}).Code }()
+	select {
+	case <-started:
+	case code := <-done:
+		t.Fatalf("probe ended early with %d", code)
+	case <-time.After(5 * time.Second):
+		t.Fatal("probe did not start")
+	}
+	c.call("GET", "/v1/me", nil, 200, nil)
+	c.call("GET", path, nil, 200, nil)
+	c.call("DELETE", "/v1/me", nil, 204, nil)
+	close(release)
+	if code := <-done; code != 200 {
+		t.Errorf("probe returned %d", code)
+	}
+	if e.count("SELECT count(*) FROM ai_reservations") != 0 || e.count("SELECT count(*) FROM ai_subject_totals") != 0 {
+		t.Fatal("model data survived deletion")
 	}
 }
