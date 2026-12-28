@@ -1,5 +1,20 @@
 # Changelog
 
+## [v0.4.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.3.0...v0.4.0) (2026-12-28)
+
+### Breaking Changes
+
+- let users choose and approve their language model ([#24](https://github.com/ostendorf-cloud/inbox-agent/pull/24))
+
+### Features
+
+- file finished inbox mail with Done ([#23](https://github.com/ostendorf-cloud/inbox-agent/pull/23))
+- show the Inbox-Agent version beside legal links ([#22](https://github.com/ostendorf-cloud/inbox-agent/pull/22))
+
+### Bug Fixes
+
+- **triage:** recover from truncated mail summaries ([#20](https://github.com/ostendorf-cloud/inbox-agent/pull/20))
+
 ## [v0.3.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.2.0...v0.3.0) (2026-12-28)
 
 ### Features
