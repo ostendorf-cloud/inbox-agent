@@ -26,9 +26,14 @@ async function undo(list: string[]) {
   <section class="flex flex-col gap-2">
     <div class="flex items-center justify-between">
       <h2 class="font-semibold">{{ t('done.history') }}</h2>
-      <UiButton v-if="ids.length > 1" variant="outline" :disabled="busy" @click="undo(ids)">{{
-        t('undo.all')
-      }}</UiButton>
+      <UiButton
+        v-if="ids.length > 1"
+        class="max-md:h-11"
+        variant="outline"
+        :disabled="busy"
+        @click="undo(ids)"
+        >{{ t('undo.all') }}</UiButton
+      >
     </div>
     <div v-for="item in items" :key="item.id" class="flex flex-wrap items-center justify-between gap-2">
       <bdi class="break-words">{{ item.subject || t('message.noSubject') }} → {{ item.folder }}</bdi>
@@ -36,6 +41,7 @@ async function undo(list: string[]) {
       <span v-if="item.undo_state === 'requested'">{{ t('undo.state.requested') }}</span>
       <UiButton
         v-else-if="ids.includes(item.id)"
+        class="max-md:h-11"
         variant="outline"
         :disabled="busy"
         :aria-label="t('undo.named', { subject: item.subject })"

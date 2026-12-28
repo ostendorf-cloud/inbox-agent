@@ -670,7 +670,7 @@
     "unavailable": "Choose another folder. This destination is unavailable.",
     "pick": "Choose folder",
     "remember": "Remember for {owner}",
-    "history": "Done today",
+    "history": "Done",
     "refused": "{subject} · {reason}",
     "changed": "The destination changed. Check the folder and try again.",
     "restore": "The move failed. Check whether the mail is still unread.",

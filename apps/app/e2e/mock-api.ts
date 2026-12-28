@@ -180,6 +180,9 @@ createServer(async (request, response) => {
         }
       }
     }
+    if (action === 'change-folder') {
+      state.messages.find((m) => m.subject === 'Invoice 42')!.done!.folder = 'Travel'
+    }
     if (action === 'github') addGitHubLists(state)
     if (action === 'example') {
       state = exampleDay(url.searchParams.get('locale') === 'de-DE' ? 'de-DE' : 'en-US')
@@ -414,7 +417,10 @@ createServer(async (request, response) => {
         const message = state.messages.find((m) => m.id === messageId)
         if (!message) return { id: messageId, result: 'not_found' }
         if (Array.isArray(body.done)) {
-          const choice = body.done[index] as { folder: string }
+          const choice = body.done[index] as { folder: string; override?: boolean }
+          if (!choice.override && message.done?.folder !== choice.folder) {
+            return { id: messageId, result: 'destination_changed', done: message.done }
+          }
           message.in_inbox = false
           message.action = {
             id: id(counter++),

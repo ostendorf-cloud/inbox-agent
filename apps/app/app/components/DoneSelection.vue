@@ -5,8 +5,8 @@ const { t } = useI18n()
 const messages = computed(() => [...selected.values()])
 const { finish, pending } = useDone()
 async function submit() {
-  await finish(messages.value)
-  selected.clear()
+  const confirmed = await finish(messages.value)
+  for (const id of confirmed) selected.delete(id)
 }
 </script>
 <template>
@@ -20,9 +20,11 @@ async function submit() {
     <span v-for="m in messages.filter((item) => item.done?.warning)" :key="m.id" class="text-sm"
       >{{ m.subject }} · {{ t('done.warning') }}</span
     >
-    <UiButton :disabled="pending" @click="submit">{{
+    <UiButton class="max-md:h-11" :disabled="pending" @click="submit">{{
       t('done.finish', { count: messages.length })
     }}</UiButton>
-    <UiButton variant="outline" :disabled="pending" @click="selected.clear()">{{ t('done.clear') }}</UiButton>
+    <UiButton class="max-md:h-11" variant="outline" :disabled="pending" @click="selected.clear()">{{
+      t('done.clear')
+    }}</UiButton>
   </section>
 </template>

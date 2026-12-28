@@ -9,7 +9,8 @@ export function useDone() {
   const { t } = useI18n()
   const pending = ref(false)
   async function finish(messages: Message[], override?: string, remember = false) {
-    if (pending.value) return
+    const confirmed: string[] = []
+    if (pending.value) return confirmed
     pending.value = true
     try {
       for (const batch of batches(messages)) {
@@ -27,7 +28,10 @@ export function useDone() {
           }),
         ).items
         for (const { id, result } of results) {
-          if (taken(result)) continue
+          if (taken(result)) {
+            if (result === 'confirmed') confirmed.push(id)
+            continue
+          }
           notify.problem(
             t('done.refused', {
               subject: batch.find((m) => m.id === id)?.subject || t('message.noSubject'),
@@ -42,6 +46,7 @@ export function useDone() {
       pending.value = false
       refresh('messages', 'cleanup')
     }
+    return confirmed
   }
   return { pending, finish }
 }

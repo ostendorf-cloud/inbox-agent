@@ -18,7 +18,9 @@ function toggle() {
 watch(
   () => props.message,
   (m) => {
-    if (selected?.has(m.id) && (!m.in_inbox || m.action?.state === 'confirmed')) selected.delete(m.id)
+    if (!selected?.has(m.id)) return
+    if (!m.in_inbox || m.action?.state === 'confirmed') selected.delete(m.id)
+    else selected.set(m.id, m)
   },
 )
 </script>

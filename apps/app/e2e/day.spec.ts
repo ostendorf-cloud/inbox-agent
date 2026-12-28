@@ -368,6 +368,24 @@ test('Done uses the focused row and Undo survives a reload', async ({ page, requ
   await expect(invoice).toBeVisible()
 })
 
+test('Done keeps a refused message selected and refreshes its destination', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const invoice = page.getByRole('checkbox', { name: 'Select Invoice 42' })
+  await invoice.click()
+  await group(page, /^Needs you/)
+    .getByRole('checkbox')
+    .last()
+    .click()
+  await request.post(apiOrigin + '/__mock/change-folder')
+  await page.getByRole('button', { name: 'Done (2)', exact: true }).click()
+  await expect(page.getByText('Travel (1)', { exact: true })).toBeVisible()
+  await expect(invoice).toBeChecked()
+  await page.getByRole('button', { name: 'Done (1)', exact: true }).click()
+  await expect(invoice).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Done', exact: true })).toBeVisible()
+})
+
 test('Done in German on a phone and the read setting', async ({ page, request }) => {
   await request.post(apiOrigin + '/__mock/done')
   await page.setViewportSize({ width: 390, height: 844 })
