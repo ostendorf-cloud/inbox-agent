@@ -2,7 +2,7 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
-import { expectHeader } from './header'
+import { expectHeader, hydrated } from './header'
 import { browserStorage, privacySections } from '../app/legal/text'
 
 // The server of this suite has an invented operator and model provider, every privacy switch is on,
@@ -37,19 +37,6 @@ const copies = { 'en-US': 'up to 31 days', 'de-DE': 'bis zu 31 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 /** The address of a page. The file server adds a slash to the address of a folder. */
 const address = (locale: string, path: string) => new RegExp(`/${locale}${path}/?$`)
-
-/** The page has hydrated: the menu of the language opens only then. */
-async function hydrated(page: Page) {
-  await expect(async () => {
-    await page
-      .getByRole('banner')
-      .getByRole('button', { name: /^(Language|Sprache)/ })
-      .click()
-    await expect(page.getByRole('menuitemradio').first()).toBeVisible({ timeout: 1000 })
-  }).toPass({ timeout: 15_000 })
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('menuitemradio')).toHaveCount(0)
-}
 
 async function expectAccessible(page: Page) {
   for (const scheme of ['light', 'dark'] as const) {

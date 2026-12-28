@@ -3,7 +3,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
 import { developerSetup } from '../../app/scripts/i18n-check-lib'
-import { expectHeader } from './header'
+import { expectHeader, hydrated } from './header'
 
 // Every test fails on a console error, a page error or a request to another origin.
 const test = base.extend({
@@ -199,7 +199,7 @@ test('shows no app and no legal link without the addresses, and no error', async
     'GitHub',
     'Lizenz',
   ])
-  // The page is interactive, so a mismatch of the hydration would be on the console by now.
+  await hydrated(page)
 })
 
 test('the keyboard choice overrides the system for the browser and the day image', async ({ page }) => {
