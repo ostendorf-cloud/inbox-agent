@@ -13,7 +13,7 @@ const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
 
 const uiApp = fileURLToPath(new URL('./app', import.meta.resolve('@ostendorf-cloud/ui')))
 
-// The documentation site of Inbox-Agent. It extends the duxt layer and reads its pages from the
+// The documentation site of Inbox Agent. It extends the duxt layer and reads its pages from the
 // docs folder at the root of the repository. The API reference comes from api/openapi.yaml.
 export default defineNuxtConfig({
   // The release fixture must not overwrite the local build or its generated types.

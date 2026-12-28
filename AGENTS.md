@@ -1,4 +1,4 @@
-# Inbox-Agent
+# Inbox Agent
 
 The skills apply and are not repeated here.
 

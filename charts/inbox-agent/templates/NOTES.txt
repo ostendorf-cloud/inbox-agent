@@ -1,4 +1,4 @@
-Inbox-Agent {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ .Release.Namespace }}.
+Inbox Agent {{ .Chart.AppVersion }} is installed as {{ .Release.Name }} in {{ .Release.Namespace }}.
 
 Wait for the API:
   kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "inbox-agent.componentName" (dict "root" . "component" "api") }}

@@ -25,7 +25,7 @@ for (const prefix of ['', 'de-DE/']) {
       assert.equal(notes[0]![1], 'https://github.com/ostendorf-cloud/inbox-agent/releases/tag/v1.2.3')
       assert.match(notes[0]![0], />v1\.2\.3<\/span>/)
       assert.ok(
-        notes[0]![0].includes(prefix ? 'Versionshinweise für Inbox-Agent' : 'Release notes for Inbox-Agent'),
+        notes[0]![0].includes(prefix ? 'Versionshinweise für Inbox Agent' : 'Release notes for Inbox Agent'),
       )
     } else {
       assert.equal(notes.length, 0)

@@ -1,8 +1,8 @@
-# Concept of Inbox-Agent
+# Concept of Inbox Agent
 
 ## Purpose
 
-A full inbox hides the few mails that need an answer among many that do not. Inbox-Agent shows each day of a mailbox as one page: what needs the reader, what is good to know, and what can go away.
+A full inbox hides the few mails that need an answer among many that do not. Inbox Agent shows each day of a mailbox as one page: what needs the reader, what is good to know, and what can go away.
 
 ## Users
 

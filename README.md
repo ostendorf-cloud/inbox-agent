@@ -3,7 +3,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/assets/wordmark-dark.svg">
-    <img src=".github/assets/wordmark.svg" alt="Inbox-Agent" height="48">
+    <img src=".github/assets/wordmark.svg" alt="Inbox Agent" height="48">
   </picture>
 </h1>
 
@@ -17,7 +17,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="apps/landing/public/day-en-US-dark.png">
-  <img src="apps/landing/public/day-en-US-light.png" alt="Inbox-Agent day view with unread mail, summaries and proposed actions grouped by priority">
+  <img src="apps/landing/public/day-en-US-light.png" alt="Inbox Agent day view with unread mail, summaries and proposed actions grouped by priority">
 </picture>
 
 </div>
@@ -26,22 +26,22 @@
 
 ## ✨ What it is
 
-Inbox-Agent is a self-hosted service for people with a full inbox. It reads your mailboxes by IMAP and shows each day sorted: what needs you, what is good to know, what is advertising and what programs sent. A model of your choice writes a short summary of each mail and may propose to archive it, move it or mark it as read. Rules you write do the same by fixed conditions, without asking the model. A rule can also notify you by web push when a mail arrives. On request it proposes a reply, which you edit and save as a draft in your mailbox. A rule that you switch on does this for new mail without a click, and you can undo it. Everything else happens after your click. For a full inbox it lists who fills it, and archives, moves or deletes all mail of a sender after you have seen the number.
+Inbox Agent is a self-hosted service for people with a full inbox. It reads your mailboxes by IMAP and shows each day sorted: what needs you, what is good to know, what is advertising and what programs sent. A model of your choice writes a short summary of each mail and may propose to archive it, move it or mark it as read. Rules you write do the same by fixed conditions, without asking the model. A rule can also notify you by web push when a mail arrives. On request it proposes a reply, which you edit and save as a draft in your mailbox. A rule that you switch on does this for new mail without a click, and you can undo it. Everything else happens after your click. For a full inbox it lists who fills it, and archives, moves or deletes all mail of a sender after you have seen the number.
 
-It is not a mail client, and a mail client is the better tool to read, search and send. The only thing Inbox-Agent writes is a draft of a reply. It keeps no copy of your mail and never sends one. It deletes only when you confirm a cleanup, by moving the mails to your trash.
+It is not a mail client, and a mail client is the better tool to read, search and send. The only thing Inbox Agent writes is a draft of a reply. It keeps no copy of your mail and never sends one. It deletes only when you confirm a cleanup, by moving the mails to your trash.
 
 The source is available under the Elastic License 2.0.
 
 ## 🚀 Quick start
 
-You need Git and either Docker with Compose or Podman with a Compose provider. Try Inbox-Agent with invented mail and no outside account.
+You need Git and either Docker with Compose or Podman with a Compose provider. Try Inbox Agent with invented mail and no outside account.
 
 ```sh
 git clone https://github.com/ostendorf-cloud/inbox-agent.git
 cd inbox-agent
 ```
 
-Choose one command to start Inbox-Agent.
+Choose one command to start Inbox Agent.
 
 Docker Compose
 
@@ -55,9 +55,9 @@ Podman Compose
 podman compose --profile app up --build --detach
 ```
 
-Open http://localhost:3000 and follow [Run Inbox-Agent](docs/01.getting-started/1.run-inbox-agent.md).
+Open http://localhost:3000 and follow [Run Inbox Agent](docs/01.getting-started/1.run-inbox-agent.md).
 
-For Kubernetes, follow [Install Inbox-Agent with Helm](docs/01.getting-started/2.install-with-helm.md).
+For Kubernetes, follow [Install Inbox Agent with Helm](docs/01.getting-started/2.install-with-helm.md).
 
 ## 📚 Documentation
 
