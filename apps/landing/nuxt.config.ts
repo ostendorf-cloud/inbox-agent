@@ -64,7 +64,7 @@ export default defineNuxtConfig({
       { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
     // The module would store the language in a cookie. The library stores it in the local storage,
-    // and only after a choice: LanguageMenu.vue and the start pages.
+    // and only after a choice in the shared header.
     detectBrowserLanguage: false,
   },
 })

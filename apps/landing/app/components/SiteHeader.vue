@@ -1,40 +1,51 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { BookOpenText } from '@lucide/vue'
-
-// The name on the left. On the right, in this order: the documentation as a text link, the
-// language control, the color mode control and the repository as an icon link. On a phone the
-// right side wraps below the name, so nothing scrolls sideways.
-const { t } = useI18n()
+const { t, locale, locales, setLocale } = useI18n()
 const localePath = useLocalePath()
 const links = useSiteLinks()
+const languages = computed(() => locales.value.map(({ code, name }) => ({ code, name: name ?? code })))
+const current = computed(() => languages.value.find((item) => item.code === locale.value))
+const language = computed({
+  get: () => locale.value,
+  set: (code: string) => {
+    void setLocale(code as typeof locale.value)
+  },
+})
 </script>
 
 <template>
-  <header class="sticky top-0 z-40 border-b bg-background">
-    <div
-      class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-2 sm:px-6"
-    >
-      <NuxtLink
-        :to="localePath('/')"
-        :aria-label="t('nav.home')"
-        class="flex items-center gap-2 rounded-md font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-      >
+  <!-- Let the controls wrap before the shared header truncates the product name. -->
+  <CustomSiteHeader
+    v-model="language"
+    container-class="max-w-6xl max-sm:[&>a:first-child]:min-w-max!"
+    :home-to="localePath('/')"
+    :home-label="t('nav.home')"
+    :nav-label="t('nav.label')"
+    :docs-url="links.docs ?? ''"
+    :docs-label="t('nav.docs')"
+    :locales="languages"
+    :language-label="t('preferences.languageCurrent', { name: current?.name ?? locale })"
+    :theme-label="t('preferences.theme')"
+    :light-label="t('theme.light')"
+    :dark-label="t('theme.dark')"
+    :system-label="t('theme.system')"
+  >
+    <template #logo>
+      <span class="flex items-center gap-2">
         <BrandMark />
         {{ t('app.name') }}
-      </NuxtLink>
-      <nav :aria-label="t('nav.label')" class="ml-auto flex items-center gap-1">
-        <UiButton v-if="links.docs" as-child variant="ghost" size="sm">
-          <a :href="links.docs"><BookOpenText aria-hidden="true" />{{ t('nav.docs') }}</a>
-        </UiButton>
-        <LanguageMenu />
-        <ThemeMenu />
-        <UiButton v-if="links.repository" as-child variant="ghost" size="icon">
-          <a :href="links.repository" :aria-label="t('nav.repository')" :title="t('nav.repository')">
-            <GithubMark />
-          </a>
-        </UiButton>
-      </nav>
-    </div>
-  </header>
+      </span>
+    </template>
+    <template #controls>
+      <UiButton v-if="links.repository" as-child variant="ghost" size="icon">
+        <a :href="links.repository" :aria-label="t('nav.repository')" :title="t('nav.repository')">
+          <GithubMark />
+        </a>
+      </UiButton>
+      <!-- Keep the fragment boundaries when static-server removes the app link. -->
+      <UiButton v-for="href in links.app ? [links.app] : []" :key="href" as-child size="sm">
+        <a :href="href" :data-ss-any="href">{{ t('footer.app') }}</a>
+      </UiButton>
+    </template>
+  </CustomSiteHeader>
 </template>
