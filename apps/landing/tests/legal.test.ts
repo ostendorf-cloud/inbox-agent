@@ -31,7 +31,8 @@ describe('the own text of the privacy page', () => {
   })
 
   it('names the provider that receives mail for summaries and replies', () => {
-    const model = (sections: typeof german) => sections.find((section) => section.id === 'model')!.paragraphs.join(' ')
+    const model = (sections: typeof german) =>
+      sections.find((section) => section.id === 'model')!.paragraphs.join(' ')
     expect(model(german).match(/erhält der Anbieter Absender/g)).toHaveLength(2)
     expect(model(english).match(/the provider receives the sender/g)).toHaveLength(2)
   })
