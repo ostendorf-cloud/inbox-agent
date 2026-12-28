@@ -375,8 +375,6 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			seedPush(t, p, ids)
 		case 6:
 			seedApproval(t, p, ids)
-		case 7:
-			seedDone(t, p, ids)
 		case 5:
 			seedRules(t, p, ids)
 			seedRuns(t, p, ids)
@@ -384,6 +382,7 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		const data = "SELECT id::text || state || kind FROM actions ORDER BY id"
 		var preserved []string
 		if source.Version == 20261228153542 {
+			seedDone(t, p, ids)
 			preserved = column(t, p, data)
 		}
 		apply(false)
