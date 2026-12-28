@@ -63,11 +63,19 @@ func request(system, user string, maxTokens int, name string, fields map[string]
 }
 
 func (t *Triage) complete(ctx context.Context, ticket Ticket, r ai.Request) (string, string, error) {
+	var text, name string
+	var err error
 	if t.Manager != nil {
-		return t.Manager.Complete(ctx, ticket.user, ticket.selection, r)
+		text, name, err = t.Manager.Complete(ctx, ticket.user, ticket.selection, r)
+	} else {
+		text, err = t.model.Complete(ctx, r)
+		name = t.model.Model()
 	}
-	text, err := t.model.Complete(ctx, r)
-	return text, t.model.Model(), err
+	// A provider that stopped or refused an answer still responded.
+	if errors.Is(err, ai.ErrTruncated) || errors.Is(err, ai.ErrRefused) {
+		err = errors.Join(ai.ErrAnswer, err)
+	}
+	return text, name, err
 }
 
 type checkModel struct {

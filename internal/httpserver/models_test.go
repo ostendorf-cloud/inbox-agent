@@ -211,3 +211,35 @@ func TestAccountDuringProbe(t *testing.T) {
 		t.Fatal("model data survived deletion")
 	}
 }
+
+func TestUnusableModelFinish(t *testing.T) {
+	t.Parallel()
+	for _, reason := range []string{"length", "content_filter"} {
+		t.Run(reason, func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+				}
+				if strings.Contains(string(body), "Secret-Subject") {
+					_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"`+reason+`","message":{"content":"partial"}}]}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"content":"{\"category\":\"info\",\"summary\":\"Short\",\"action\":\"none\",\"folder\":0}"}}]}`)
+			}))
+			defer server.Close()
+			e, c, _, message := replyEnv(t, options{policy: &config.AI{BaseURL: server.URL + "/v1", Model: "demo"}})
+			var state gen.ModelState
+			c.call("GET", "/v1/me/model", nil, 200, &state)
+			c.call("PUT", "/v1/me/model/approval", gen.ModelApproval{Selection: *state.Effective}, 200, nil)
+			e.deliver("other", "Report", "Example", "Auto-Submitted: auto-generated")
+			e.sync()
+			e.sync()
+			if e.count("SELECT count(*) FROM messages WHERE state='failed' AND attempts=2 AND provider_errors=0") != 1 || e.count("SELECT count(*) FROM messages WHERE state='summarized'") != 1 {
+				t.Error("expected one failed mail after two attempts and one summary")
+			}
+			c.refused("POST", proposals(message), map[string]any{}, 502, gen.ProblemCodeModelUnusable)
+		})
+	}
+}
