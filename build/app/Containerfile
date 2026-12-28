@@ -25,6 +25,8 @@ COPY packages/api-client ./packages/api-client
 # is not part of the build: static-server writes /config.json from its settings.
 # The file build/app/build.env holds the placeholder, and the task build:web reads the same file.
 COPY build/app/build.env /tmp/build.env
+# Only publishing sets the footer version. Local builds keep the empty default.
+ARG RELEASE_VERSION=""
 # The result is in apps/app/.output/public.
 RUN set -a && . /tmp/build.env && set +a && pnpm --filter @inbox-agent/app exec nuxt generate
 

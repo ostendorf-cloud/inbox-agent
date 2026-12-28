@@ -28,6 +28,8 @@ COPY apps/docs ./apps/docs
 # The layer finds the root of the repository by a .git entry, and reads the pages and the contract
 # from there. The build reads no history, so an empty folder is enough.
 COPY build/docs/build.env /tmp/build.env
+# Only publishing sets the footer version. Local builds keep the empty default.
+ARG RELEASE_VERSION=""
 # The result is in apps/docs/.output/public.
 # A module that logs an error line fails the build, as the exit code does not show it.
 RUN mkdir .git && set -a && . /tmp/build.env && set +a && \

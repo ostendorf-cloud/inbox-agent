@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { appVersion } from '@inbox-agent/theme/app-version'
 import { defaultLocale, readSettings } from './shared/settings'
 
 // The addresses are build-time settings, read in one place: shared/settings.ts.
 const settings = readSettings(process.env)
 // The landing page. A static site: every page is rendered to HTML at build time.
 export default defineNuxtConfig({
+  // The release fixture must not overwrite the local build or its generated types.
+  $env: {
+    footer: {
+      buildDir: '.tmp/footer/.nuxt',
+      nitro: { output: { dir: '.tmp/footer/.output' } },
+    },
+  },
   compatibilityDate: '2026-12-01',
   devtools: { enabled: false },
   telemetry: false,
@@ -22,7 +30,7 @@ export default defineNuxtConfig({
 
   devServer: { host: '127.0.0.1', port: 3200 },
 
-  runtimeConfig: { public: { ...settings } },
+  runtimeConfig: { public: { appVersion: appVersion(process.env.RELEASE_VERSION), ...settings } },
 
   nitro: {
     // static-server compresses nothing when a request arrives, so the build writes .gz and .br files.

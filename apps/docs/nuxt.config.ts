@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { appVersion } from '@inbox-agent/theme/app-version'
 import { themeColor } from '@inbox-agent/theme/browser'
 import { legalUrls, siteUrl } from './site'
 
@@ -8,9 +11,28 @@ import { legalUrls, siteUrl } from './site'
 // which the file server replaces when it starts.
 const basePath = (process.env.NUXT_APP_BASE_URL ?? '').replace(/\/+$/, '')
 
+const uiApp = fileURLToPath(new URL('./app', import.meta.resolve('@ostendorf-cloud/ui')))
+
 // The documentation site of Inbox-Agent. It extends the duxt layer and reads its pages from the
 // docs folder at the root of the repository. The API reference comes from api/openapi.yaml.
 export default defineNuxtConfig({
+  // The release fixture must not overwrite the local build or its generated types.
+  $env: {
+    footer: {
+      buildDir: '.tmp/footer/.nuxt',
+      // The public home page redirects. Exercise the default layout on a fixture route.
+      hooks: {
+        'pages:extend'(pages) {
+          pages.push({
+            name: 'footer',
+            path: '/footer',
+            file: fileURLToPath(new URL('./tests/FooterPage.vue', import.meta.url)),
+          })
+        },
+      },
+      nitro: { output: { dir: '.tmp/footer/.output' }, prerender: { routes: ['/footer', '/de-DE/footer'] } },
+    },
+  },
   appConfig: {
     duxt: {
       ogImage: { accent: themeColor('dark') },
@@ -21,6 +43,23 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   extends: ['@kirchdev/duxt', '@kirchdev/duxt-api-reference'],
   modules: ['@nuxt/eslint'],
+  // Use only the version component. The full UI layer overrides Duxt's font and stores
+  // the reader's theme under a different key. Duxt's Tailwind builds the component styles.
+  alias: { '#ui': uiApp },
+  imports: { transform: { include: [/\/CustomAppVersion\.vue/] } },
+  vite: {
+    plugins: [
+      {
+        name: 'docs-version-styles',
+        enforce: 'pre',
+        async load(id) {
+          if (id.endsWith('/@kirchdev/duxt/app/assets/css/duxt.css')) {
+            return `${await readFile(id, 'utf8')}\n@source "${uiApp}/components/custom/CustomAppVersion.vue";`
+          }
+        },
+      },
+    ],
+  },
   devtools: { enabled: false },
   telemetry: false,
 
@@ -44,10 +83,14 @@ export default defineNuxtConfig({
 
   // The public settings of the page. The legal links are placeholders in the image build, and the
   // file server writes the addresses into the HTML (see app/plugins/legal-links.ts).
-  runtimeConfig: { public: { legal: legalUrls } },
+  runtimeConfig: { public: { appVersion: appVersion(process.env.RELEASE_VERSION), legal: legalUrls } },
 
   // The origin of the site: canonical links, hreflang, the sitemap and llms.txt need it.
   i18n: {
+    locales: [
+      { code: 'en-US', language: 'en-US', name: 'English (US)', file: 'en-US.json' },
+      { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
+    ],
     defaultLocale: 'en-US',
     baseUrl: siteUrl,
     detectBrowserLanguage: { fallbackLocale: 'en-US' },

@@ -119,3 +119,50 @@ test.describe('signed in', () => {
     expect(sent.map((call) => call.method)).toEqual(['DELETE'])
   })
 })
+
+for (const locale of ['en-US', 'de-DE']) {
+  for (const links of ['both', 'one', 'none']) {
+    test(`@footer ${locale} legal links (${links})`, async ({ page }) => {
+      const german = locale === 'de-DE'
+      const release = page.getByRole('link', {
+        name: german ? 'Versionshinweise für Inbox-Agent v1.2.3' : 'Release notes for Inbox-Agent v1.2.3',
+      })
+      const local = page.getByText(german ? 'Lokaler Build' : 'Local build', { exact: true })
+      const checkFooter = async () => {
+        await expect(page.locator('a[href="https://example.com/imprint"]')).toHaveCount(
+          links === 'none' ? 0 : 1,
+        )
+        await expect(page.locator('a[href="https://example.com/privacy"]')).toHaveCount(
+          links === 'both' ? 1 : 0,
+        )
+        if (process.env.E2E_RELEASE) {
+          await expect(release).toHaveAttribute(
+            'href',
+            'https://github.com/ostendorf-cloud/inbox-agent/releases/tag/v1.2.3',
+          )
+          await expect(release.getByText('v1.2.3', { exact: true })).toBeVisible()
+          await release.focus()
+          await expect(release).toBeFocused()
+        } else {
+          await expect(local.and(page.locator('[aria-hidden=true]'))).toBeVisible()
+          await expect(page.locator('a[href*="/releases/tag/"]')).toHaveCount(0)
+        }
+      }
+      await page.route('**/config.json', (route) =>
+        route.fulfill({
+          json: {
+            api_url: apiOrigin,
+            imprint_url: links === 'none' ? null : 'https://example.com/imprint',
+            privacy_url: links === 'both' ? 'https://example.com/privacy' : null,
+          },
+        }),
+      )
+      await page.goto(`/${locale}`)
+      await expect(page).toHaveURL(/sign-in$/)
+      await checkFooter()
+      await page.getByRole('link', { name: german ? 'Anmelden' : 'Sign in', exact: true }).click()
+      await expect(page).toHaveURL(/days\//)
+      await checkFooter()
+    })
+  }
+}

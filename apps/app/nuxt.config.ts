@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { appVersion } from '@inbox-agent/theme/app-version'
+
 export default defineNuxtConfig({
+  // The release fixture must not overwrite the local build or its generated types.
+  $env: {
+    footer: {
+      buildDir: '.tmp/footer/.nuxt',
+      nitro: { output: { dir: '.tmp/footer/.output' } },
+    },
+  },
   compatibilityDate: '2026-12-01',
+  runtimeConfig: { public: { appVersion: appVersion(process.env.RELEASE_VERSION) } },
   ssr: false,
   devtools: { enabled: false },
   telemetry: false,

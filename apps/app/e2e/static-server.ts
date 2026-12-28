@@ -12,7 +12,9 @@ import { fileURLToPath } from 'node:url'
 
 const port = Number(process.env.E2E_APP_PORT ?? 4191)
 const apiUrl = process.env.E2E_API_URL ?? 'http://127.0.0.1:8791'
-const root = fileURLToPath(new URL('../.output/public', import.meta.url))
+const root = fileURLToPath(
+  new URL(process.env.E2E_RELEASE ? '../.tmp/footer/.output/public' : '../.output/public', import.meta.url),
+)
 
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

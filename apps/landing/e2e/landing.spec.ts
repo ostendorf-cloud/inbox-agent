@@ -15,7 +15,11 @@ const test = base.extend({
     page.on('request', (request) => {
       const url = new URL(request.url())
       // The server without app and legal addresses is the same build on another port of this machine.
-      const own = [new URL(baseURL!).origin, `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`]
+      const own = [
+        new URL(baseURL!).origin,
+        `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`,
+        `http://127.0.0.1:${process.env.E2E_LANDING_NO_COPIES_PORT}`,
+      ]
       if (url.protocol !== 'data:' && !own.includes(url.origin)) {
         problems.push(`request to another origin: ${url.href}`)
       }
@@ -179,7 +183,11 @@ test('switches the language and keeps the choice at the root address', async ({ 
 test('shows no app and no legal link without the addresses, and no error', async ({ page }) => {
   await page.goto(`http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}/de-DE`)
   const footer = page.getByRole('contentinfo')
-  await expect(footer.getByRole('link')).toHaveText(['Dokumentation', 'GitHub', 'Lizenz'])
+  await expect(footer.getByRole('navigation').first().getByRole('link')).toHaveText([
+    'Dokumentation',
+    'GitHub',
+    'Lizenz',
+  ])
   // The page is interactive, so a mismatch of the hydration would be on the console by now.
   await page.getByRole('tab', { name: 'Helm' }).click()
   await expect(page.getByRole('tabpanel')).toContainText('helm install inbox-agent')
@@ -201,3 +209,58 @@ test('the keyboard choice overrides the system for the browser and the day image
   await expect(color).toHaveAttribute('content', '#a8b6fb')
   await expect(page.locator('img[src$="day-en-US-dark.png"]')).toBeVisible()
 })
+
+for (const locale of ['en-US', 'de-DE']) {
+  for (const links of ['both', 'one', 'none']) {
+    test(`@footer ${locale} legal links (${links})`, async ({ page }) => {
+      const { origin, checkFooter } = footerFixture(page, locale, links)
+      await page.setViewportSize({ width: locale === 'de-DE' ? 360 : 1440, height: 900 })
+      await page.goto(`${origin}/${locale}`)
+      await page.getByRole('tab', { name: 'Helm' }).click()
+      await checkFooter()
+    })
+
+    base(`@footer missing page in ${locale} legal links (${links})`, async ({ page }) => {
+      const { german, origin, checkFooter } = footerFixture(page, locale, links)
+      const response = await page.goto(`${origin}/${locale}/missing`)
+      expect(response?.status()).toBe(404)
+      await expect(page.locator('main h1')).toHaveText(
+        german ? 'Diese Seite gibt es nicht' : 'This page does not exist',
+      )
+      await checkFooter()
+    })
+  }
+}
+
+function footerFixture(page: Page, locale: string, links: string) {
+  const german = locale === 'de-DE'
+  const release = page.getByRole('link', {
+    name: german ? 'Versionshinweise für Inbox-Agent v1.2.3' : 'Release notes for Inbox-Agent v1.2.3',
+  })
+  const local = page.getByText(german ? 'Lokaler Build' : 'Local build', { exact: true })
+  const checkFooter = async () => {
+    await expect(page.locator('a[href="https://example.com/imprint"]')).toHaveCount(links === 'none' ? 0 : 1)
+    await expect(page.locator('a[href="https://example.com/privacy"]')).toHaveCount(links === 'both' ? 1 : 0)
+    if (process.env.E2E_RELEASE) {
+      await expect(release).toHaveAttribute(
+        'href',
+        'https://github.com/ostendorf-cloud/inbox-agent/releases/tag/v1.2.3',
+      )
+      await expect(release.getByText('v1.2.3', { exact: true })).toBeVisible()
+      await release.focus()
+      await expect(release).toBeFocused()
+    } else {
+      await expect(local.and(page.locator('[aria-hidden=true]'))).toBeVisible()
+      await expect(page.locator('a[href*="/releases/tag/"]')).toHaveCount(0)
+    }
+  }
+  const port =
+    links === 'both'
+      ? process.env.E2E_LANDING_PORT
+      : links === 'one'
+        ? process.env.E2E_LANDING_NO_COPIES_PORT
+        : process.env.E2E_LANDING_BARE_PORT
+  const origin = `http://127.0.0.1:${port}`
+
+  return { german, origin, checkFooter }
+}

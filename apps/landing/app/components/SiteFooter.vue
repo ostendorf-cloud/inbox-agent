@@ -1,5 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import type { AppVersion } from '#ui/app-version'
+
 const { t } = useI18n()
 const links = useSiteLinks()
 
@@ -15,8 +17,13 @@ const legal = computed(() =>
     { href: links.value.privacy, label: t('footer.privacy') },
   ].filter((item): item is { href: string; label: string } => item.href !== null),
 )
-// The nav stays while one of its links is set. The file server reads this attribute.
-const legalSettings = computed(() => legal.value.map((item) => item.href).join(' '))
+
+const release = useRuntimeConfig().public.appVersion
+const version = computed<AppVersion>(() =>
+  release.value
+    ? { ...release, kind: 'release', label: t('version.release', { value: release.value }) }
+    : { kind: 'build', value: t('version.local'), label: t('version.local') },
+)
 </script>
 
 <template>
@@ -46,16 +53,12 @@ const legalSettings = computed(() => legal.value.map((item) => item.href).join('
             </li>
           </ul>
         </nav>
-        <nav
-          v-for="items in legal.length > 0 ? [legal] : []"
-          :key="items.length"
-          :data-ss-any="legalSettings"
-          :aria-label="t('footer.legalLabel')"
-        >
+        <nav :aria-label="t('footer.legalLabel')">
           <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-            <li v-for="item in items" :key="item.href" :data-ss-any="item.href">
+            <li v-for="item in legal" :key="item.href" :data-ss-any="item.href">
               <a :class="linkClass" :href="item.href">{{ item.label }}</a>
             </li>
+            <li><CustomAppVersion :version="version" /></li>
           </ul>
         </nav>
       </div>

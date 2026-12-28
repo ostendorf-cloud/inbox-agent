@@ -159,6 +159,8 @@ def platform_command(
         "--platform", platform,
         "--file", containerfile,
         "--build-arg", f"VERSION={version}",
+        # Local builds also set VERSION. Only published frontends link to release notes.
+        *(["--build-arg", f"RELEASE_VERSION={version}"] if name != "api" else []),
         "--build-arg", f"REVISION={revision}",
         "--label", f"org.opencontainers.image.created={created}",
         "--sbom", f"generator={SBOM_SCANNER}",
