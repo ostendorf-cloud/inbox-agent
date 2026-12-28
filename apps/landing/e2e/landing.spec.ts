@@ -2,6 +2,7 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
+import { expectHeader } from './header'
 
 // Every test fails on a console error, a page error or a request to another origin.
 const test = base.extend({
@@ -43,6 +44,23 @@ const pages = [
 
 for (const { locale, heading } of pages) {
   test.describe(locale, () => {
+    for (const width of [360, 1440]) {
+      for (const app of [true, false]) {
+        test(`header at ${width}px ${app ? 'with' : 'without'} the app`, async ({ page }) => {
+          await page.setViewportSize({ width, height: 900 })
+          const server = app ? '' : `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
+          await page.goto(`${server}/${locale}`)
+          await expectHeader(page, locale, app)
+          await page
+            .getByRole('banner')
+            .getByRole('button', { name: /Color mode|Farbmodus/ })
+            .click()
+          await page.getByRole('menuitemradio', { name: /Dark|Dunkel/ }).click()
+          await expect(page.locator('html')).toHaveClass(/dark/)
+        })
+      }
+    }
+
     test('has one heading, the sections and no finding of axe', async ({ page }) => {
       await page.goto(`/${locale}`)
       await expect(page.locator('html')).toHaveAttribute('lang', locale)
@@ -81,6 +99,9 @@ for (const { locale, heading } of pages) {
       }) => {
         await page.setViewportSize({ width: 360, height: 800 })
         await page.goto(`/${locale}${repository ? '' : '?noRepository'}`)
+        await expect(page.getByRole('banner').getByRole('link', { name: /GitHub/ })).toHaveCount(
+          repository ? 1 : 0,
+        )
         const clone = repository ? `git clone ${repository}\ncd inbox-agent\n` : ''
         const tabs = page.getByRole('tab')
         const panel = page.getByRole('tabpanel')

@@ -2,6 +2,7 @@
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type Page } from '@playwright/test'
+import { expectHeader } from './header'
 import { browserStorage, privacySections } from '../app/legal/text'
 
 // The server of this suite has an invented operator and model provider, every privacy switch is on,
@@ -63,6 +64,7 @@ for (const locale of locales) {
     test(`the ${name} page names the operator in ${locale}`, async ({ page }) => {
       await page.goto(`/${locale}/${name}`)
       await hydrated(page)
+      await expectHeader(page, locale)
       const main = page.getByRole('main')
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles[locale][name])
       await expect(main.getByText('Example Operator').first()).toBeVisible()
@@ -75,6 +77,7 @@ for (const locale of locales) {
       await page.setViewportSize({ width: 360, height: 800 })
       await page.goto(`/${locale}/${name}`)
       await hydrated(page)
+      await expectHeader(page, locale)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     })
   }

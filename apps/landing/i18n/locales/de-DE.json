@@ -17,7 +17,6 @@
   },
   "preferences": {
     "theme": "Farbmodus",
-    "themeCurrent": "Farbmodus: {name}",
     "languageCurrent": "Sprache: {name}"
   },
   "theme": {
