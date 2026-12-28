@@ -243,6 +243,7 @@ test.describe('at 360 px, in German and English', () => {
     ['en-US', /^Needs you/, 'Mailboxes', 'Protocol'],
   ] as const) {
     test(`the day, a message, the mailboxes and the settings fit in ${locale}`, async ({ page }) => {
+      test.slow(true, 'Each of the four pages runs axe in both light and dark mode.')
       await page.goto(`/${locale}`)
       await expect(group(page, needsYou)).toBeVisible()
       await listButton(group(page, /^(Automatische Nachrichten|Automatic messages)/), longList).click()
