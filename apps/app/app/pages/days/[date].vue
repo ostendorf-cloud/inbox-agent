@@ -105,7 +105,8 @@ watch(date, () => selected.clear())
     </UiAlert>
     <p class="flex items-start gap-2 text-sm text-muted-foreground">
       <Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      {{ t('day.modelNote') }}
+      <span v-if="session.me?.model_configured">{{ t('day.modelNote') }}</span>
+      <NuxtLink v-else :to="localePath('/settings')" class="underline">{{ t('ai.settings') }}</NuxtLink>
     </p>
     <div class="flex flex-col gap-10">
       <DoneSelection />
