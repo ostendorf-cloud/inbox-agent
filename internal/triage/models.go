@@ -28,17 +28,29 @@ func NewManaged(m *models.Manager) *Triage {
 
 // Prepare checks permission before fetching text.
 func (t *Triage) Prepare(ctx context.Context, user uuid.UUID) (Ticket, bool) {
+	ticket, err := t.PrepareReply(ctx, user)
+	return ticket, err == nil
+}
+
+// PrepareReply distinguishes a depleted allowance from missing approval.
+func (t *Triage) PrepareReply(ctx context.Context, user uuid.UUID) (Ticket, error) {
 	if t == nil {
-		return Ticket{}, false
+		return Ticket{}, ai.ErrNoModel
 	}
 	if t.Manager == nil {
-		return Ticket{}, true
+		return Ticket{}, nil
 	}
 	state, err := t.Manager.Settings(ctx, user, models.Update{})
-	if err != nil || !state.Enabled || state.Exhausted {
-		return Ticket{}, false
+	if err != nil {
+		return Ticket{}, err
 	}
-	return Ticket{user, *state.Effective}, true
+	if !state.Enabled {
+		return Ticket{}, models.ErrDisabled
+	}
+	if state.Exhausted {
+		return Ticket{}, ai.ErrOperatorLimit
+	}
+	return Ticket{user, *state.Effective}, nil
 }
 
 // Denied reports calls that should remain pending.

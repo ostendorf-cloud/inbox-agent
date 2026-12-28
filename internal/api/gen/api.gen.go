@@ -401,6 +401,8 @@ const (
 	ProblemCodeMailboxUnavailable    ProblemCode = "mailbox_unavailable"
 	ProblemCodeMessageGone           ProblemCode = "message_gone"
 	ProblemCodeMethodNotAllowed      ProblemCode = "method_not_allowed"
+	ProblemCodeModelBudget           ProblemCode = "model_budget"
+	ProblemCodeModelDisabled         ProblemCode = "model_disabled"
 	ProblemCodeModelUnavailable      ProblemCode = "model_unavailable"
 	ProblemCodeModelUnusable         ProblemCode = "model_unusable"
 	ProblemCodeMoveNotSupported      ProblemCode = "move_not_supported"
@@ -456,6 +458,10 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeMessageGone:
 		return true
 	case ProblemCodeMethodNotAllowed:
+		return true
+	case ProblemCodeModelBudget:
+		return true
+	case ProblemCodeModelDisabled:
 		return true
 	case ProblemCodeModelUnavailable:
 		return true
@@ -1412,7 +1418,7 @@ type Me struct {
 	// Example: true
 	MarkReadOnDone *bool `json:"mark_read_on_done,omitempty"`
 
-	// ModelConfigured Whether a model is set, so a reply can be proposed.
+	// ModelConfigured Whether the current choice is approved and available for replies.
 	//
 	// Example: true
 	ModelConfigured bool `json:"model_configured"`

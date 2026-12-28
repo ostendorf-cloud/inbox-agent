@@ -3,11 +3,14 @@
 package httpserver_test
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/config"
@@ -75,5 +78,88 @@ func TestModelApproval(t *testing.T) {
 	e.sync()
 	if calls.Load() != 1 {
 		t.Fatal("sent after disable")
+	}
+}
+
+func TestSharedProbeBudget(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil || !strings.Contains(string(raw), "integer field value") || strings.Contains(string(raw), "Secret-Subject") {
+			t.Error("wrong probe")
+		}
+		calls.Add(1)
+		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"content":"{\"value\":7}"}}],"usage":{"prompt_tokens":1500,"completion_tokens":500}}`))
+	}))
+	defer server.Close()
+	limit := int64(2000)
+	policy := config.AI{BaseURL: server.URL + "/v1", Model: "demo", DailyTokens: &limit}
+	e, c, _, message := replyEnv(t, options{policy: &policy})
+	const path = "/v1/me/model"
+	var initial gen.ModelState
+	c.call("GET", path, nil, 200, &initial)
+	if initial.AllowOwn || initial.Enabled || initial.Effective == nil {
+		t.Fatal("wrong defaults")
+	}
+	key := "invented"
+	c.call("PUT", path, gen.ModelEntry{Protocol: "openai", Endpoint: "https://api.example.org/v1", Name: "m", Key: &key}, 400, nil)
+	c.refused("POST", proposals(message), map[string]any{}, 409, gen.ProblemCodeModelDisabled)
+	probe := func(c *browser, want gen.ModelStateDiagnostic) {
+		var result gen.ModelState
+		c.call("POST", path+"/test", gen.ModelTest{Selection: initial.Effective}, 200, &result)
+		if result.Diagnostic == nil || *result.Diagnostic != want || result.Enabled {
+			t.Errorf("want %s", want)
+		}
+	}
+	probe(c, "success")
+	probe(c, "budget")
+	c.call("PUT", path+"/approval", gen.ModelApproval{Selection: *initial.Effective}, 200, nil)
+	c.refused("POST", proposals(message), map[string]any{}, 429, gen.ProblemCodeModelBudget)
+	c.call("DELETE", path+"/approval", nil, 200, nil)
+	probe(e.signIn(grace), "success")
+	if calls.Load() != 2 {
+		t.Fatal("wrong probe count")
+	}
+	if _, err := e.admin.Exec(t.Context(), "UPDATE ai_subject_totals SET day=day-1"); err != nil {
+		t.Fatal(err)
+	}
+	probe(c, "success")
+	if calls.Load() != 3 {
+		t.Fatal("daily reset")
+	}
+}
+
+func TestQueuedSelection(t *testing.T) {
+	t.Parallel()
+	policy := config.AI{AllowOwn: true, BaseURL: "http://127.0.0.1:1/v1", Model: "demo"}
+	e := newEnv(t, options{policy: &policy})
+	c := e.signIn(ada)
+	const path = "/v1/me/model"
+	var me gen.Me
+	var initial gen.ModelState
+	c.call("GET", "/v1/me", nil, 200, &me)
+	c.call("GET", path, nil, 200, &initial)
+	c.call("PUT", path+"/approval", gen.ModelApproval{Selection: *initial.Effective}, 200, nil)
+	ticket, ok := e.worker.Triage.Prepare(t.Context(), me.Id)
+	if !ok {
+		t.Fatal("missing permission")
+	}
+	key := "invented"
+	entry := gen.ModelEntry{Protocol: "openai", Endpoint: "https://127.0.0.1:1/v1", Name: "demo", Key: &key}
+	var changed gen.ModelState
+	c.call("PUT", path, entry, 200, &changed)
+	c.call("PUT", path+"/approval", gen.ModelApproval{Selection: *changed.Effective}, 200, nil)
+	if _, err := e.worker.Triage.Ask(t.Context(), triage.Mail{Ticket: ticket}); !triage.Denied(err) {
+		t.Fatal("queued request changed destination")
+	}
+	var probe gen.ModelState
+	c.call("POST", path+"/test", gen.ModelTest{Selection: changed.Effective}, 200, &probe)
+	if probe.Diagnostic == nil || *probe.Diagnostic == "success" {
+		t.Fatal("private provider accepted")
+	}
+	c.call("DELETE", "/v1/me", nil, 204, nil)
+	if e.count("SELECT count(*) FROM ai_models") != 0 || e.count("SELECT count(*) FROM model_approvals") != 0 {
+		t.Fatal("model survived deletion")
 	}
 }

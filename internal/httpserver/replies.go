@@ -17,6 +17,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
+	"github.com/ostendorf-cloud/inbox-agent/internal/models"
 	"github.com/ostendorf-cloud/inbox-agent/internal/triage"
 )
 
@@ -29,6 +30,16 @@ var (
 	errRecipient = refuse(http.StatusConflict, gen.ProblemCodeRecipientUnknown, "The mail has no address to reply to")
 	errNoModel   = refuse(http.StatusServiceUnavailable, gen.ProblemCodeModelUnavailable, "The model did not answer")
 )
+
+func modelDenial(err error) error {
+	switch {
+	case errors.Is(err, ai.ErrOperatorLimit):
+		return refuse(http.StatusTooManyRequests, gen.ProblemCodeModelBudget, "Too few tokens remain today")
+	case errors.Is(err, models.ErrDisabled), errors.Is(err, ai.ErrOperatorDenied):
+		return refuse(http.StatusConflict, gen.ProblemCodeModelDisabled, "Review the model in Settings")
+	}
+	return errNoModel
+}
 
 // toAnswer is what a reply to a mail needs from the mailbox. The session is closed when it returns,
 // so no connection waits for the model.
@@ -71,7 +82,7 @@ func (a *api) askModel(ctx context.Context, end time.Time, mail triage.ReplyMail
 		return "", ctx.Err()
 	}
 	if triage.Denied(err) {
-		return "", errNoModel
+		return "", modelDenial(err)
 	}
 	loggerFrom(ctx).WarnContext(ctx, "the model gave no reply")
 	if errors.Is(err, ai.ErrAnswer) {
@@ -93,9 +104,9 @@ func (a *api) ProposeReply(ctx context.Context, r gen.ProposeReplyRequestObject)
 	if utf8.RuneCountInString(note) > triage.MaxNote {
 		return nil, invalid("The note has at most 1000 characters.")
 	}
-	ticket, ok := a.s.Triage.Prepare(ctx, a.user(ctx))
-	if !ok {
-		return nil, errNoModel
+	ticket, err := a.s.Triage.PrepareReply(ctx, a.user(ctx))
+	if err != nil {
+		return nil, modelDenial(err)
 	}
 	if ok, _ := a.s.limits.reply.Allow(a.user(ctx).String()); !ok {
 		return nil, refuse(http.StatusTooManyRequests, gen.ProblemCodeRateLimited, "Too many proposals, wait some minutes")

@@ -1297,6 +1297,8 @@ components:
         - draft_unconfirmed
         - summary_not_failed
         - model_unavailable
+        - model_budget
+        - model_disabled
         - model_unusable
         - rule_limit
         - push_off
@@ -1319,7 +1321,7 @@ components:
         name: { type: string, description: The name of the provider., example: Alex }
         locale: { $ref: "#/components/schemas/Locale" }
         time_zone: { type: string, description: An IANA time zone., example: Europe/Berlin }
-        model_configured: { type: boolean, description: "Whether a model is set, so a reply can be proposed.", example: true }
+        model_configured: { type: boolean, description: "Whether the current choice is approved and available for replies.", example: true }
         push_public_key:
           type: string
           description: The key a browser subscribes with. Left out when notifications are off.
