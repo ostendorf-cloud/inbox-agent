@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	ai "github.com/ostendorf-cloud/ai-go"
 	"github.com/pressly/goose/v3"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/db"
@@ -28,7 +30,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
 
 // globalTables have no row-level policy: they are read before a person is known.
-var globalTables = []string{"goose_db_version", "login_attempts", "users", "web_sessions"}
+var globalTables = []string{"ai_go_version", "ai_operator_totals", "goose_db_version", "login_attempts", "users", "web_sessions"}
 
 func pool(t *testing.T, url string) *pgxpool.Pool {
 	t.Helper()
@@ -75,7 +77,7 @@ func TestEveryTableHasTimesAndAnIndexPerForeignKey(t *testing.T) {
 	t.Parallel()
 	p := pool(t, dbtest.NewMigrated(t).Owner)
 	for _, table := range column(t, p, tables) {
-		if table == "goose_db_version" {
+		if table == "ai_go_version" || table == "goose_db_version" {
 			continue
 		}
 		times := column(t, p, `SELECT column_name FROM information_schema.columns WHERE table_name = $1
@@ -214,7 +216,10 @@ func TestRowLevelSecurity(t *testing.T) {
 		}
 		fn(tx)
 	}
-	protected := policyTables(t, owner)
+	for _, id := range []person{alice, bob} {
+		seedApproval(t, owner, id)
+	}
+	protected := slices.DeleteFunc(policyTables(t, owner), func(table string) bool { return strings.HasPrefix(table, "ai_") })
 	if len(protected) == 0 {
 		t.Fatal("no table has a policy")
 	}
@@ -347,6 +352,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := ai.Migrate(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
 	for i, source := range provider.ListSources() {
 		before := snapshot(t, p)
 		apply := func(up bool) {
@@ -366,6 +374,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		case 4:
 			seedPush(t, p, ids)
 		case 6:
+			seedApproval(t, p, ids)
+		case 7:
 			seedDone(t, p, ids)
 		case 5:
 			seedRules(t, p, ids)
@@ -617,6 +627,67 @@ func TestDoneFolderScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff([]string{other.String()}, column(t, p, "SELECT mailbox_id::text FROM done_folders WHERE created_at=updated_at")); diff != "" {
+		t.Error(diff)
+	}
+}
+
+func seedApproval(t *testing.T, p *pgxpool.Pool, ids person) {
+	t.Helper()
+	insert(t, p, []statement{{"INSERT INTO model_approvals(user_id,choice_hash) VALUES($1,$2)", []any{ids.user, make([]byte, 32)}}})
+}
+
+func TestModelStorage(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	database := dbtest.NewMigrated(t)
+	if err := db.Migrate(ctx, database.Owner, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	owner, app := pool(t, database.Owner), pool(t, database.App)
+	alice, bob := seed(t, owner, "alice"), seed(t, owner, "bob")
+	store := ai.Postgres{Pool: app}
+	for _, person := range []person{alice, bob} {
+		seedApproval(t, owner, person)
+		id := person.user.String()
+		if _, err := store.Reserve(ctx, id, ai.Operator, 10, ai.Limits{}); err != nil {
+			t.Fatal(err)
+		}
+		insert(t, owner, []statement{{"INSERT INTO ai_models(subject_id,provider,endpoint,model,sealed_key) VALUES($1,'openai','https://example.com','m','x')", []any{id}}})
+	}
+	for _, table := range []string{"ai_models", "ai_subject_totals", "ai_reservations"} {
+		if len(column(t, app, "SELECT subject_id FROM "+table)) != 0 {
+			t.Fatal(table)
+		}
+		tx, err := app.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tx.Exec(ctx, "SELECT set_config('ai.subject_id',$1,true)", alice.user.String()); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err = tx.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n); err != nil || n != 1 {
+			t.Fatal(table, n, err)
+		}
+		if _, err = tx.Exec(ctx, "UPDATE "+table+" SET subject_id=$1", bob.user.String()); err == nil {
+			t.Fatal(table)
+		}
+		_ = tx.Rollback(ctx)
+	}
+	for _, query := range []string{"SELECT * FROM ai_go_version", "DELETE FROM ai_operator_totals", "DELETE FROM ai_subject_totals", "DELETE FROM ai_reservations"} {
+		if _, err := app.Exec(ctx, query); err == nil {
+			t.Fatal(query)
+		}
+	}
+	if err := db.InUserTx(ctx, app, alice.user, func(q *sqlcgen.Queries) error { return q.DeleteUser(ctx, alice.user) }); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"ai_models", "ai_subject_totals", "ai_reservations"} {
+		if diff := cmp.Diff([]string{bob.user.String()}, column(t, owner, "SELECT subject_id FROM "+table)); diff != "" {
+			t.Error(diff)
+		}
+	}
+	if diff := cmp.Diff([]string{"20"}, column(t, owner, "SELECT tokens::text FROM ai_operator_totals")); diff != "" {
 		t.Error(diff)
 	}
 }

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	ai "github.com/ostendorf-cloud/ai-go"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
 
@@ -65,6 +66,7 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 	if err != nil {
 		return fmt.Errorf("parse database URL: %w", err)
 	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = "public"
 	conn := sql.OpenDB(stdlib.GetConnector(*cfg.ConnConfig))
 	defer func() { _ = conn.Close() }()
 
@@ -76,11 +78,43 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 	if err != nil {
 		return fmt.Errorf("open embedded migrations: %w", err)
 	}
+	// Serialize both migration histories. The base migration grants access to
+	// all existing tables, so run it before creating any library tables.
+	guard, err := conn.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = guard.Close() }()
+	if _, err = guard.ExecContext(ctx, "SELECT pg_advisory_lock(681403718)"); err != nil {
+		return err
+	}
+	if err = applyUntil(ctx, conn, files, logger, 20261225195500); err != nil {
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if _, err = guard.ExecContext(ctx, "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM inbox_agent_app"); err != nil {
+		return err
+	}
+	migrationErr := ai.Migrate(ctx, pool)
+	if _, err = guard.ExecContext(context.WithoutCancel(ctx), "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO inbox_agent_app"); err != nil {
+		return err
+	}
+	if migrationErr != nil {
+		return migrationErr
+	}
 	return applyMigrations(ctx, conn, files, logger)
 }
 
 // applyMigrations applies every migration in files that conn does not have yet.
 func applyMigrations(ctx context.Context, conn *sql.DB, files fs.FS, logger *slog.Logger) error {
+	return applyUntil(ctx, conn, files, logger, 0)
+}
+
+func applyUntil(ctx context.Context, conn *sql.DB, files fs.FS, logger *slog.Logger, version int64) error {
 	locker, err := lock.NewPostgresSessionLocker()
 	if err != nil {
 		return fmt.Errorf("create migration lock: %w", err)
@@ -96,7 +130,12 @@ func applyMigrations(ctx context.Context, conn *sql.DB, files fs.FS, logger *slo
 	if err != nil {
 		return fmt.Errorf("create migration provider: %w", err)
 	}
-	results, err := provider.Up(ctx)
+	var results []*goose.MigrationResult
+	if version == 0 {
+		results, err = provider.Up(ctx)
+	} else {
+		results, err = provider.UpTo(ctx, version)
+	}
 	if err != nil {
 		return fmt.Errorf("apply migrations: %w", err)
 	}

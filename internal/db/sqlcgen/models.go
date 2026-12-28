@@ -165,6 +165,14 @@ type Message struct {
 	Answered       bool
 }
 
+type ModelApproval struct {
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	ChoiceHash []byte
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type PushSubscription struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
