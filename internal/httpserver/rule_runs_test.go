@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -327,22 +328,88 @@ func TestAnotherPersonAndTheLogs(t *testing.T) {
 
 func TestServiceRuleRun(t *testing.T) {
 	t.Parallel()
-	a := newAutomated(t, options{}, func(e *env) { e.ancient(5) })
-	e, c := a.e, a.c
-	c.call(http.MethodPatch, "/v1/mailboxes/"+a.box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
-	rule := c.rule(map[string]any{"github_owner": "acme", "category": "automated", "action": "archive", "mailbox_id": a.box.Id})
-	var run gen.RuleRun
-	c.call(http.MethodPost, "/v1/rules/"+rule.Id.String()+"/runs", map[string]any{"mailbox_id": a.box.Id, "preview_services": true}, http.StatusCreated, &run)
-	e.drain()
-	got := c.runs()[0]
-	if got.Destinations == nil || len(*got.Destinations) != 1 || (*got.Destinations)[0].Count != 5 {
-		t.Fatalf("bad destinations %+v", got)
+	for _, dot := range []bool{false, true} {
+		t.Run(fmt.Sprint(dot), func(t *testing.T) {
+			a := newAutomated(t, options{mail: mailstub.Options{DotNamespace: dot}}, func(e *env) { e.ancient(5) })
+			e, c := a.e, a.c
+			c.call(http.MethodPatch, "/v1/mailboxes/"+a.box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+			rule := c.rule(map[string]any{"github_owner": "acme", "category": "automated", "action": "archive", "mailbox_id": a.box.Id})
+			var run gen.RuleRun
+			c.call(http.MethodPost, "/v1/rules/"+rule.Id.String()+"/runs", map[string]any{"mailbox_id": a.box.Id, "preview_services": true}, http.StatusCreated, &run)
+			e.drain()
+			got := c.runs()[0]
+			if got.Destinations == nil || len(*got.Destinations) != 1 || (*got.Destinations)[0].Count != 5 {
+				t.Fatalf("bad destinations %+v", got)
+			}
+			folder := (*got.Destinations)[0].Folder
+			c.runCall(run.Id, "confirm", http.StatusOK)
+			e.drain()
+			e.mails(map[string]int{folder: 5, mailstub.Inbox: 0})
+			c.runCall(run.Id, "undo", http.StatusOK)
+			e.drain()
+			e.mails(map[string]int{folder: 0, mailstub.Inbox: 5})
+		})
 	}
-	folder := (*got.Destinations)[0].Folder
-	c.runCall(run.Id, "confirm", http.StatusOK)
-	e.drain()
-	e.mails(map[string]int{folder: 5, mailstub.Inbox: 0})
-	c.runCall(run.Id, "undo", http.StatusOK)
-	e.drain()
-	e.mails(map[string]int{folder: 0, mailstub.Inbox: 5})
+}
+
+func TestServiceRunInterrupted(t *testing.T) {
+	t.Parallel()
+	for _, duplicate := range []bool{false, true} {
+		t.Run(fmt.Sprint(duplicate), func(t *testing.T) {
+			a := newAutomated(t, options{})
+			e, c := a.e, a.c
+			c.call(http.MethodPatch, "/v1/mailboxes/"+a.box.Id.String(), map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+			mails := map[string]string{"Archive/GitHub": "github.com", "Archive/Amazon": "amazon.com"}
+			raw := func(domain string) []byte {
+				return []byte("From: Updates <news@" + domain + ">\nSubject: Notice\nMessage-ID: <news@" + domain + ">\n\nMail")
+			}
+			for _, domain := range mails {
+				if _, err := e.mail.Append(mailstub.Inbox, raw(domain), e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rule := c.rule(map[string]any{"subject": "Notice", "category": "automated", "action": "archive", "mailbox_id": a.box.Id})
+			var run gen.RuleRun
+			c.call(http.MethodPost, "/v1/rules/"+rule.Id.String()+"/runs", map[string]any{"mailbox_id": a.box.Id, "preview_services": true}, http.StatusCreated, &run)
+			e.drain()
+			c.runCall(run.Id, "confirm", http.StatusOK)
+			e.mail.DropAfterMove()
+			e.drain()
+			other := e.session()
+			if _, err := other.SelectInbox(false); err != nil {
+				t.Fatal(err)
+			}
+			left, err := other.SearchAbove(0)
+			if err != nil || len(left) != 1 {
+				t.Fatalf("remaining %v %v", left, err)
+			}
+			if err := other.Move(left, mailstub.Invoices); err != nil {
+				t.Fatal(err)
+			}
+			for folder, domain := range mails {
+				if duplicate && e.mail.Count(folder) == 0 {
+					for range 2 {
+						if _, err := e.mail.Append(folder, raw(domain), e.clock.Now()); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+			}
+			e.clock.Advance(5 * time.Minute)
+			e.drain()
+			if got := c.runs()[0]; got.SkippedCount != 1 || got.ProcessedCount != 2 {
+				t.Fatalf("recovery %+v", got)
+			}
+			c.runCall(run.Id, "undo", http.StatusOK)
+			e.drain()
+			e.mails(map[string]int{mailstub.Inbox: 1, mailstub.Invoices: 1})
+			want := 0
+			if duplicate {
+				want = 2
+			}
+			if e.mail.Count("Archive/GitHub")+e.mail.Count("Archive/Amazon") != want {
+				t.Fatal("undo changed unrelated copies")
+			}
+		})
+	}
 }

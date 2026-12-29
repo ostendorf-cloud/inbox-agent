@@ -307,6 +307,11 @@ func (w *Worker) clean(ctx context.Context, j job, box sqlcgen.Mailbox, c sqlcge
 		if err := r.undo(ctx, folders); err != nil {
 			return err
 		}
+		if err := r.tx(ctx, func(q *sqlcgen.Queries) error {
+			return q.CountCleanupUndo(ctx, sqlcgen.CountCleanupUndoParams{UserID: j.userID, ID: j.id})
+		}); err != nil {
+			return err
+		}
 		if r.release.State == "undone" {
 			return w.endCleanup(ctx, j, "done", "")
 		}
@@ -385,7 +390,7 @@ func (w *Worker) storeCleaned(ctx context.Context, j job, c sqlcgen.GetCleanupRo
 	err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		var err error
 		state, err = q.AdvanceCleanup(ctx, sqlcgen.AdvanceCleanupParams{
-			UserID: j.userID, ID: j.id, ExpectedProcessed: processed, Processed: int32(len(batch)), //nolint:gosec // At most a batch.
+			UserID: j.userID, ID: j.id, ExpectedProcessed: processed, Sorted: c.Sorted, Processed: int32(len(batch)), //nolint:gosec // At most a batch.
 			Skipped: int32(len(batch) - len(present)), LeaseExpiresAt: w.Now().Add(mailboxLease), //nolint:gosec // At most a batch.
 		})
 		if err != nil {

@@ -35,7 +35,7 @@ func (a *api) LatestArchiveSort(ctx context.Context, r gen.LatestArchiveSortRequ
 		if err != nil {
 			return err
 		}
-		item := gen.ArchiveSort{Id: s.ID, State: gen.ArchiveSortState(s.State), Total: s.Total, Moved: s.Moved, Skipped: s.Skipped, Returned: s.Returned, ErrorCode: s.ErrorCode, Destinations: []gen.ArchiveDestination{}}
+		item := gen.ArchiveSort{Id: s.ID, State: gen.ArchiveSortState(s.State), Total: s.Total, Moved: s.Moved, CanUndo: &s.CanUndo, Skipped: s.Skipped, Returned: s.Returned, ErrorCode: s.ErrorCode, Destinations: []gen.ArchiveDestination{}}
 		for _, d := range counts {
 			item.Destinations = append(item.Destinations, gen.ArchiveDestination{Folder: value(d.Target), Create: d.CreateFolder, Count: d.Total})
 		}

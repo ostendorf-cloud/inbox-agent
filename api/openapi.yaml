@@ -1868,6 +1868,7 @@ components:
         id: { type: string, format: uuid }
         state: { type: string, enum: [scan, resolving, preview, running, stopped, failed, done, undo, undone], example: preview }
         total: { type: integer, format: int64, example: 7 }
+        can_undo: { type: boolean, description: Includes moves whose reply was lost., example: true }
         moved: { type: integer, format: int64, example: 5 }
         skipped: { type: integer, format: int64, example: 2 }
         returned: { type: integer, format: int64, example: 0 }

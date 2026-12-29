@@ -101,7 +101,7 @@ async function request(action: 'scan' | 'confirm' | 'stop' | 'undo') {
         t('sort.stop')
       }}</UiButton>
       <UiButton
-        v-if="!active && job && job.moved > 0"
+        v-if="!active && job && (job.can_undo ?? job.moved > 0)"
         variant="outline"
         :disabled="busy"
         @click="request('undo')"

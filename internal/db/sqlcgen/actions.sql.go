@@ -615,7 +615,7 @@ func (q *Queries) LeaseUndo(ctx context.Context, arg LeaseUndoParams) error {
 }
 
 const listUndo = `-- name: ListUndo :many
-SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, a.is_done_action, m.message_id_hash
+SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, a.is_done_action, a.service_route, m.message_id_hash
 FROM actions a JOIN messages m ON m.id = a.message_id AND m.user_id = a.user_id
 WHERE a.user_id = $1 AND a.id = ANY($2::uuid[]) AND a.undo_state = 'requested'
 ORDER BY a.id LIMIT 500
@@ -635,6 +635,7 @@ type ListUndoRow struct {
 	WasUnread     *bool
 	UndoAttempts  int32
 	IsDoneAction  bool
+	ServiceRoute  bool
 	MessageIDHash []byte
 }
 
@@ -656,6 +657,7 @@ func (q *Queries) ListUndo(ctx context.Context, arg ListUndoParams) ([]ListUndoR
 			&i.WasUnread,
 			&i.UndoAttempts,
 			&i.IsDoneAction,
+			&i.ServiceRoute,
 			&i.MessageIDHash,
 		); err != nil {
 			return nil, err

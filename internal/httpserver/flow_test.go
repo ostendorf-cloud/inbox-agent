@@ -498,6 +498,15 @@ func TestSessionOriginAndAllowList(t *testing.T) {
 		{http.MethodPut, "/auth/v1/accounts/current/profile", map[string]any{"display_name": nil}},
 		{http.MethodPost, "/auth/v1/accounts/current/deletion", map[string]any{"current_password": "x"}},
 		{http.MethodGet, "/v1/events", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/services/preview", nil},
+		{http.MethodPatch, "/v1/mailboxes/" + id + "/services/" + id, nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/services/" + id + "/regroup", nil},
+		{http.MethodGet, "/v1/mailboxes/" + id + "/archive-sorts", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/archive-sorts", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/archive-sorts/" + id + "/confirm", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/archive-sorts/" + id + "/stop", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/archive-sorts/" + id + "/undo", nil},
+		{http.MethodPost, "/v1/cleanups/" + id + "/undo", nil},
 	}
 	for _, r := range routes {
 		anonymous := &browser{e: e, origin: appURL}
@@ -981,38 +990,56 @@ func TestArchiveServiceCompatibility(t *testing.T) {
 
 func TestArchiveSortAndUndo(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, options{})
-	c := e.signIn(ada)
-	box := c.connectMailbox()
-	path := "/v1/mailboxes/" + box.Id.String()
-	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusOK, nil)
-	for i := range 5 {
-		raw := fmt.Sprintf("From: Updates <news@%d.github.com>\nSubject: Update\nMessage-ID: <%d@test.example>\n\nMail", i, i)
-		if _, err := e.mail.Append(mailstub.Archive, []byte(raw), e.clock.Now()); err != nil {
-			t.Fatal(err)
-		}
-	}
-	path += "/archive-sorts"
-	c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
-	c.call(http.MethodPost, path, nil, http.StatusConflict, nil)
-	e.drain()
-	var jobs []gen.ArchiveSort
-	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
-	if len(jobs) != 1 || jobs[0].State != "preview" || jobs[0].Total != 5 || jobs[0].Sample == nil || len(*jobs[0].Sample) != 5 || len(jobs[0].Destinations) != 1 || jobs[0].Destinations[0].Folder != "Archive/GitHub" || e.mail.Count("Archive/GitHub") != -1 {
-		t.Fatalf("bad preview %+v", jobs)
-	}
-	action := path + "/" + jobs[0].Id.String()
-	c.call(http.MethodPost, action+"/confirm", nil, http.StatusAccepted, nil)
-	e.drain()
-	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
-	if jobs[0].State != "done" || jobs[0].Moved != 5 || e.mail.Count(mailstub.Archive) != 0 || e.mail.Count("Archive/GitHub") != 5 {
-		t.Fatalf("wrong sort %+v", jobs)
-	}
-	c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)
-	e.drain()
-	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
-	if jobs[0].State != "undone" || jobs[0].Returned != 5 || e.mail.Unseen(mailstub.Archive) != 5 || e.mail.Count("Archive/GitHub") != 0 {
-		t.Fatalf("wrong undo %+v", jobs)
+	for _, dot := range []bool{false, true} {
+		t.Run(fmt.Sprint(dot), func(t *testing.T) {
+			archive, folder := mailstub.Archive, "Archive/GitHub"
+			if dot {
+				archive, folder = "INBOX.Archive", "INBOX.Archive.GitHub"
+			}
+			e := newEnv(t, options{mail: mailstub.Options{DotNamespace: dot}})
+			c := e.signIn(ada)
+			box := c.connectMailbox()
+			path := "/v1/mailboxes/" + box.Id.String()
+			c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+			for i := range 5 {
+				raw := fmt.Sprintf("From: Updates <news@%d.github.com>\nSubject: Update\nMessage-ID: <%d@test.example>\n\nMail", i, i)
+				if _, err := e.mail.Append(archive, []byte(raw), e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path += "/archive-sorts"
+			c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+			c.call(http.MethodPost, path, nil, http.StatusConflict, nil)
+			e.drain()
+			var jobs []gen.ArchiveSort
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			if len(jobs) != 1 || jobs[0].State != "preview" || jobs[0].Total != 5 || jobs[0].Sample == nil || len(*jobs[0].Sample) != 5 || len(jobs[0].Destinations) != 1 || jobs[0].Destinations[0].Folder != folder || e.mail.Count(folder) != -1 {
+				t.Fatalf("bad preview %+v", jobs)
+			}
+			action := path + "/" + jobs[0].Id.String()
+			other := e.session()
+			if _, err := other.SelectFolder(archive, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := other.MarkRead([]uint32{1}); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.mail.CreateFolder(folder); err != nil {
+				t.Fatal(err)
+			}
+			c.call(http.MethodPost, action+"/confirm", nil, http.StatusAccepted, nil)
+			e.drain()
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			if jobs[0].State != "done" || jobs[0].Moved != 5 || e.mail.Count(archive) != 0 || e.mail.Count(folder) != 5 {
+				t.Fatalf("wrong sort %+v", jobs)
+			}
+			c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)
+			e.drain()
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			if jobs[0].State != "undone" || jobs[0].Returned != 5 || e.mail.Unseen(archive) != 4 || e.mail.Count(folder) != 0 {
+				t.Fatalf("wrong undo %+v", jobs)
+			}
+		})
 	}
 }
 
@@ -1092,7 +1119,7 @@ func TestArchiveSortInterruption(t *testing.T) {
 		count int
 		drop  bool
 	}{
-		{"stop between pages", 101, false}, {"lost response", 1, true},
+		{"stop between pages", 101, false}, {"lost response", 1, true}, {"stop before retry", 2, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t, options{})
@@ -1119,14 +1146,18 @@ func TestArchiveSortInterruption(t *testing.T) {
 			if ok, err := e.worker.SortNext(t.Context()); !ok || err != nil {
 				t.Fatalf("sort step %v %v", ok, err)
 			}
-			if tc.drop {
+			if tc.drop && tc.count == 1 {
 				e.clock.Advance(5 * time.Minute)
 			} else {
 				c.call(http.MethodPost, action+"/stop", nil, http.StatusAccepted, nil)
 			}
 			e.drain()
 			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
-			if jobs[0].Moved != int64(min(100, tc.count)) || e.mail.Count("Archive/GitHub") != min(100, tc.count) {
+			want := min(100, tc.count)
+			if tc.count == 2 {
+				want = 0
+			}
+			if jobs[0].CanUndo == nil || !*jobs[0].CanUndo || jobs[0].Moved != int64(want) || e.mail.Count("Archive/GitHub") != min(100, tc.count) {
 				t.Fatalf("incorrect progress %+v", jobs)
 			}
 			c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)

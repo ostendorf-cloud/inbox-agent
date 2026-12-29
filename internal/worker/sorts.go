@@ -213,6 +213,7 @@ func (r *sortBatch) record(ctx context.Context, page []sqlcgen.SortPageRow) erro
 	for _, m := range page {
 		p.Ids = append(p.Ids, m.ID)
 		p.States = append(p.States, m.State)
+		p.WasUnreads = append(p.WasUnreads, m.WasUnread)
 		p.Targets = append(p.Targets, deref(m.Target))
 		p.Creates = append(p.Creates, m.CreateFolder)
 	}
@@ -342,6 +343,9 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 		}
 		if d.Folder != deref(m.Target) || d.Create && !m.CreateFolder {
 			return services.ErrUnsafe
+		}
+		if m.State == "ready" {
+			m.WasUnread = !headers[index].Seen
 		}
 		m.State = "moving"
 		groups[d.Folder] = append(groups[d.Folder], *m)

@@ -639,6 +639,9 @@ func (w *Worker) planRunBatch(ctx context.Context, j job, s *mailbox.Session, ru
 	if err != nil {
 		return err
 	}
+	if err := b.reconcileTargets(s, run, mails, layout); err != nil {
+		return err
+	}
 	b.targets = map[string][]uint32{}
 	for i, ix := range b.changingIx {
 		m, uid := mails[ix], b.change[i]
@@ -675,6 +678,52 @@ func (w *Worker) planRunBatch(ctx context.Context, j job, s *mailbox.Session, ru
 		if e != nil || created != folder || after.Folder != folder || after.Create {
 			return errRunOutdated
 		}
+	}
+	return nil
+}
+
+// A batch records intent before the first MOVE. A missing source UID alone
+// cannot establish which of the destination groups the server processed.
+func (b *runBatch) reconcileTargets(s *mailbox.Session, run sqlcgen.GetRunRow, mails []sqlcgen.NextRunMailsRow, layout services.Layout) error {
+	groups := map[string][]int{}
+	for i, m := range mails {
+		if b.states.States[i] == runChanged && m.State == runChanging {
+			groups[deref(m.Target)] = append(groups[deref(m.Target)], i)
+		}
+	}
+	if len(groups) == 0 {
+		return nil
+	}
+	for folder, indexes := range groups {
+		var page []sqlcgen.SortPageRow
+		claims := map[string]int{}
+		for _, i := range indexes {
+			hash := mails[i].MessageIDHash
+			claims[string(hash)]++
+			page = append(page, sqlcgen.SortPageRow{MessageIDHash: hash})
+		}
+		var matches map[string][]mailbox.Found
+		if mailbox.CanFile(layout.Folders, folder) {
+			var err error
+			matches, err = (&sortBatch{s: s}).matches(folder, page)
+			if err != nil {
+				return err
+			}
+		}
+		for key, i := range indexes {
+			hash := page[key].MessageIDHash
+			if claims[string(hash)] != 1 || len(matches[string(hash)]) != 1 {
+				b.states.States[i] = runSkipped
+				b.skipped++
+			}
+		}
+	}
+	inbox, err := s.SelectInbox(false)
+	if err != nil {
+		return err
+	}
+	if int64(inbox.UIDValidity) != run.UidValidity {
+		return errRunOutdated
 	}
 	return nil
 }

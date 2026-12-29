@@ -862,7 +862,18 @@ func TestAutomaticArchiveServiceThreshold(t *testing.T) {
 	}
 	e.sync()
 	e.mails(map[string]int{mailstub.Archive: 4, mailstub.Inbox: 0})
-	e.deliver("fifth", "Notice", "Body")
+	e.deliver("fifth", "Notice five", "Body")
 	e.sync()
 	e.mails(map[string]int{mailstub.Archive: 4, "Archive/example.net": 1, mailstub.Inbox: 0})
+
+	id := c.messages()["Notice five"].Action.Id
+	if _, err := e.mail.Append("Archive/example.net", []byte("From: Sender Person <sender@example.net>\nSubject: Notice five\nMessage-ID: <fifth@example.net>\n\nBody"), e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c.undo(gen.ResultResultUndoRequested, id)
+	e.drain()
+	e.mails(map[string]int{"Archive/example.net": 2, mailstub.Inbox: 0})
+	if e.count("SELECT count(*) FROM actions WHERE undo_state='failed' AND undo_error_code='ambiguous_message'") != 1 {
+		t.Fatal("expected ambiguous undo")
+	}
 }

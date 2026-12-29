@@ -43,14 +43,17 @@ func (q *Queries) AddCleanupTargets(ctx context.Context, arg AddCleanupTargetsPa
 }
 
 const advanceCleanup = `-- name: AdvanceCleanup :one
-UPDATE cleanups SET processed_count = processed_count + $1, skipped_count = skipped_count + $2,
-       lease_expires_at = CASE WHEN state = 'running' THEN $3::timestamptz END, attempts = 0, updated_at = now()
-WHERE user_id = $4 AND id = $5 AND processed_count = $6
+UPDATE cleanups SET processed_count = processed_count + $1, skipped_count = CASE WHEN $2::boolean THEN
+       (SELECT count(*)::integer FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state IN ('missing','skipped'))
+       ELSE skipped_count + $3 END,
+       lease_expires_at = CASE WHEN state = 'running' THEN $4::timestamptz END, attempts = 0, updated_at = now()
+WHERE cleanups.user_id = $5 AND cleanups.id = $6 AND processed_count = $7
 RETURNING state
 `
 
 type AdvanceCleanupParams struct {
 	Processed         int32
+	Sorted            bool
 	Skipped           int32
 	LeaseExpiresAt    time.Time
 	UserID            uuid.UUID
@@ -62,6 +65,7 @@ type AdvanceCleanupParams struct {
 func (q *Queries) AdvanceCleanup(ctx context.Context, arg AdvanceCleanupParams) (string, error) {
 	row := q.db.QueryRow(ctx, advanceCleanup,
 		arg.Processed,
+		arg.Sorted,
 		arg.Skipped,
 		arg.LeaseExpiresAt,
 		arg.UserID,
@@ -252,6 +256,23 @@ func (q *Queries) ConfirmCleanup(ctx context.Context, arg ConfirmCleanupParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const countCleanupUndo = `-- name: CountCleanupUndo :exec
+UPDATE cleanups SET processed_count = results.processed, skipped_count = results.skipped
+FROM (SELECT count(*)::integer AS processed, (count(*) FILTER (WHERE state = 'missing'))::integer AS skipped
+      FROM archive_sort_mails WHERE cleanup_id = $2 AND user_id = $1 AND state IN ('returned','missing')) results
+WHERE cleanups.user_id = $1 AND cleanups.id = $2
+`
+
+type CountCleanupUndoParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) CountCleanupUndo(ctx context.Context, arg CountCleanupUndoParams) error {
+	_, err := q.db.Exec(ctx, countCleanupUndo, arg.UserID, arg.ID)
+	return err
 }
 
 const deferCleanup = `-- name: DeferCleanup :exec

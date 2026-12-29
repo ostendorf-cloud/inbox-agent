@@ -45,7 +45,7 @@ type returning struct {
 // put puts the mails back that are in the open folder: unread again when the rule made them read, and
 // into the inbox when they are not there.
 func (r *returning) put(session *mailbox.Session, moved bool) error {
-	// A Done undo needs both one claimant and one matching UID. Keep ambiguous
+	// A Done or service archive undo needs both one claimant and one matching UID. Keep ambiguous
 	// entries in left for failure reporting, even during the fallback inbox search.
 	var check, wanted [][]byte
 	claims := map[string]int{}
@@ -190,7 +190,7 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 	for _, r := range rows {
 		// Unread again only when the rule made it read.
 		marked := r.Kind == rules.MarkRead || r.AlsoMarkRead
-		work.left = append(work.left, back{id: r.ID, unique: r.IsDoneAction, hash: r.MessageIDHash, wasUnread: marked && r.WasUnread != nil && *r.WasUnread})
+		work.left = append(work.left, back{id: r.ID, unique: r.IsDoneAction || r.ServiceRoute, hash: r.MessageIDHash, wasUnread: marked && r.WasUnread != nil && *r.WasUnread})
 		attempts = max(attempts, r.UndoAttempts)
 	}
 	work.done = func(ids []uuid.UUID) error { return finish(ctx, ids, undoDone, "") }
@@ -208,7 +208,20 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 	}
 	if err == nil {
 		if len(work.left) > 0 {
-			err = finish(ctx, leftIDs(work.left), undoFailed, mailbox.Code(mailbox.ErrGone))
+			var missing, ambiguous []uuid.UUID
+			for _, m := range work.left {
+				if m.ambiguous {
+					ambiguous = append(ambiguous, m.id)
+				} else {
+					missing = append(missing, m.id)
+				}
+			}
+			if len(missing) > 0 {
+				err = finish(ctx, missing, undoFailed, mailbox.Code(mailbox.ErrGone))
+			}
+			if len(ambiguous) > 0 {
+				err = errors.Join(err, finish(ctx, ambiguous, undoFailed, "ambiguous_message"))
+			}
 		}
 		// The mails are in the inbox again: the next look lists them there.
 		release, done := detached(ctx)

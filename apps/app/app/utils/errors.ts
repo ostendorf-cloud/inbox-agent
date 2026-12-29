@@ -73,6 +73,7 @@ export function errorMessageKey(error: unknown): string {
 
 /** Why an undo failed. A mail that is gone is not in the folder the rule moved it to. */
 export function undoMessageKey(code: string): string {
+  if (code === 'ambiguous_message') return messageKey('undo.ambiguous')
   return code === 'message_gone' ? messageKey('undo.gone') : codeMessageKey(code)
 }
 

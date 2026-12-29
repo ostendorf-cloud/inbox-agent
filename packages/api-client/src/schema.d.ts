@@ -1912,6 +1912,11 @@ export interface components {
              */
             total: number;
             /**
+             * @description Includes moves whose reply was lost.
+             * @example true
+             */
+            can_undo?: boolean;
+            /**
              * Format: int64
              * @example 5
              */

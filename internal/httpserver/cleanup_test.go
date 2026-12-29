@@ -562,23 +562,68 @@ func TestOldScansAndCleanupsAreDeleted(t *testing.T) {
 
 func TestSortedCleanupUndo(t *testing.T) {
 	t.Parallel()
+	for _, dot := range []bool{false, true} {
+		t.Run(fmt.Sprint(dot), func(t *testing.T) {
+			e := newEnv(t, options{mail: mailstub.Options{DotNamespace: dot}})
+			ids := e.old(news, 4, 30)
+			raw := []byte("From: A Sender <" + news + ">\nSubject: Duplicate\nMessage-ID: <duplicate@test.example>\n\nText")
+			if _, err := e.mail.Append(mailstub.Inbox, raw, e.clock.Now().AddDate(0, 0, -30)); err != nil {
+				t.Fatal(err)
+			}
+			c, box := ready(t, e)
+			c.call(http.MethodPatch, "/v1/mailboxes/"+box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+			preview := c.preview(box, map[string]any{"kind": "archive", "sender_id": c.senders(box)[news].Id, "preview_services": true})
+			if preview.Destinations == nil || len(*preview.Destinations) != 1 || !(*preview.Destinations)[0].Create {
+				t.Fatalf("bad preview %+v", preview)
+			}
+			folder := (*preview.Destinations)[0].Folder
+			other := e.session()
+			if _, err := other.SelectInbox(false); err != nil {
+				t.Fatal(err)
+			}
+			if err := other.MarkRead(ids[:1]); err != nil {
+				t.Fatal(err)
+			}
+			c.start(preview)
+			e.mail.DropAfterMove()
+			e.drain()
+			e.clock.Advance(5 * time.Minute)
+			e.drain()
+			if c.last(box).SkippedCount != 0 || e.mail.Count(folder) != 5 {
+				t.Fatalf("wrong destination %+v", c.last(box))
+			}
+			if dot {
+				if _, err := e.mail.Append(folder, raw, e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			c.call(http.MethodPost, "/v1/cleanups/"+preview.Id.String()+"/undo", nil, http.StatusAccepted, nil)
+			e.drain()
+			skipped := 0
+			if dot {
+				skipped = 1
+			}
+			if c.last(box).SkippedCount != skipped || e.mail.Count(folder) != 2*skipped || e.mail.Count(mailstub.Inbox) != 5-skipped || e.mail.Unseen(mailstub.Inbox) != 4-skipped {
+				t.Fatalf("undo failed %+v", c.last(box))
+			}
+		})
+	}
+}
+
+func TestSortedCleanupUIDValidity(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t, options{})
 	e.old(news, 5, 30)
 	c, box := ready(t, e)
 	c.call(http.MethodPatch, "/v1/mailboxes/"+box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
 	preview := c.preview(box, map[string]any{"kind": "archive", "sender_id": c.senders(box)[news].Id, "preview_services": true})
-	if preview.Destinations == nil || len(*preview.Destinations) != 1 || !(*preview.Destinations)[0].Create {
-		t.Fatalf("bad preview %+v", preview)
-	}
-	folder := (*preview.Destinations)[0].Folder
 	c.start(preview)
-	e.drain()
-	if e.mail.Count(folder) != 5 {
-		t.Fatalf("wrong destination %+v", c.last(box))
+	if err := e.mail.ResetInbox(); err != nil {
+		t.Fatal(err)
 	}
-	c.call(http.MethodPost, "/v1/cleanups/"+preview.Id.String()+"/undo", nil, http.StatusAccepted, nil)
-	e.drain()
-	if e.mail.Count(folder) != 0 || e.mail.Count(mailstub.Inbox) != 5 {
-		t.Fatalf("undo failed %+v", c.last(box))
+	e.old(news, 5, 30)
+	e.cleanAll()
+	if last := c.last(box); deref(last.ErrorCode) != "scan_needed" || e.mail.Count(mailstub.Inbox) != 5 || e.mail.Count((*preview.Destinations)[0].Folder) != -1 {
+		t.Fatalf("stale cleanup %+v", last)
 	}
 }

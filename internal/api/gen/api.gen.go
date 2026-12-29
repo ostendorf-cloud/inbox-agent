@@ -962,6 +962,10 @@ type ArchiveDestination struct {
 
 // ArchiveSort defines model for ArchiveSort.
 type ArchiveSort struct {
+	// CanUndo Includes moves whose reply was lost.
+	//
+	// Example: true
+	CanUndo      *bool                `json:"can_undo,omitempty"`
 	Destinations []ArchiveDestination `json:"destinations"`
 
 	// ErrorCode Example: destination_changed

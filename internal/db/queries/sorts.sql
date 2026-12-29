@@ -25,6 +25,8 @@ SELECT inbox_agent_expire_sorts(sqlc.arg(before)::timestamptz,sqlc.arg(previews)
 -- name: LatestSort :one
 SELECT a.id, a.state, a.error_code, count(m.id) AS total,
     count(m.id) FILTER (WHERE m.state = 'moved') AS moved,
+    (a.confirmed_at IS NOT NULL AND a.state IN ('failed','stopped','done') AND
+        count(m.id) FILTER (WHERE m.state IN ('moving','moved')) > 0)::boolean AS can_undo,
     count(m.id) FILTER (WHERE m.state IN ('skipped','missing')) AS skipped,
     count(m.id) FILTER (WHERE m.state = 'returned') AS returned
 FROM archive_sorts a LEFT JOIN archive_sort_mails m ON m.sort_id = a.id AND m.user_id = a.user_id
@@ -60,9 +62,10 @@ ORDER BY uid LIMIT 100;
 -- name: RecordSort :exec
 WITH page AS (
     SELECT unnest(sqlc.arg(ids)::uuid[]) AS id, unnest(sqlc.arg(targets)::text[]) AS target, unnest(sqlc.arg(creates)::boolean[]) AS create_folder,
-        unnest(sqlc.arg(states)::text[]) AS state
+        unnest(sqlc.arg(states)::text[]) AS state, unnest(sqlc.arg(was_unreads)::boolean[]) AS was_unread
 )
 UPDATE archive_sort_mails m SET target = nullif(p.target,''), create_folder = p.create_folder,
+    was_unread = CASE WHEN m.state = 'ready' AND p.state = 'moving' THEN p.was_unread ELSE m.was_unread END,
     state = p.state, updated_at = now()
 FROM page p WHERE m.user_id = sqlc.arg(user_id) AND (m.sort_id = sqlc.narg(sort_id)::uuid OR m.cleanup_id = sqlc.narg(cleanup_id)::uuid) AND m.id = p.id;
 

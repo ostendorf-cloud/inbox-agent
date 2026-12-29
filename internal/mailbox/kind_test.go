@@ -194,3 +194,32 @@ func TestCreateFolder(t *testing.T) {
 		t.Error(diff)
 	}
 }
+
+func TestConcurrentServiceFolderCreation(t *testing.T) {
+	t.Parallel()
+	server, dialer, login := start(t, mailstub.Options{})
+	begin := make(chan struct{})
+	type result struct {
+		folder string
+		err    error
+	}
+	results := make(chan result, 2)
+	for range 2 {
+		session := connect(t, dialer, login)
+		go func() {
+			<-begin
+			folder, err := session.CreateFolder(mailstub.Archive, "GitHub")
+			results <- result{folder, err}
+		}()
+	}
+	close(begin)
+	for range 2 {
+		got := <-results
+		if got.err != nil || got.folder != "Archive/GitHub" {
+			t.Errorf("creation %v", got)
+		}
+	}
+	if server.Count("Archive/GitHub") != 0 {
+		t.Fatal("missing or nonempty folder")
+	}
+}

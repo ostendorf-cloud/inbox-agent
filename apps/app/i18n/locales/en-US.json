@@ -690,6 +690,7 @@
     "effect": "{count} mail goes back into the inbox, unread again if the rule marked it as read. The rule does not change it again by itself. | {count} mails go back into the inbox, unread again if the rule marked them as read. The rule does not change them again by itself.",
     "requested": "{count} mail is being put back. | {count} mails are being put back.",
     "notOpen": "{count} mail has nothing to undo any more. | {count} mails have nothing to undo any more.",
+    "ambiguous": "Several copies match this mail. Undo left them in place.",
     "gone": "The mail is no longer in the folder, so it cannot be put back. Look for it in your mail program.",
     "state": {
       "requested": "Undo started, not done yet",

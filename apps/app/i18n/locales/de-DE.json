@@ -690,6 +690,7 @@
     "effect": "{count} Mail kommt zurück in den Posteingang und ist wieder ungelesen, wenn die Regel sie als gelesen markiert hat. Die Regel ändert sie nicht noch einmal von selbst. | {count} Mails kommen zurück in den Posteingang und sind wieder ungelesen, wenn die Regel sie als gelesen markiert hat. Die Regel ändert sie nicht noch einmal von selbst.",
     "requested": "{count} Mail wird zurückgelegt. | {count} Mails werden zurückgelegt.",
     "notOpen": "Bei {count} Mail gibt es nichts mehr rückgängig zu machen. | Bei {count} Mails gibt es nichts mehr rückgängig zu machen.",
+    "ambiguous": "Mehrere Kopien passen zu dieser Mail. Sie bleiben im Ordner.",
     "gone": "Die Mail liegt nicht mehr in dem Ordner und kann nicht zurückgelegt werden. Suche sie in deinem Mailprogramm.",
     "state": {
       "requested": "Rückgängig gestartet, noch nicht ausgeführt",

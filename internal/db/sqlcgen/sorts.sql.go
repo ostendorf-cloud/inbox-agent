@@ -122,6 +122,8 @@ func (q *Queries) ExpireSorts(ctx context.Context, arg ExpireSortsParams) error 
 const latestSort = `-- name: LatestSort :one
 SELECT a.id, a.state, a.error_code, count(m.id) AS total,
     count(m.id) FILTER (WHERE m.state = 'moved') AS moved,
+    (a.confirmed_at IS NOT NULL AND a.state IN ('failed','stopped','done') AND
+        count(m.id) FILTER (WHERE m.state IN ('moving','moved')) > 0)::boolean AS can_undo,
     count(m.id) FILTER (WHERE m.state IN ('skipped','missing')) AS skipped,
     count(m.id) FILTER (WHERE m.state = 'returned') AS returned
 FROM archive_sorts a LEFT JOIN archive_sort_mails m ON m.sort_id = a.id AND m.user_id = a.user_id
@@ -140,6 +142,7 @@ type LatestSortRow struct {
 	ErrorCode *string
 	Total     int64
 	Moved     int64
+	CanUndo   bool
 	Skipped   int64
 	Returned  int64
 }
@@ -153,6 +156,7 @@ func (q *Queries) LatestSort(ctx context.Context, arg LatestSortParams) (LatestS
 		&i.ErrorCode,
 		&i.Total,
 		&i.Moved,
+		&i.CanUndo,
 		&i.Skipped,
 		&i.Returned,
 	)
@@ -162,21 +166,23 @@ func (q *Queries) LatestSort(ctx context.Context, arg LatestSortParams) (LatestS
 const recordSort = `-- name: RecordSort :exec
 WITH page AS (
     SELECT unnest($4::uuid[]) AS id, unnest($5::text[]) AS target, unnest($6::boolean[]) AS create_folder,
-        unnest($7::text[]) AS state
+        unnest($7::text[]) AS state, unnest($8::boolean[]) AS was_unread
 )
 UPDATE archive_sort_mails m SET target = nullif(p.target,''), create_folder = p.create_folder,
+    was_unread = CASE WHEN m.state = 'ready' AND p.state = 'moving' THEN p.was_unread ELSE m.was_unread END,
     state = p.state, updated_at = now()
 FROM page p WHERE m.user_id = $1 AND (m.sort_id = $2::uuid OR m.cleanup_id = $3::uuid) AND m.id = p.id
 `
 
 type RecordSortParams struct {
-	UserID    uuid.UUID
-	SortID    *uuid.UUID
-	CleanupID *uuid.UUID
-	Ids       []uuid.UUID
-	Targets   []string
-	Creates   []bool
-	States    []string
+	UserID     uuid.UUID
+	SortID     *uuid.UUID
+	CleanupID  *uuid.UUID
+	Ids        []uuid.UUID
+	Targets    []string
+	Creates    []bool
+	States     []string
+	WasUnreads []bool
 }
 
 func (q *Queries) RecordSort(ctx context.Context, arg RecordSortParams) error {
@@ -188,6 +194,7 @@ func (q *Queries) RecordSort(ctx context.Context, arg RecordSortParams) error {
 		arg.Targets,
 		arg.Creates,
 		arg.States,
+		arg.WasUnreads,
 	)
 	return err
 }
