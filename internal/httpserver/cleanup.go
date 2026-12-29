@@ -20,6 +20,8 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
+	"github.com/ostendorf-cloud/inbox-agent/internal/worker"
 )
 
 // sampleSize is the most mails a preview shows.
@@ -261,6 +263,12 @@ func toCleanup(c sqlcgen.GetCleanupRow) gen.Cleanup {
 		State: gen.CleanupState(c.State), TotalCount: int(c.TotalCount), ProcessedCount: int(c.ProcessedCount),
 		SkippedCount: int(c.SkippedCount), CreatedAt: c.CreatedAt, FinishedAt: c.FinishedAt, ErrorCode: c.ErrorCode,
 	}
+	if c.Sorted {
+		can := c.CanUndo && c.State != "running"
+		out.CanUndo = &can
+		out.Returned = &c.Returned
+		out.TargetFolder = nil
+	}
 	if c.OlderThan.Valid {
 		out.OlderThan = &openapi_types.Date{Time: c.OlderThan.Time}
 	}
@@ -433,6 +441,14 @@ func (a *api) CreateCleanup(ctx context.Context, r gen.CreateCleanupRequestObjec
 	if b.OlderThan != nil {
 		params.OlderThan = pgtype.Date{Time: time.Date(b.OlderThan.Year(), b.OlderThan.Month(), b.OlderThan.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
 	}
+	var pages []sqlcgen.AddCleanupTargetsParams
+	var counts []gen.ArchiveDestination
+	if b.Kind == gen.CleanupKindArchive && box.SortByService && b.PreviewServices != nil && *b.PreviewServices {
+		pages, counts, err = a.cleanupTargets(ctx, session, box, id, uids)
+		if err != nil {
+			return nil, err
+		}
+	}
 	var stored sqlcgen.GetCleanupRow
 	if err := a.tx(ctx, func(q *sqlcgen.Queries) error {
 		if err := q.DeletePreviews(ctx, sqlcgen.DeletePreviewsParams{UserID: user, MailboxID: box.ID}); err != nil {
@@ -441,6 +457,11 @@ func (a *api) CreateCleanup(ctx context.Context, r gen.CreateCleanupRequestObjec
 		if err := q.InsertCleanup(ctx, params); err != nil {
 			return err
 		}
+		for _, p := range pages {
+			if err := q.AddCleanupTargets(ctx, p); err != nil {
+				return err
+			}
+		}
 		stored, err = q.GetCleanup(ctx, sqlcgen.GetCleanupParams{UserID: user, ID: id})
 		return err
 	}); err != nil {
@@ -448,6 +469,9 @@ func (a *api) CreateCleanup(ctx context.Context, r gen.CreateCleanupRequestObjec
 	}
 	out := toCleanup(stored)
 	out.Sample = &shown
+	if len(counts) > 0 {
+		out.Destinations = &counts
+	}
 	return gen.CreateCleanup201JSONResponse(out), nil
 }
 
@@ -511,4 +535,77 @@ func (a *api) StopCleanup(ctx context.Context, r gen.StopCleanupRequestObject) (
 		return nil, err
 	}
 	return gen.StopCleanup200JSONResponse(out), nil
+}
+
+func (a *api) cleanupTargets(ctx context.Context, s *mailbox.Session, box sqlcgen.Mailbox, id uuid.UUID, uids []int64) ([]sqlcgen.AddCleanupTargetsParams, []gen.ArchiveDestination, error) {
+	folders, err := s.Folders()
+	if err != nil {
+		return nil, nil, mailError(err)
+	}
+	layout, err := services.Inspect(s, folders, value(box.ArchiveFolder))
+	if err != nil {
+		return nil, nil, mailError(err)
+	}
+	counts := map[services.Destination]int64{}
+	var pages []sqlcgen.AddCleanupTargetsParams
+	for chunk := range slices.Chunk(uids, 100) {
+		var ids []uint32
+		for _, uid := range chunk {
+			ids = append(ids, uint32(uid)) //nolint:gosec // UIDs from the scan are 32-bit.
+		}
+		headers, err := s.Headers(ids)
+		if err != nil {
+			return nil, nil, mailError(err)
+		}
+		if len(headers) != len(ids) {
+			return nil, nil, errScanNeeded
+		}
+		var routes map[uint32]services.Destination
+		if err := a.tx(ctx, func(q *sqlcgen.Queries) error {
+			var e error
+			routes, e = worker.Routes(ctx, q, box, headers, layout)
+			return e
+		}); err != nil {
+			return nil, nil, err
+		}
+		page := sqlcgen.AddCleanupTargetsParams{UserID: box.UserID, MailboxID: box.ID, CleanupID: id}
+		for _, h := range headers {
+			d, ok := routes[h.UID]
+			if !ok {
+				return nil, nil, sortConflict()
+			}
+			counts[d]++
+			page.Uids = append(page.Uids, int64(h.UID))
+			page.Hashes = append(page.Hashes, h.MessageIDHash)
+			page.Unread = append(page.Unread, !h.Seen)
+			page.Targets = append(page.Targets, d.Folder)
+			page.Creates = append(page.Creates, d.Create)
+		}
+		pages = append(pages, page)
+	}
+	var out []gen.ArchiveDestination
+	for d, count := range counts {
+		out = append(out, gen.ArchiveDestination{Folder: d.Folder, Create: d.Create, Count: count})
+	}
+	slices.SortFunc(out, func(a, b gen.ArchiveDestination) int { return strings.Compare(a.Folder, b.Folder) })
+	return pages, out, nil
+}
+
+// UndoCleanup queues only messages that a sorted cleanup attempted to move.
+func (a *api) UndoCleanup(ctx context.Context, r gen.UndoCleanupRequestObject) (gen.UndoCleanupResponseObject, error) {
+	err := a.tx(ctx, func(q *sqlcgen.Queries) error {
+		n, e := q.UndoCleanup(ctx, sqlcgen.UndoCleanupParams{UserID: a.user(ctx), ID: r.CleanupId, AtTime: a.s.Now()})
+		if e != nil {
+			return e
+		}
+		if n == 0 {
+			return errNotFound
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.publish(ctx, events.Cleanup)
+	return gen.UndoCleanup202Response{}, nil
 }

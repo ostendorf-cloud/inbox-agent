@@ -96,7 +96,7 @@ func (a *api) CreateRuleRun(ctx context.Context, r gen.CreateRuleRunRequestObjec
 		at := a.s.Now()
 		if err := q.InsertRun(ctx, sqlcgen.InsertRunParams{
 			ID: id, UserID: user, MailboxID: box.ID, RuleID: &rule.ID, Kind: rule.Action, TargetFolder: target,
-			AlsoMarkRead: now.AlsoMarkRead, NextRunAt: at, CreatedAt: at,
+			SortByService: rule.Action == rules.Archive && box.SortByService && r.Body.PreviewServices != nil && *r.Body.PreviewServices, AlsoMarkRead: now.AlsoMarkRead, NextRunAt: at, CreatedAt: at,
 		}); err != nil {
 			return err
 		}
@@ -118,8 +118,32 @@ func (a *api) ListRuleRuns(ctx context.Context, _ gen.ListRuleRunsRequestObject)
 	out := gen.ListRuleRuns200JSONResponse{Items: []gen.RuleRun{}}
 	if err := a.tx(ctx, func(q *sqlcgen.Queries) error {
 		rows, err := q.ListRuns(ctx, a.user(ctx))
+		if err != nil {
+			return err
+		}
+		var ids []uuid.UUID
 		for _, r := range rows {
-			out.Items = append(out.Items, toRun(sqlcgen.GetRunRow(r)))
+			if r.SortByService {
+				ids = append(ids, r.ID)
+			}
+		}
+		counts := map[uuid.UUID][]gen.ArchiveDestination{}
+		if len(ids) > 0 {
+			ds, e := q.RunDestinations(ctx, sqlcgen.RunDestinationsParams{UserID: a.user(ctx), Ids: ids})
+			if e != nil {
+				return e
+			}
+			for _, d := range ds {
+				counts[d.RunID] = append(counts[d.RunID], gen.ArchiveDestination{Folder: value(d.Target), Create: d.CreateFolder, Count: d.Total})
+			}
+		}
+		for _, r := range rows {
+			item := toRun(sqlcgen.GetRunRow(r))
+			if ds := counts[r.ID]; len(ds) > 0 {
+				item.Destinations = &ds
+				item.TargetFolder = nil
+			}
+			out.Items = append(out.Items, item)
 		}
 		return err
 	}); err != nil {

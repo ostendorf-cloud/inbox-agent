@@ -97,7 +97,7 @@ func (q *Queries) FailMailboxSignIn(ctx context.Context, arg FailMailboxSignInPa
 const getMailbox = `-- name: GetMailbox :one
 SELECT id, user_id, name, host, port, security, username, password, key_id, state, archive_folder, proposal_folders, move_supported,
        uid_validity, last_uid, next_sync_at, lease_expires_at, last_synced_at, actions_paused_until, error_code, created_at, updated_at,
-       drafts_folder, sender_address
+       drafts_folder, sender_address, sort_by_service, service_minimum, people_folder
 FROM mailboxes WHERE user_id = $1 AND id = $2
 `
 
@@ -134,6 +134,9 @@ func (q *Queries) GetMailbox(ctx context.Context, arg GetMailboxParams) (Mailbox
 		&i.UpdatedAt,
 		&i.DraftsFolder,
 		&i.SenderAddress,
+		&i.SortByService,
+		&i.ServiceMinimum,
+		&i.PeopleFolder,
 	)
 	return i, err
 }
@@ -183,7 +186,7 @@ func (q *Queries) InsertMailbox(ctx context.Context, arg InsertMailboxParams) er
 const listMailboxes = `-- name: ListMailboxes :many
 SELECT id, user_id, name, host, port, security, username, password, key_id, state, archive_folder, proposal_folders, move_supported,
        uid_validity, last_uid, next_sync_at, lease_expires_at, last_synced_at, actions_paused_until, error_code, created_at, updated_at,
-       drafts_folder, sender_address
+       drafts_folder, sender_address, sort_by_service, service_minimum, people_folder
 FROM mailboxes WHERE user_id = $1 ORDER BY id LIMIT 100
 `
 
@@ -221,6 +224,9 @@ func (q *Queries) ListMailboxes(ctx context.Context, userID uuid.UUID) ([]Mailbo
 			&i.UpdatedAt,
 			&i.DraftsFolder,
 			&i.SenderAddress,
+			&i.SortByService,
+			&i.ServiceMinimum,
+			&i.PeopleFolder,
 		); err != nil {
 			return nil, err
 		}
@@ -372,20 +378,34 @@ func (q *Queries) UpdateMailboxPassword(ctx context.Context, arg UpdateMailboxPa
 
 const updateMailboxSettings = `-- name: UpdateMailboxSettings :execrows
 UPDATE mailboxes SET
-    name = CASE WHEN $1::boolean THEN $2 ELSE name END,
+    sort_by_service = CASE WHEN $1::boolean THEN $2
+        WHEN $3::boolean AND archive_folder IS DISTINCT FROM $4 THEN false
+        ELSE sort_by_service END,
+    service_minimum = coalesce($5::integer, service_minimum),
+    people_folder = CASE WHEN $6::boolean THEN $7 ELSE people_folder END,
+    name = CASE WHEN $8::boolean THEN $9 ELSE name END,
     archive_folder = CASE WHEN $3::boolean THEN $4 ELSE archive_folder END,
-    proposal_folders = CASE WHEN $5::boolean THEN $6 ELSE proposal_folders END,
-    drafts_folder = CASE WHEN $7::boolean THEN $8 ELSE drafts_folder END,
-    sender_address = CASE WHEN $9::boolean THEN $10 ELSE sender_address END,
+    proposal_folders = CASE WHEN $10::boolean THEN $11 ELSE proposal_folders END,
+    drafts_folder = CASE WHEN $12::boolean THEN $13 ELSE drafts_folder END,
+    sender_address = CASE WHEN $14::boolean THEN $15 ELSE sender_address END,
     updated_at = now()
-WHERE user_id = $11 AND id = $12
+WHERE user_id = $16 AND id = $17
+  AND (NOT $1 OR NOT $2 OR (
+      ($3 OR archive_folder IS NOT DISTINCT FROM $4)
+      AND ($6 OR people_folder IS NOT DISTINCT FROM $7)
+  ))
 `
 
 type UpdateMailboxSettingsParams struct {
-	SetName            bool
-	Name               string
+	SetSort            bool
+	SortByService      bool
 	SetArchiveFolder   bool
 	ArchiveFolder      *string
+	ServiceMinimum     *int32
+	SetPeople          bool
+	PeopleFolder       *string
+	SetName            bool
+	Name               string
 	SetProposalFolders bool
 	ProposalFolders    []string
 	SetDraftsFolder    bool
@@ -398,10 +418,15 @@ type UpdateMailboxSettingsParams struct {
 
 func (q *Queries) UpdateMailboxSettings(ctx context.Context, arg UpdateMailboxSettingsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateMailboxSettings,
-		arg.SetName,
-		arg.Name,
+		arg.SetSort,
+		arg.SortByService,
 		arg.SetArchiveFolder,
 		arg.ArchiveFolder,
+		arg.ServiceMinimum,
+		arg.SetPeople,
+		arg.PeopleFolder,
+		arg.SetName,
+		arg.Name,
 		arg.SetProposalFolders,
 		arg.ProposalFolders,
 		arg.SetDraftsFolder,

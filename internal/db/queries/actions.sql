@@ -2,8 +2,8 @@
 
 -- name: InsertAction :execrows
 -- One open action per message: a second one is not added.
-INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override)
-VALUES (@id, @user_id, @message_id, @kind, @target_folder, @proposed_by, @state, @decided_at, @created_at, @rule_id, @automatic, @also_mark_read, @is_done_action, @done_override)
+INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override, moved_to, create_folder, service_route)
+VALUES (@id, @user_id, @message_id, @kind, @target_folder, @proposed_by, @state, @decided_at, @created_at, @rule_id, @automatic, @also_mark_read, @is_done_action, @done_override, @moved_to, @create_folder, @service_route)
 ON CONFLICT (message_id) WHERE state IN ('proposed', 'confirmed') DO NOTHING;
 
 -- name: DismissOpenProposal :exec
@@ -12,11 +12,11 @@ WHERE user_id = @user_id AND message_id = @message_id AND state = 'proposed';
 
 -- name: GetAction :one
 SELECT id, message_id, kind, target_folder, proposed_by, state, attempts, error_code, rule_id, automatic, also_mark_read,
-       was_unread, moved_to, undo_state, is_done_action, done_override
+       was_unread, moved_to, undo_state, is_done_action, done_override, create_folder, service_route
 FROM actions WHERE user_id = @user_id AND id = @id;
 
 -- name: ConfirmAction :execrows
-UPDATE actions SET state = 'confirmed', decided_at = @now, automatic = false, updated_at = now()
+UPDATE actions SET state = 'confirmed', decided_at = @now, automatic = false, moved_to = @moved_to, create_folder = @create_folder, service_route = @service_route, updated_at = now()
 WHERE user_id = @user_id AND id = @id AND state = 'proposed';
 
 -- name: DismissAction :execrows
@@ -51,7 +51,10 @@ GROUP BY a.rule_id ORDER BY a.rule_id LIMIT 200;
 
 -- name: ConfirmAutomatic :exec
 -- Without a mailbox those of every mailbox. decided_at stays null: the person did not decide.
-UPDATE actions SET state = 'confirmed', attempts = 0, updated_at = now()
+UPDATE actions SET state = 'confirmed', attempts = 0, updated_at = now(),
+    service_route = actions.service_route OR (actions.kind = 'archive' AND actions.moved_to IS NULL AND EXISTS (
+        SELECT FROM messages m JOIN mailboxes b ON m.user_id = b.user_id AND m.mailbox_id = b.id
+        WHERE m.id = actions.message_id AND m.user_id = actions.user_id AND b.sort_by_service))
 WHERE actions.user_id = @user_id AND actions.rule_id = @rule_id AND actions.state = 'proposed' AND actions.automatic
   AND actions.message_id IN (SELECT m.id FROM messages m WHERE m.user_id = @user_id
       AND (sqlc.narg('mailbox_id')::uuid IS NULL OR m.mailbox_id = sqlc.narg('mailbox_id')));
@@ -101,7 +104,7 @@ SELECT id::uuid AS id, user_id::uuid AS user_id, mailbox_id::uuid AS mailbox_id
 FROM inbox_agent_claim_undo(@now::timestamptz, @lease_until::timestamptz);
 
 -- name: ListUndo :many
-SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, a.is_done_action, m.message_id_hash
+SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, a.is_done_action, a.service_route, m.message_id_hash
 FROM actions a JOIN messages m ON m.id = a.message_id AND m.user_id = a.user_id
 WHERE a.user_id = @user_id AND a.id = ANY(@ids::uuid[]) AND a.undo_state = 'requested'
 ORDER BY a.id LIMIT 500;
@@ -140,3 +143,16 @@ WHERE m.user_id = @user_id AND m.received_at >= @from_time AND m.received_at < @
  AND NOT EXISTS (SELECT 1 FROM actions n WHERE n.user_id = a.user_id AND n.message_id = a.message_id
                   AND (n.created_at, n.id) > (a.created_at, a.id))
 ORDER BY a.finished_at DESC, a.id DESC LIMIT 500;
+
+-- name: ArchiveMailboxes :many
+SELECT DISTINCT m.mailbox_id FROM messages m
+JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+WHERE m.user_id = @user_id AND b.sort_by_service AND m.in_inbox AND
+    ((NOT @proposals::boolean AND m.id = ANY(@ids::uuid[]))
+    OR (@proposals AND m.id IN (SELECT a.message_id FROM actions a WHERE a.user_id = @user_id AND a.id = ANY(@ids::uuid[]) AND a.kind = 'archive' AND a.state = 'proposed')))
+ORDER BY m.mailbox_id LIMIT 100;
+
+-- name: FreezeAutomaticRoute :execrows
+UPDATE actions SET moved_to = @moved_to, create_folder = @create_folder, updated_at = now()
+WHERE user_id = @user_id AND id = @id AND state = 'confirmed' AND automatic
+    AND service_route AND moved_to IS NULL AND kind = 'archive';

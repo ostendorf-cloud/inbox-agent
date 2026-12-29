@@ -56,13 +56,23 @@ export function useMutations() {
   })
 
   /** Confirms or dismisses up to 100 proposals. The caller refreshes after the last batch. */
-  async function decide(decision: 'confirm' | 'dismiss', ids: string[]) {
-    return body(await $api.POST(`/v1/actions/${decision}`, { body: { ids } })).items
+  async function decide(
+    decision: 'confirm' | 'dismiss',
+    ids: string[],
+    expected_archives?: Schemas['ExpectedArchive'][],
+  ) {
+    return body(await $api.POST(`/v1/actions/${decision}`, { body: { ids, expected_archives } })).items
   }
 
   /** The same action for up to 100 messages. The caller refreshes after the last batch. */
-  async function actOnMessages(kind: ActionKind, messageIds: string[]) {
-    return body(await $api.POST('/v1/actions', { body: { kind, message_ids: messageIds } })).items
+  async function actOnMessages(
+    kind: ActionKind,
+    messageIds: string[],
+    expected_archives?: Schemas['ExpectedArchive'][],
+  ) {
+    return body(
+      await $api.POST('/v1/actions', { body: { kind, message_ids: messageIds, expected_archives } }),
+    ).items
   }
 
   /** Undoes up to 100 actions of rules. The caller refreshes after the last batch. */
@@ -71,8 +81,11 @@ export function useMutations() {
   }
 
   const decideOne = useMutation({
-    mutation: async (input: { decision: 'confirm' | 'dismiss'; id: string }) =>
-      (await decide(input.decision, [input.id]))[0],
+    mutation: async (input: {
+      decision: 'confirm' | 'dismiss'
+      id: string
+      expected?: Schemas['ExpectedArchive']
+    }) => (await decide(input.decision, [input.id], input.expected ? [input.expected] : undefined))[0],
     onSettled: () => refresh('messages'),
   })
 
@@ -126,6 +139,48 @@ export function useMutations() {
     mutation: async (id: string) =>
       body(await $api.POST('/v1/cleanups/{cleanup_id}/confirm', { params: { path: { cleanup_id: id } } })),
     onSettled: () => refresh('cleanup'),
+  })
+
+  const undoCleanup = useMutation({
+    mutation: async (id: string) => {
+      await $api.POST('/v1/cleanups/{cleanup_id}/undo', { params: { path: { cleanup_id: id } } })
+    },
+    onSettled: () => refresh('cleanup', 'messages'),
+  })
+
+  const changeSort = useMutation({
+    mutation: async (
+      input: { mailbox_id: string } & (
+        { action: 'scan' } | { action: 'confirm' | 'stop' | 'undo'; sort_id: string }
+      ),
+    ) => {
+      const { mailbox_id } = input
+      if (input.action === 'scan')
+        await $api.POST('/v1/mailboxes/{mailbox_id}/archive-sorts', { params: { path: { mailbox_id } } })
+      else
+        await $api.POST(`/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/${input.action}`, {
+          params: { path: { mailbox_id, sort_id: input.sort_id } },
+        })
+    },
+    onSettled: () => refresh('cleanup', 'services', 'folders'),
+  })
+
+  const changeService = useMutation({
+    mutation: async (
+      input: { mailbox_id: string; service_id: string } & (
+        { edit: Schemas['ServiceChange'] } | { regroup: Schemas['Regroup'] }
+      ),
+    ) => {
+      const params = { path: { mailbox_id: input.mailbox_id, service_id: input.service_id } }
+      if ('edit' in input)
+        await $api.PATCH('/v1/mailboxes/{mailbox_id}/services/{service_id}', { params, body: input.edit })
+      else
+        await $api.POST('/v1/mailboxes/{mailbox_id}/services/{service_id}/regroup', {
+          params,
+          body: input.regroup,
+        })
+    },
+    onSettled: () => refresh('services', 'messages'),
   })
 
   const stopCleanup = useMutation({
@@ -192,11 +247,11 @@ export function useMutations() {
   })
 
   const createRuleRun = useMutation({
-    mutation: async (input: { ruleId: string; mailboxId: string }) =>
+    mutation: async (input: { ruleId: string; mailboxId: string; services?: boolean }) =>
       body(
         await $api.POST('/v1/rules/{rule_id}/runs', {
           params: { path: { rule_id: input.ruleId } },
-          body: { mailbox_id: input.mailboxId },
+          body: { mailbox_id: input.mailboxId, ...(input.services ? { preview_services: true } : {}) },
         }),
       ),
     onSettled: () => refresh('cleanup'),
@@ -256,6 +311,9 @@ export function useMutations() {
     previewCleanup,
     confirmCleanup,
     stopCleanup,
+    undoCleanup,
+    changeSort,
+    changeService,
     proposeReply,
     createDraft,
     createRule,

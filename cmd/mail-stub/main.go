@@ -159,6 +159,13 @@ func complete(w http.ResponseWriter, r *http.Request) {
 	if _, ok := request.ResponseFormat.JSONSchema.Schema.Properties["value"]; ok {
 		answer = map[string]any{"value": 7}
 	}
+	if _, ok := request.ResponseFormat.JSONSchema.Schema.Properties["service0"]; ok {
+		answer = map[string]any{}
+		for key := range request.ResponseFormat.JSONSchema.Schema.Properties {
+			answer[key] = ""
+		}
+		answer["service0"] = "Example News"
+	}
 	content, err := json.Marshal(answer)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -169,6 +176,14 @@ func complete(w http.ResponseWriter, r *http.Request) {
 }
 
 func seed(s *mailstub.Server) error {
+	for _, domain := range []string{"github.com", "linkedin.com", "amazon.de"} {
+		for i := range 5 {
+			raw := fmt.Sprintf("From: Updates <news@%d.%s>\nSubject: Update %d\nMessage-ID: <archive%d@%s>\n\nExample", i, domain, i, i, domain)
+			if _, err := s.Append(mailstub.Archive, []byte(raw), time.Now()); err != nil {
+				return err
+			}
+		}
+	}
 	if err := seedNewsletters(s); err != nil {
 		return err
 	}

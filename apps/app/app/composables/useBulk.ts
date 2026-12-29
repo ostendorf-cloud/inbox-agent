@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { ActionKind } from '@inbox-agent/api-client'
+import type { ActionKind, Schemas } from '@inbox-agent/api-client'
 
 /** What a bulk action does, once its messages are counted. */
 export interface BulkPlan {
   /** The action, `confirm` for the proposals of a group or `undo` for what a rule did. */
   kind: ActionKind | 'confirm' | 'undo'
   ids: string[]
+  previews?: Record<string, Schemas['ExpectedArchive']>
   kinds: Partial<Record<ActionKind, number>>
 }
 
@@ -47,10 +48,17 @@ export function useBulk() {
     if (!current) return
     busy.value = true
     const { kind, ids } = current
-    const outcome = await sendBatches(ids, (batch) => {
-      if (kind === 'confirm') return decide('confirm', batch)
-      return kind === 'undo' ? undoActions(batch) : actOnMessages(kind, batch)
-    })
+    const outcome = await sendBatches(
+      ids,
+      (batch) => {
+        const expected = current.previews?.[batch[0] ?? '']
+          ? batch.map((id) => current.previews![id]!)
+          : undefined
+        if (kind === 'confirm') return decide('confirm', batch, expected)
+        return kind === 'undo' ? undoActions(batch) : actOnMessages(kind, batch, expected)
+      },
+      current.previews,
+    )
     refresh('messages')
     busy.value = false
     if (outcome.confirmed > 0) {

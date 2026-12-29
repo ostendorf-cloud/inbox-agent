@@ -158,3 +158,36 @@ test.describe('at 360 px', () => {
     })
   }
 })
+
+test('undo refreshes returned and unmatched cleanup counts', async ({ page }) => {
+  let undone = false
+  await page.route('**/v1/mailboxes/*/cleanups', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: 'cleanup',
+            kind: 'archive',
+            state: 'done',
+            total_count: 2,
+            processed_count: 2,
+            skipped_count: undone ? 1 : 0,
+            returned: undone ? 1 : 0,
+            can_undo: !undone,
+            created_at: '2026-12-25T00:00:00Z',
+          },
+        ],
+      },
+    }),
+  )
+  await page.route('**/v1/cleanups/cleanup/undo', (route) => {
+    undone = true
+    return route.fulfill({ status: 202 })
+  })
+  await page.goto('/en-US/cleanup')
+  const list = page.getByRole('region', { name: 'Cleanups' })
+  await list.getByRole('button', { name: 'Undo moves' }).click()
+  await expect(list).toContainText('1 message returned to the inbox.')
+  await expect(list).toContainText('1 message was missing or had several matches.')
+  await expect(list.getByRole('button', { name: 'Undo moves' })).toHaveCount(0)
+})

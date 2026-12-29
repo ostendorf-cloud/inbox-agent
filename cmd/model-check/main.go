@@ -109,6 +109,8 @@ func run(ctx context.Context, getenv config.Getenv, out io.Writer) error {
 	if err := summaries(ctx, model, out); err != nil {
 		return err
 	}
+	names := model.ServiceNames(ctx, triage.Ticket{}, []triage.ServiceHint{{Domain: "examplenews.example", Display: "Example News"}, {Domain: "examplebooks.example", Display: "Example Books"}})
+	_, _ = fmt.Fprintf(out, "Service names accepted for %d of 2 invented domains.\n", len(names))
 	return replies(ctx, model, out)
 }
 

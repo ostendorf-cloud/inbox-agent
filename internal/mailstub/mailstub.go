@@ -45,6 +45,10 @@ type Options struct {
 	NoDrafts bool
 	// NoArchive marks no folder as the archive.
 	NoArchive bool
+	// DotNamespace places the archive below INBOX with a dot delimiter.
+	DotNamespace bool
+	// FlatArchive advertises that the archive cannot contain child folders.
+	FlatArchive bool
 	// Junk adds a folder that is marked for junk.
 	Junk bool
 	// Addr is where the server listens, 127.0.0.1:0 when empty.
@@ -71,6 +75,7 @@ type Server struct {
 	refusal   imap.ResponseCode
 	onLogin   func()
 	onMove    func()
+	onSelect  map[string]func()
 	afterMove atomic.Bool
 	moves     int // Moves left before the connection drops, 0 for no drop.
 	fetches   int // The same for fetches.
@@ -114,6 +119,31 @@ func (s *Server) OnLogin(f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.onLogin = f
+}
+
+// OnSelect runs f after the next successful selection of folder.
+func (s *Server) OnSelect(folder string, f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.onSelect == nil {
+		s.onSelect = make(map[string]func())
+	}
+	s.onSelect[folder] = f
+}
+
+func (s *session) Select(name string, options *imap.SelectOptions) (*imap.SelectData, error) {
+	data, err := s.UserSession.Select(name, options)
+	if err != nil {
+		return nil, err
+	}
+	s.stub.mu.Lock()
+	hook := s.stub.onSelect[name]
+	delete(s.stub.onSelect, name)
+	s.stub.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return data, nil
 }
 
 // OnMove runs f after the next move and before the server acknowledges it.
@@ -221,6 +251,9 @@ func Start(o Options) (*Server, error) {
 	s := &Server{CA: ca, TLSCertificate: cert, user: imapmemserver.NewUser(o.Username, o.Password), options: o}
 	s.password.Store(o.Password)
 	folders := []string{Inbox, Archive, Invoices}
+	if o.DotNamespace {
+		folders[1] = "INBOX.Archive"
+	}
 	if !o.NoTrash {
 		folders = append(folders, Trash)
 	}
@@ -303,10 +336,15 @@ func (s *Server) Append(folder string, raw []byte, received time.Time, flags ...
 
 // ResetInbox empties the inbox and gives it a new UIDVALIDITY.
 func (s *Server) ResetInbox() error {
-	if err := s.user.Delete(Inbox); err != nil {
+	return s.ResetFolder(Inbox)
+}
+
+// ResetFolder replaces the folder with an empty one with new UIDVALIDITY.
+func (s *Server) ResetFolder(folder string) error {
+	if err := s.user.Delete(folder); err != nil {
 		return err
 	}
-	return s.user.Create(Inbox, nil)
+	return s.user.Create(folder, nil)
 }
 
 // Count is the number of mails of a folder.
@@ -431,11 +469,17 @@ func (s *session) List(w *imapserver.ListWriter, _ string, patterns []string, _ 
 	defer s.stub.mu.Unlock()
 	for _, name := range s.stub.folders {
 		data := &imap.ListData{Mailbox: name, Delim: '/'}
+		if s.stub.options.DotNamespace {
+			data.Delim = '.'
+		}
 		switch {
 		case slices.Contains(s.stub.junk, name):
 			data.Attrs = []imap.MailboxAttr{imap.MailboxAttrJunk}
-		case name == Archive && !s.stub.options.NoArchive:
+		case (name == Archive || name == "INBOX.Archive") && !s.stub.options.NoArchive:
 			data.Attrs = []imap.MailboxAttr{imap.MailboxAttrArchive}
+			if s.stub.options.FlatArchive {
+				data.Attrs = append(data.Attrs, imap.MailboxAttrNoInferiors)
+			}
 		case name == Trash:
 			data.Attrs = []imap.MailboxAttr{imap.MailboxAttrTrash}
 		case name == Drafts:
@@ -446,4 +490,12 @@ func (s *session) List(w *imapserver.ListWriter, _ string, patterns []string, _ 
 		}
 	}
 	return nil
+}
+
+// Namespace advertises the same personal hierarchy as LIST.
+func (s *session) Namespace() (*imap.NamespaceData, error) {
+	if s.stub.options.DotNamespace {
+		return &imap.NamespaceData{Personal: []imap.NamespaceDescriptor{{Prefix: "INBOX.", Delim: '.'}}}, nil
+	}
+	return s.UserSession.Namespace()
 }

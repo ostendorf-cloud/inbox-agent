@@ -201,6 +201,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mailboxes/{mailbox_id}/archive-sorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the latest archive sort
+         * @description Read the latest archive sort for the selected mailbox. Subfolders are never scanned.
+         */
+        get: operations["latestArchiveSort"];
+        put?: never;
+        /**
+         * Scan the archive for service folders
+         * @description Scan the archive for service folders for the selected mailbox. Subfolders are never scanned.
+         */
+        post: operations["scanArchiveSort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the archive preview
+         * @description Confirm the archive preview for the selected mailbox. Subfolders are never scanned.
+         */
+        post: operations["confirmArchiveSort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the archive sort
+         * @description Stop the archive sort for the selected mailbox. Subfolders are never scanned.
+         */
+        post: operations["stopArchiveSort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return sorted messages to the archive
+         * @description Return sorted messages to the archive for the selected mailbox. Subfolders are never scanned.
+         */
+        post: operations["undoArchiveSort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/services/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview service folders
+         * @description Search observed senders and preview proposed settings without changing mail or folders.
+         */
+        post: operations["previewServices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/services/{service_id}/regroup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description Current service of the senders. */
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join or split selected senders
+         * @description Choose another service to join or a new name to split. Counts follow the senders.
+         */
+        post: operations["regroupSenders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/services/{service_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The service to change. */
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a service
+         * @description Set the name, kind and optional existing folder for future filing.
+         */
+        patch: operations["updateService"];
+        trace?: never;
+    };
     "/v1/mailboxes/{mailbox_id}/folders": {
         parameters: {
             query?: never;
@@ -393,6 +589,32 @@ export interface paths {
          * @description Starts a preview. A cleanup in any other state is returned unchanged.
          */
         post: operations["confirmCleanup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cleanups/{cleanup_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The cleanup.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73
+                 */
+                cleanup_id: components["parameters"]["CleanupID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a sorted archive cleanup
+         * @description Return verified messages to the inbox with their earlier read state.
+         */
+        post: operations["undoCleanup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1261,7 +1483,7 @@ export interface components {
          * @example not_found
          * @enum {string}
          */
-        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_budget" | "model_disabled" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
+        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "destination_changed" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_budget" | "model_disabled" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
         /**
          * @description A language of Inbox Agent.
          * @example de-DE
@@ -1488,6 +1710,22 @@ export interface components {
             username: string;
             state: components["schemas"]["MailboxState"];
             /**
+             * @description Allow service folders below the archive for future archive actions. Off initially.
+             * @example false
+             */
+            sort_by_service?: boolean;
+            /**
+             * Format: int32
+             * @description Minimum observed messages per service. Initially five.
+             * @example 5
+             */
+            service_minimum?: number;
+            /**
+             * @description Existing folder for personal mail. An empty string clears the choice.
+             * @example Archive/People
+             */
+            people_folder?: string;
+            /**
              * @description Where archive moves a mail.
              * @example Archive
              */
@@ -1578,6 +1816,22 @@ export interface components {
              */
             password?: string;
             /**
+             * @description Allow service folders below the archive for future archive actions. Off initially.
+             * @example false
+             */
+            sort_by_service?: boolean;
+            /**
+             * Format: int32
+             * @description Minimum observed messages per service. Initially five.
+             * @example 5
+             */
+            service_minimum?: number;
+            /**
+             * @description Existing folder for personal mail. An empty string clears the choice.
+             * @example Archive/People
+             */
+            people_folder?: string;
+            /**
              * @description Where archive moves a mail.
              * @example Archive
              */
@@ -1633,8 +1887,123 @@ export interface components {
              */
             drafts: boolean;
         };
+        ArchiveDestination: {
+            /** @example Archive/GitHub */
+            folder: string;
+            /** @example true */
+            create: boolean;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            count: number;
+        };
+        ArchiveSort: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @example preview
+             * @enum {string}
+             */
+            state: "scan" | "resolving" | "preview" | "running" | "stopped" | "failed" | "done" | "undo" | "undone";
+            /**
+             * Format: int64
+             * @example 7
+             */
+            total: number;
+            /**
+             * @description Includes moves whose reply was lost.
+             * @example true
+             */
+            can_undo?: boolean;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            moved: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            skipped: number;
+            /**
+             * Format: int64
+             * @example 0
+             */
+            returned: number;
+            /** @description A live sample of the messages to move. Not persisted. */
+            sample?: components["schemas"]["CleanupSample"][];
+            destinations: components["schemas"]["ArchiveDestination"][];
+            /** @example destination_changed */
+            error_code?: string;
+        };
+        ServicePreview: {
+            /**
+             * Format: int32
+             * @example 5
+             */
+            minimum?: number;
+            /** @example Archive/People */
+            people_folder?: string;
+            /** @example GitHub */
+            search?: string;
+            /** @example 20 */
+            limit?: number;
+            /**
+             * Format: uuid
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+             */
+            cursor?: string;
+        };
+        Regroup: {
+            senders: string[];
+            /** Format: uuid */
+            destination?: string;
+            name?: string;
+        };
+        ServiceChange: {
+            /** @example GitHub */
+            name: string;
+            /**
+             * @example service
+             * @enum {string}
+             */
+            kind: "service" | "person" | "excluded";
+            /** @example Archive/Work */
+            folder_override?: string;
+        };
+        Service: {
+            /** Format: uuid */
+            id: string;
+            settings: components["schemas"]["ServiceChange"];
+            /**
+             * Format: int64
+             * @example 7
+             */
+            count: number;
+            senders: string[];
+            /**
+             * @description Empty when no safe folder can be resolved.
+             * @example Archive/GitHub
+             */
+            folder: string;
+            /** @example true */
+            create: boolean;
+        };
+        ServicePage: {
+            /** @example true */
+            supported: boolean;
+            items: components["schemas"]["Service"][];
+            /** Format: uuid */
+            next_cursor?: string;
+        };
         /** @description The folders without the inbox. */
         FolderList: {
+            /**
+             * @description Whether the server supports MOVE and the selected archive can contain service folders.
+             * @example true
+             */
+            service_sort_supported?: boolean;
             /**
              * @description The folders.
              * @example []
@@ -1834,8 +2203,22 @@ export interface components {
          * @enum {string}
          */
         UndoState: "requested" | "done" | "failed";
+        /** @description Archive preview seen before the click. Omit for ordinary single-folder archiving. */
+        ExpectedArchive: {
+            /**
+             * @description Expected destination.
+             * @example Archive
+             */
+            folder: string;
+            /**
+             * @description Whether the preview indicated a missing folder. This grants no permission.
+             * @example false
+             */
+            create: boolean;
+        };
         /** @description An action of your own choice. */
         ActionCreate: {
+            expected_archive?: components["schemas"]["ExpectedArchive"];
             kind: components["schemas"]["ActionKind"];
             /**
              * @description Required for move and only for move.
@@ -1845,6 +2228,8 @@ export interface components {
         };
         /** @description One action for several messages. */
         ActionsCreate: {
+            /** @description For archive submissions or confirmations only. One preview per ID in request order. */
+            expected_archives?: components["schemas"]["ExpectedArchive"][];
             /**
              * @description For Done use move with one choice per message in order.
              * @example [
@@ -1871,6 +2256,11 @@ export interface components {
         /** @description Expected destination or an explicit replacement. */
         DoneChoice: {
             /**
+             * @description Whether filing requires a new service folder.
+             * @example false
+             */
+            create?: boolean;
+            /**
              * @description Destination.
              * @example Archive
              */
@@ -1888,6 +2278,16 @@ export interface components {
         };
         /** @description Current destination for Done. */
         Done: {
+            /**
+             * @description Use this preview for archive actions too.
+             * @example true
+             */
+            sort_by_service?: boolean;
+            /**
+             * @description Whether filing requires a new service folder.
+             * @example false
+             */
+            create?: boolean;
             /**
              * @description Mailbox supports MOVE.
              * @example true
@@ -1908,7 +2308,7 @@ export interface components {
              * @example rule
              * @enum {string}
              */
-            source: "rule" | "list" | "sender" | "archive";
+            source: "rule" | "list" | "sender" | "service" | "person" | "archive";
             /**
              * @description A destination is configured and MOVE supported. Checked live before submission.
              * @example true
@@ -1956,6 +2356,8 @@ export interface components {
         };
         /** @description Proposals. */
         ActionIDs: {
+            /** @description For archive submissions or confirmations only. One preview per ID in request order. */
+            expected_archives?: components["schemas"]["ExpectedArchive"][];
             /**
              * @description The ids of the actions.
              * @example [
@@ -2562,6 +2964,11 @@ export interface components {
         CleanupState: "preview" | "running" | "done" | "failed" | "stopped";
         /** @description Which mails and what happens to them. One of sender_id and older_than is required. With both, both must match. */
         CleanupCreate: {
+            /**
+             * @description Include service destinations for an archive cleanup.
+             * @example true
+             */
+            preview_services?: boolean;
             kind: components["schemas"]["CleanupKind"];
             /**
              * @description Required for move and only for move.
@@ -2608,6 +3015,19 @@ export interface components {
         /** @description A cleanup of an inbox. */
         Cleanup: {
             /**
+             * @description A sorted archive cleanup has messages to return.
+             * @example true
+             */
+            can_undo?: boolean;
+            /**
+             * Format: int64
+             * @description Number returned to the inbox.
+             * @example 5
+             */
+            returned?: number;
+            /** @description Counts in a sorted archive preview. */
+            destinations?: components["schemas"]["ArchiveDestination"][];
+            /**
              * Format: uuid
              * @description The id.
              * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73
@@ -2642,7 +3062,7 @@ export interface components {
              */
             processed_count: number;
             /**
-             * @description Of those, mails that had left the inbox before.
+             * @description Processed mails that had left the inbox or could not be matched uniquely.
              * @example 2
              */
             skipped_count: number;
@@ -2680,6 +3100,11 @@ export interface components {
         /** @description Which inbox the rule is applied to. */
         RuleRunCreate: {
             /**
+             * @description Preview service folders for an archive rule.
+             * @example true
+             */
+            preview_services?: boolean;
+            /**
              * Format: uuid
              * @description The mailbox of the rule, or any for a rule of all.
              * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
@@ -2700,6 +3125,8 @@ export interface components {
         RuleRunUndoState: "running" | "done" | "failed";
         /** @description A rule applied once to an inbox. */
         RuleRun: {
+            /** @description Counts by destination for a sorted archive rule. */
+            destinations?: components["schemas"]["ArchiveDestination"][];
             /**
              * Format: uuid
              * @description The id.
@@ -3423,6 +3850,252 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    latestArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest sort or an empty list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSort"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    scanArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The worker will process the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    confirmArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The worker will process the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    stopArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The worker will process the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    undoArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The worker will process the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "minimum": 5,
+                 *       "limit": 20
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServicePreview"];
+            };
+        };
+        responses: {
+            /** @description Services of this mailbox. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    regroupSenders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description Current service of the senders. */
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "senders": [
+                 *         "updates@example.org"
+                 *       ],
+                 *       "name": "Updates"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Regroup"];
+            };
+        };
+        responses: {
+            /** @description The selected senders changed groups. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The service to change. */
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "GitHub",
+                 *       "kind": "service"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceChange"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     listFolders: {
         parameters: {
             query?: never;
@@ -3785,6 +4458,31 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["Cleanup"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    undoCleanup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The cleanup.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73
+                 */
+                cleanup_id: components["parameters"]["CleanupID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The undo is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

@@ -97,6 +97,8 @@ WITH boxes AS (
     UPDATE mailboxes SET lease_expires_at = 'infinity' WHERE user_id = @id
 ), scans AS (
     UPDATE inbox_scans SET lease_expires_at = 'infinity' WHERE user_id = @id AND state = 'running'
+), sorting AS (
+    UPDATE archive_sorts SET lease_expires_at = 'infinity' WHERE user_id = @id
 ), cleaning AS (
     UPDATE cleanups SET lease_expires_at = 'infinity' WHERE user_id = @id AND state = 'running'
 ), runs AS (

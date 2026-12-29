@@ -123,6 +123,43 @@ type Action struct {
 	UndoErrorCode      *string
 	IsDoneAction       bool
 	DoneOverride       bool
+	CreateFolder       bool
+	ServiceRoute       bool
+}
+
+type ArchiveSort struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	MailboxID      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	SourceFolder   string
+	UidValidity    int64
+	LastUid        int64
+	State          string
+	Processed      int32
+	Attempts       int32
+	NextRunAt      time.Time
+	LeaseExpiresAt *time.Time
+	ConfirmedAt    *time.Time
+	FinishedAt     *time.Time
+	ErrorCode      *string
+}
+
+type ArchiveSortMail struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	MailboxID     uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	SortID        *uuid.UUID
+	CleanupID     *uuid.UUID
+	Uid           int64
+	MessageIDHash []byte
+	WasUnread     bool
+	Target        *string
+	CreateFolder  bool
+	State         string
 }
 
 type Cleanup struct {
@@ -214,6 +251,9 @@ type Mailbox struct {
 	UpdatedAt          time.Time
 	DraftsFolder       *string
 	SenderAddress      *string
+	SortByService      bool
+	ServiceMinimum     int32
+	PeopleFolder       *string
 }
 
 type Message struct {
@@ -327,6 +367,7 @@ type RuleRun struct {
 	UndoneCount    int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	SortByService  bool
 }
 
 type RuleRunMail struct {
@@ -339,6 +380,8 @@ type RuleRunMail struct {
 	State         string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Target        *string
+	CreateFolder  bool
 }
 
 type ScanMail struct {
@@ -353,6 +396,43 @@ type ScanMail struct {
 	Unsubscribable bool
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+type Service struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	MailboxID      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	GroupKey       string
+	DisplayName    string
+	Kind           string
+	FolderOverride *string
+	Manual         bool
+	LastObservedAt time.Time
+}
+
+type ServiceObservation struct {
+	ID              uuid.UUID
+	UserID          uuid.UUID
+	MailboxID       uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	SenderID        uuid.UUID
+	MessageIDHash   []byte
+	FirstObservedAt time.Time
+}
+
+type ServiceSender struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	MailboxID      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ServiceID      uuid.UUID
+	Sender         string
+	Manual         bool
+	LastObservedAt time.Time
 }
 
 type User struct {

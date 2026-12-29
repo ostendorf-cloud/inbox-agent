@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
 	"github.com/ostendorf-cloud/inbox-agent/internal/secret"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 	"github.com/ostendorf-cloud/inbox-agent/internal/worker"
 )
 
@@ -210,6 +211,7 @@ func senderAddress(m sqlcgen.Mailbox) string {
 
 func toMailbox(m sqlcgen.Mailbox) gen.Mailbox {
 	return gen.Mailbox{
+		SortByService: &m.SortByService, ServiceMinimum: &m.ServiceMinimum, PeopleFolder: m.PeopleFolder,
 		Id: m.ID, Name: m.Name, Host: m.Host, Port: int(m.Port), Security: gen.Security(m.Security),
 		Username: m.Username, State: gen.MailboxState(m.State), ArchiveFolder: m.ArchiveFolder,
 		ProposalFolders: append([]string{}, m.ProposalFolders...), MoveSupported: m.MoveSupported,
@@ -418,6 +420,24 @@ func (a *api) UpdateMailbox(ctx context.Context, r gen.UpdateMailboxRequestObjec
 		}
 		box.ProposalFolders = folders
 	}
+	if b.ServiceMinimum != nil && *b.ServiceMinimum < 1 {
+		return nil, invalid("The minimum message count must be positive.")
+	}
+	if b.PeopleFolder != nil {
+		box.PeopleFolder = optional(*b.PeopleFolder)
+	}
+	if b.SortByService != nil {
+		box.SortByService = *b.SortByService
+	}
+	enable := b.SortByService != nil && box.SortByService
+	if enable || (b.PeopleFolder != nil && box.PeopleFolder != nil) {
+		if b.Password != nil {
+			return nil, invalid("Save the password before checking service folders.")
+		}
+		if err := a.checkServiceFolders(ctx, box, enable); err != nil {
+			return nil, err
+		}
+	}
 	var sealed []byte
 	var keyID string
 	if b.Password != nil {
@@ -437,15 +457,21 @@ func (a *api) UpdateMailbox(ctx context.Context, r gen.UpdateMailboxRequestObjec
 	}
 	user := a.user(ctx)
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
-		if _, err := q.UpdateMailboxSettings(ctx, sqlcgen.UpdateMailboxSettingsParams{
+		n, err := q.UpdateMailboxSettings(ctx, sqlcgen.UpdateMailboxSettingsParams{
 			UserID: user, ID: box.ID,
+			SetSort: b.SortByService != nil, SortByService: box.SortByService, ServiceMinimum: b.ServiceMinimum,
+			SetPeople: b.PeopleFolder != nil, PeopleFolder: box.PeopleFolder,
 			SetName: b.Name != nil, Name: box.Name,
 			SetArchiveFolder: b.ArchiveFolder != nil, ArchiveFolder: box.ArchiveFolder,
 			SetProposalFolders: b.ProposalFolders != nil, ProposalFolders: box.ProposalFolders,
 			SetDraftsFolder: b.DraftsFolder != nil, DraftsFolder: box.DraftsFolder,
 			SetSenderAddress: b.SenderAddress != nil, SenderAddress: box.SenderAddress,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		if n == 0 {
+			return refuse(http.StatusConflict, gen.ProblemCodeDestinationChanged, "The archive destination changed")
 		}
 		if sealed != nil {
 			if _, err := q.UpdateMailboxPassword(ctx, sqlcgen.UpdateMailboxPasswordParams{
@@ -551,6 +577,12 @@ func (a *api) ListFolders(ctx context.Context, r gen.ListFoldersRequestObject) (
 		return nil, mailError(err)
 	}
 	out := gen.ListFolders200JSONResponse{Items: []gen.Folder{}, MoveSupported: session.MoveSupported()}
+	supported := false
+	if out.MoveSupported && box.ArchiveFolder != nil {
+		layout, inspectErr := services.Inspect(session, folders, *box.ArchiveFolder)
+		supported = inspectErr == nil && layout.CanSort(*box.ArchiveFolder)
+	}
+	out.ServiceSortSupported = &supported
 	for _, f := range folders {
 		out.Items = append(out.Items, gen.Folder{Separator: &f.Separator, Junk: &f.Junk, Name: f.Name, Archive: f.Archive, Trash: f.Trash, Drafts: f.Drafts})
 	}
@@ -742,8 +774,10 @@ func (a *api) ListMessages(ctx context.Context, r gen.ListMessagesRequestObject)
 		next := cursor(last.ReceivedAt, last.ID)
 		out.NextCursor = &next
 	}
+	cache := map[uuid.UUID]filing{}
 	for _, row := range rows {
 		m := sqlcgen.GetMessageRow{
+			SortByService: row.SortByService, ServiceCount: row.ServiceCount, ServiceKind: row.ServiceKind, ServiceMinimum: row.ServiceMinimum, ServiceName: row.ServiceName, FolderOverride: row.FolderOverride, PeopleFolder: row.PeopleFolder,
 			Answered: row.Answered, ArchiveFolder: row.ArchiveFolder, MoveSupported: row.MoveSupported, ListFolder: row.ListFolder, SenderFolder: row.SenderFolder,
 			ID: row.ID, MailboxID: row.MailboxID, SenderName: row.SenderName, SenderAddress: row.SenderAddress,
 			Subject: row.Subject, ReceivedAt: row.ReceivedAt, Seen: row.Seen, InInbox: row.InInbox, ListID: row.ListID,
@@ -753,7 +787,7 @@ func (a *api) ListMessages(ctx context.Context, r gen.ListMessagesRequestObject)
 			UndoState: row.UndoState, UndoErrorCode: row.UndoErrorCode,
 		}
 		item := toMessage(m)
-		item.Done = destination(sorting, m)
+		item.Done = destination(sorting, m, a.previewFiling(ctx, cache, m))
 		out.Items = append(out.Items, item)
 	}
 	return out, nil
@@ -776,9 +810,10 @@ func (a *api) GetMessage(ctx context.Context, r gen.GetMessageRequestObject) (ge
 		return nil, err
 	}
 	item := toMessage(m)
+	live := a.previewFiling(ctx, map[uuid.UUID]filing{}, m)
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
 		sorting, err := worker.LoadRules(ctx, q, a.user(ctx))
-		item.Done = destination(sorting, m)
+		item.Done = destination(sorting, m, live)
 		return err
 	})
 	if err != nil {
@@ -888,4 +923,35 @@ func (a *api) RetrySummary(ctx context.Context, r gen.RetrySummaryRequestObject)
 	}
 	a.publish(ctx, events.Messages)
 	return gen.RetrySummary202Response{}, nil
+}
+
+func (a *api) checkServiceFolders(ctx context.Context, box sqlcgen.Mailbox, enable bool) error {
+	ctx, cancel := context.WithTimeout(ctx, liveTimeout)
+	defer cancel()
+	s, err := a.live(ctx, box)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	if !s.MoveSupported() {
+		return refuse(http.StatusConflict, gen.ProblemCodeMoveNotSupported, "The server cannot move mail")
+	}
+	folders, err := s.Folders()
+	if err != nil {
+		return mailError(err)
+	}
+	if box.PeopleFolder != nil && !mailbox.CanFile(folders, *box.PeopleFolder) {
+		return refuse(http.StatusConflict, gen.ProblemCodeFolderNotAllowed, "Choose a selectable people folder")
+	}
+	if enable {
+		archive := value(box.ArchiveFolder)
+		layout, err := services.Inspect(s, folders, archive)
+		if err != nil {
+			return mailError(err)
+		}
+		if !layout.CanSort(archive) {
+			return refuse(http.StatusConflict, gen.ProblemCodeFolderNotAllowed, "The archive must allow child folders")
+		}
+	}
+	return nil
 }

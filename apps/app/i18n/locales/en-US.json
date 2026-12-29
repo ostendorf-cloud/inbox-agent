@@ -9,7 +9,59 @@
   "a11y": {
     "skip": "Skip to content"
   },
+  "sort": {
+    "back": "{count} message returned to the inbox. | {count} messages returned to the inbox.",
+    "title": "Sort existing mail",
+    "scope": "Scan only the archive itself. Review the folders before moving mail. Starting another scan replaces the previous undo option.",
+    "start": "Scan archive",
+    "confirm": "Move these messages",
+    "stop": "Stop",
+    "undo": "Undo moves",
+    "scan": "Scanning the archive.",
+    "resolving": "Checking destinations.",
+    "running": "Moving mail.",
+    "preview": "Review these destinations.",
+    "failed": "The sort failed. Check the folders before scanning again.",
+    "done": "Sorting finished.",
+    "stopped": "Sorting stopped.",
+    "undoing": "Returning mail to the archive.",
+    "undone": "Undo finished.",
+    "counts": "Scanned {total}, moved {moved}, skipped {skipped}, returned {returned}."
+  },
+  "services": {
+    "split": "Create a separate service",
+    "join": "Join selected senders to this service",
+    "senders": "Senders to move",
+    "destination": "Select a service on this page or create one",
+    "mailbox": "Mailbox",
+    "enable": "Sort the archive by service",
+    "consent": "When you archive mail, Inbox Agent can create folders below the archive for new services too. If you approved a model, it can suggest folder names from sender domains and display names. Turning this off stops future sorting. Empty folders stay on the server.",
+    "unsupported": "Choose an archive that allows subfolders on a server that supports MOVE.",
+    "minimum": "Minimum number of messages",
+    "people": "Folder for personal mail",
+    "search": "Search by service or sender",
+    "save": "Save",
+    "create": "New folder",
+    "reuse": "Existing folder",
+    "unsafe": "Choose a different name or folder",
+    "name": "Service name",
+    "kind": "Type",
+    "service": "Service",
+    "person": "Person",
+    "excluded": "Exclude",
+    "override": "Use an existing folder",
+    "next": "Next page",
+    "first": "First page",
+    "saved": "Changes saved.",
+    "connect": "Connect a mailbox to preview service folders.",
+    "empty": "No matching services.",
+    "failed": "The preview could not load.",
+    "preview": "Preview",
+    "count": "{count} message | {count} messages",
+    "edit": "Edit"
+  },
   "nav": {
+    "services": "Services",
     "label": "Main",
     "sidebar": "Sidebar",
     "toggle": "Toggle the sidebar",
@@ -199,6 +251,7 @@
     "list": {
       "title": "Cleanups",
       "progress": "{done} of {total} mails done",
+      "unmatched": "{count} message was missing or had several matches. | {count} messages were missing or had several matches.",
       "skipped": "{count} mail had left the inbox before. | {count} mails had left the inbox before."
     },
     "unsubscribe": {
@@ -638,6 +691,7 @@
     "effect": "{count} mail goes back into the inbox, unread again if the rule marked it as read. The rule does not change it again by itself. | {count} mails go back into the inbox, unread again if the rule marked them as read. The rule does not change them again by itself.",
     "requested": "{count} mail is being put back. | {count} mails are being put back.",
     "notOpen": "{count} mail has nothing to undo any more. | {count} mails have nothing to undo any more.",
+    "ambiguous": "Several copies match this mail. Undo left them in place.",
     "gone": "The mail is no longer in the folder, so it cannot be put back. Look for it in your mail program.",
     "state": {
       "requested": "Undo started, not done yet",
@@ -657,6 +711,7 @@
   },
   "done": {
     "into": "Done, into {folder}",
+    "create": "Done, create {folder} and move there",
     "submit": "Mark as done",
     "warning": "No reply detected. Your mail app may have missed the reply flag.",
     "unavailable": "Choose another folder. This destination is unavailable.",
@@ -684,7 +739,7 @@
     "settings": "Check model availability and enable summaries and replies in Settings.",
     "retry": "Reload model settings",
     "probe": "Only invented data goes to this provider.",
-    "disclosure": "If enabled, this provider receives the sender, subject and date. Summaries also include up to 6000 bytes of mail text and allowed folder names. Reply proposals include up to 5000 bytes of text and your note. A personal provider may process data abroad under your contract.",
+    "disclosure": "If enabled, this provider receives the sender, subject and date. Summaries also include up to 6000 bytes of mail text and allowed folder names. Service sorting can send company domains and display names. Reply proposals include up to 5000 bytes of text and your note. A personal provider may process data abroad under your contract.",
     "labels": {
       "title": "Language model",
       "person": "Account",

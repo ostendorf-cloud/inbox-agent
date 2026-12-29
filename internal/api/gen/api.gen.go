@@ -89,6 +89,45 @@ func (e ActionState) Valid() bool {
 	}
 }
 
+// Defines values for ArchiveSortState.
+const (
+	ArchiveSortStateDone      ArchiveSortState = "done"
+	ArchiveSortStateFailed    ArchiveSortState = "failed"
+	ArchiveSortStatePreview   ArchiveSortState = "preview"
+	ArchiveSortStateResolving ArchiveSortState = "resolving"
+	ArchiveSortStateRunning   ArchiveSortState = "running"
+	ArchiveSortStateScan      ArchiveSortState = "scan"
+	ArchiveSortStateStopped   ArchiveSortState = "stopped"
+	ArchiveSortStateUndo      ArchiveSortState = "undo"
+	ArchiveSortStateUndone    ArchiveSortState = "undone"
+)
+
+// Valid indicates whether the value is a known member of the ArchiveSortState enum.
+func (e ArchiveSortState) Valid() bool {
+	switch e {
+	case ArchiveSortStateDone:
+		return true
+	case ArchiveSortStateFailed:
+		return true
+	case ArchiveSortStatePreview:
+		return true
+	case ArchiveSortStateResolving:
+		return true
+	case ArchiveSortStateRunning:
+		return true
+	case ArchiveSortStateScan:
+		return true
+	case ArchiveSortStateStopped:
+		return true
+	case ArchiveSortStateUndo:
+		return true
+	case ArchiveSortStateUndone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Category.
 const (
 	CategoryAutomated  Category = "automated"
@@ -168,8 +207,10 @@ func (e CleanupState) Valid() bool {
 const (
 	DoneSourceArchive DoneSource = "archive"
 	DoneSourceList    DoneSource = "list"
+	DoneSourcePerson  DoneSource = "person"
 	DoneSourceRule    DoneSource = "rule"
 	DoneSourceSender  DoneSource = "sender"
+	DoneSourceService DoneSource = "service"
 )
 
 // Valid indicates whether the value is a known member of the DoneSource enum.
@@ -179,9 +220,13 @@ func (e DoneSource) Valid() bool {
 		return true
 	case DoneSourceList:
 		return true
+	case DoneSourcePerson:
+		return true
 	case DoneSourceRule:
 		return true
 	case DoneSourceSender:
+		return true
+	case DoneSourceService:
 		return true
 	default:
 		return false
@@ -388,6 +433,7 @@ const (
 	ProblemCodeActionOpen            ProblemCode = "action_open"
 	ProblemCodeArchiveUnknown        ProblemCode = "archive_unknown"
 	ProblemCodeConnectFailed         ProblemCode = "connect_failed"
+	ProblemCodeDestinationChanged    ProblemCode = "destination_changed"
 	ProblemCodeDraftUnconfirmed      ProblemCode = "draft_unconfirmed"
 	ProblemCodeDraftsUnknown         ProblemCode = "drafts_unknown"
 	ProblemCodeFolderNotAllowed      ProblemCode = "folder_not_allowed"
@@ -432,6 +478,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeArchiveUnknown:
 		return true
 	case ProblemCodeConnectFailed:
+		return true
+	case ProblemCodeDestinationChanged:
 		return true
 	case ProblemCodeDraftUnconfirmed:
 		return true
@@ -686,6 +734,27 @@ func (e Security) Valid() bool {
 	}
 }
 
+// Defines values for ServiceChangeKind.
+const (
+	ServiceChangeKindExcluded ServiceChangeKind = "excluded"
+	ServiceChangeKindPerson   ServiceChangeKind = "person"
+	ServiceChangeKindService  ServiceChangeKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the ServiceChangeKind enum.
+func (e ServiceChangeKind) Valid() bool {
+	switch e {
+	case ServiceChangeKindExcluded:
+		return true
+	case ServiceChangeKindPerson:
+		return true
+	case ServiceChangeKindService:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UndoState.
 const (
 	UndoStateDone      UndoState = "done"
@@ -818,6 +887,9 @@ type ActionProposedBy string
 
 // ActionCreate An action of your own choice.
 type ActionCreate struct {
+	// ExpectedArchive Archive preview seen before the click. Omit for ordinary single-folder archiving.
+	ExpectedArchive *ExpectedArchive `json:"expected_archive,omitempty"`
+
 	// Kind What happens in the mailbox.
 	//
 	// Example: archive
@@ -831,6 +903,9 @@ type ActionCreate struct {
 
 // ActionIDs Proposals.
 type ActionIDs struct {
+	// ExpectedArchives For archive submissions or confirmations only. One preview per ID in request order.
+	ExpectedArchives *[]ExpectedArchive `json:"expected_archives,omitempty"`
+
 	// Ids The ids of the actions.
 	//
 	// Example: ["01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71"]
@@ -854,6 +929,9 @@ type ActionsCreate struct {
 	// Example: [{"folder":"Archive"}]
 	Done *[]DoneChoice `json:"done,omitempty"`
 
+	// ExpectedArchives For archive submissions or confirmations only. One preview per ID in request order.
+	ExpectedArchives *[]ExpectedArchive `json:"expected_archives,omitempty"`
+
 	// Kind What happens in the mailbox.
 	//
 	// Example: archive
@@ -870,6 +948,52 @@ type ActionsCreate struct {
 	TargetFolder *string `json:"target_folder,omitempty"`
 }
 
+// ArchiveDestination defines model for ArchiveDestination.
+type ArchiveDestination struct {
+	// Count Example: 5
+	Count int64 `json:"count"`
+
+	// Create Example: true
+	Create bool `json:"create"`
+
+	// Folder Example: Archive/GitHub
+	Folder string `json:"folder"`
+}
+
+// ArchiveSort defines model for ArchiveSort.
+type ArchiveSort struct {
+	// CanUndo Includes moves whose reply was lost.
+	//
+	// Example: true
+	CanUndo      *bool                `json:"can_undo,omitempty"`
+	Destinations []ArchiveDestination `json:"destinations"`
+
+	// ErrorCode Example: destination_changed
+	ErrorCode *string            `json:"error_code,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Moved Example: 5
+	Moved int64 `json:"moved"`
+
+	// Returned Example: 0
+	Returned int64 `json:"returned"`
+
+	// Sample A live sample of the messages to move. Not persisted.
+	Sample *[]CleanupSample `json:"sample,omitempty"`
+
+	// Skipped Example: 2
+	Skipped int64 `json:"skipped"`
+
+	// State Example: preview
+	State ArchiveSortState `json:"state"`
+
+	// Total Example: 7
+	Total int64 `json:"total"`
+}
+
+// ArchiveSortState Example: preview
+type ArchiveSortState string
+
 // Category What a message is.
 //
 // Example: needs_you
@@ -877,10 +1001,18 @@ type Category string
 
 // Cleanup A cleanup of an inbox.
 type Cleanup struct {
+	// CanUndo A sorted archive cleanup has messages to return.
+	//
+	// Example: true
+	CanUndo *bool `json:"can_undo,omitempty"`
+
 	// CreatedAt When the preview was made.
 	//
 	// Example: 2026-12-25T08:00:00Z
 	CreatedAt time.Time `json:"created_at"`
+
+	// Destinations Counts in a sorted archive preview.
+	Destinations *[]ArchiveDestination `json:"destinations,omitempty"`
 
 	// ErrorCode Why it failed.
 	//
@@ -912,6 +1044,11 @@ type Cleanup struct {
 	// Example: 100
 	ProcessedCount int `json:"processed_count"`
 
+	// Returned Number returned to the inbox.
+	//
+	// Example: 5
+	Returned *int64 `json:"returned,omitempty"`
+
 	// Sample Up to ten of the newest mails, only in the answer to a new preview.
 	//
 	// Example: []
@@ -922,7 +1059,7 @@ type Cleanup struct {
 	// Example: news@example.com
 	SenderAddress *string `json:"sender_address,omitempty"`
 
-	// SkippedCount Of those, mails that had left the inbox before.
+	// SkippedCount Processed mails that had left the inbox or could not be matched uniquely.
 	//
 	// Example: 2
 	SkippedCount int `json:"skipped_count"`
@@ -954,6 +1091,11 @@ type CleanupCreate struct {
 	//
 	// Example: 2026-09-01
 	OlderThan *openapi_types.Date `json:"older_than,omitempty"`
+
+	// PreviewServices Include service destinations for an archive cleanup.
+	//
+	// Example: true
+	PreviewServices *bool `json:"preview_services,omitempty"`
 
 	// SenderId A sender of the list.
 	//
@@ -1142,6 +1284,11 @@ type Done struct {
 	// Example: true
 	Available bool `json:"available"`
 
+	// Create Whether filing requires a new service folder.
+	//
+	// Example: false
+	Create *bool `json:"create,omitempty"`
+
 	// Folder Destination.
 	//
 	// Example: Archive
@@ -1151,6 +1298,11 @@ type Done struct {
 	//
 	// Example: true
 	MoveSupported *bool `json:"move_supported,omitempty"`
+
+	// SortByService Use this preview for archive actions too.
+	//
+	// Example: true
+	SortByService *bool `json:"sort_by_service,omitempty"`
 
 	// Source How the folder was chosen.
 	//
@@ -1170,6 +1322,11 @@ type DoneSource string
 
 // DoneChoice Expected destination or an explicit replacement.
 type DoneChoice struct {
+	// Create Whether filing requires a new service folder.
+	//
+	// Example: false
+	Create *bool `json:"create,omitempty"`
+
 	// Folder Destination.
 	//
 	// Example: Archive
@@ -1200,6 +1357,19 @@ type DraftCreate struct {
 	//
 	// Example: Hello, Thursday suits me.
 	Text string `json:"text"`
+}
+
+// ExpectedArchive Archive preview seen before the click. Omit for ordinary single-folder archiving.
+type ExpectedArchive struct {
+	// Create Whether the preview indicated a missing folder. This grants no permission.
+	//
+	// Example: false
+	Create bool `json:"create"`
+
+	// Folder Expected destination.
+	//
+	// Example: Archive
+	Folder string `json:"folder"`
 }
 
 // ExportedIdentity A linked account at the provider.
@@ -1349,6 +1519,11 @@ type FolderList struct {
 	//
 	// Example: true
 	MoveSupported bool `json:"move_supported"`
+
+	// ServiceSortSupported Whether the server supports MOVE and the selected archive can contain service folders.
+	//
+	// Example: true
+	ServiceSortSupported *bool `json:"service_sort_supported,omitempty"`
 }
 
 // GitHubKind What a mail of GitHub is about.
@@ -1408,6 +1583,11 @@ type Mailbox struct {
 	// Example: Private
 	Name string `json:"name"`
 
+	// PeopleFolder Existing folder for personal mail. An empty string clears the choice.
+	//
+	// Example: Archive/People
+	PeopleFolder *string `json:"people_folder,omitempty"`
+
 	// Port The port.
 	//
 	// Example: 993
@@ -1427,6 +1607,16 @@ type Mailbox struct {
 	//
 	// Example: user@example.com
 	SenderAddress *string `json:"sender_address,omitempty"`
+
+	// ServiceMinimum Minimum observed messages per service. Initially five.
+	//
+	// Example: 5
+	ServiceMinimum *int32 `json:"service_minimum,omitempty"`
+
+	// SortByService Allow service folders below the archive for future archive actions. Off initially.
+	//
+	// Example: false
+	SortByService *bool `json:"sort_by_service,omitempty"`
 
 	// State After sign_in_failed nothing is tried until the person enters the password again.
 	//
@@ -1516,6 +1706,11 @@ type MailboxUpdate struct {
 	// Example: secret
 	Password *string `json:"password,omitempty"`
 
+	// PeopleFolder Existing folder for personal mail. An empty string clears the choice.
+	//
+	// Example: Archive/People
+	PeopleFolder *string `json:"people_folder,omitempty"`
+
 	// ProposalFolders The folders the model may propose.
 	//
 	// Example: ["Invoices"]
@@ -1525,6 +1720,16 @@ type MailboxUpdate struct {
 	//
 	// Example: user@example.com
 	SenderAddress *string `json:"sender_address,omitempty"`
+
+	// ServiceMinimum Minimum observed messages per service. Initially five.
+	//
+	// Example: 5
+	ServiceMinimum *int32 `json:"service_minimum,omitempty"`
+
+	// SortByService Allow service folders below the archive for future archive actions. Off initially.
+	//
+	// Example: false
+	SortByService *bool `json:"sort_by_service,omitempty"`
 }
 
 // Me The signed-in person.
@@ -1912,6 +2117,13 @@ type PushSubscriptionList struct {
 	//
 	// Example: []
 	Items []PushSubscription `json:"items"`
+}
+
+// Regroup defines model for Regroup.
+type Regroup struct {
+	Destination *openapi_types.UUID `json:"destination,omitempty"`
+	Name        *string             `json:"name,omitempty"`
+	Senders     []string            `json:"senders"`
 }
 
 // ReplyProposal A proposed reply. Only the text comes from the model.
@@ -2408,6 +2620,9 @@ type RuleRun struct {
 	// Example: 2026-12-25T08:00:00Z
 	CreatedAt time.Time `json:"created_at"`
 
+	// Destinations Counts by destination for a sorted archive rule.
+	Destinations *[]ArchiveDestination `json:"destinations,omitempty"`
+
 	// ErrorCode Why it or its undo failed.
 	//
 	// Example: run_outdated
@@ -2500,6 +2715,11 @@ type RuleRunCreate struct {
 	//
 	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
 	MailboxId openapi_types.UUID `json:"mailbox_id"`
+
+	// PreviewServices Preview service folders for an archive rule.
+	//
+	// Example: true
+	PreviewServices *bool `json:"preview_services,omitempty"`
 }
 
 // RuleRunList The last runs.
@@ -2667,6 +2887,65 @@ type SenderPage struct {
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
+// Service defines model for Service.
+type Service struct {
+	// Count Example: 7
+	Count int64 `json:"count"`
+
+	// Create Example: true
+	Create bool `json:"create"`
+
+	// Folder Empty when no safe folder can be resolved.
+	//
+	// Example: Archive/GitHub
+	Folder   string             `json:"folder"`
+	Id       openapi_types.UUID `json:"id"`
+	Senders  []string           `json:"senders"`
+	Settings ServiceChange      `json:"settings"`
+}
+
+// ServiceChange defines model for ServiceChange.
+type ServiceChange struct {
+	// FolderOverride Example: Archive/Work
+	FolderOverride *string `json:"folder_override,omitempty"`
+
+	// Kind Example: service
+	Kind ServiceChangeKind `json:"kind"`
+
+	// Name Example: GitHub
+	Name string `json:"name"`
+}
+
+// ServiceChangeKind Example: service
+type ServiceChangeKind string
+
+// ServicePage defines model for ServicePage.
+type ServicePage struct {
+	Items      []Service           `json:"items"`
+	NextCursor *openapi_types.UUID `json:"next_cursor,omitempty"`
+
+	// Supported Example: true
+	Supported bool `json:"supported"`
+}
+
+// ServicePreview defines model for ServicePreview.
+type ServicePreview struct {
+	// Cursor Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+	Cursor *openapi_types.UUID `json:"cursor,omitempty"`
+
+	// Limit Example: 20
+	Limit *int `json:"limit,omitempty"`
+
+	// Minimum Example: 5
+	Minimum *int32 `json:"minimum,omitempty"`
+
+	// PeopleFolder Example: Archive/People
+	PeopleFolder *string `json:"people_folder,omitempty"`
+
+	// Search Example: GitHub
+	Search *string `json:"search,omitempty"`
+}
+
 // UndoState Undo status for Done or an automatic rule action.
 //
 // Example: done
@@ -2763,6 +3042,15 @@ type CreateFolderJSONRequestBody = FolderCreate
 // SaveSenderFoldersJSONRequestBody defines body for SaveSenderFolders for application/json ContentType.
 type SaveSenderFoldersJSONRequestBody = SaveSenderFoldersJSONBody
 
+// PreviewServicesJSONRequestBody defines body for PreviewServices for application/json ContentType.
+type PreviewServicesJSONRequestBody = ServicePreview
+
+// UpdateServiceJSONRequestBody defines body for UpdateService for application/json ContentType.
+type UpdateServiceJSONRequestBody = ServiceChange
+
+// RegroupSendersJSONRequestBody defines body for RegroupSenders for application/json ContentType.
+type RegroupSendersJSONRequestBody = Regroup
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MeUpdate
 
@@ -2822,6 +3110,9 @@ type ServerInterface interface {
 	// StopCleanup Stop a cleanup
 	// (POST /v1/cleanups/{cleanup_id}/stop)
 	StopCleanup(w http.ResponseWriter, r *http.Request, cleanupId CleanupID)
+	// UndoCleanup Undo a sorted archive cleanup
+	// (POST /v1/cleanups/{cleanup_id}/undo)
+	UndoCleanup(w http.ResponseWriter, r *http.Request, cleanupId CleanupID)
 	// GetDay One day
 	// (GET /v1/days/{date})
 	GetDay(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
@@ -2840,6 +3131,21 @@ type ServerInterface interface {
 	// UpdateMailbox Change a mailbox
 	// (PATCH /v1/mailboxes/{mailbox_id})
 	UpdateMailbox(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// LatestArchiveSort Read the latest archive sort
+	// (GET /v1/mailboxes/{mailbox_id}/archive-sorts)
+	LatestArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// ScanArchiveSort Scan the archive for service folders
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts)
+	ScanArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// ConfirmArchiveSort Confirm the archive preview
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm)
+	ConfirmArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID)
+	// StopArchiveSort Stop the archive sort
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop)
+	StopArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID)
+	// UndoArchiveSort Return sorted messages to the archive
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo)
+	UndoArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID)
 	// ListCleanups The last cleanups
 	// (GET /v1/mailboxes/{mailbox_id}/cleanups)
 	ListCleanups(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
@@ -2867,6 +3173,15 @@ type ServerInterface interface {
 	// SaveSenderFolders Remember selected Done folders
 	// (POST /v1/mailboxes/{mailbox_id}/senders)
 	SaveSenderFolders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// PreviewServices Preview service folders
+	// (POST /v1/mailboxes/{mailbox_id}/services/preview)
+	PreviewServices(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// UpdateService Change a service
+	// (PATCH /v1/mailboxes/{mailbox_id}/services/{service_id})
+	UpdateService(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID)
+	// RegroupSenders Join or split selected senders
+	// (POST /v1/mailboxes/{mailbox_id}/services/{service_id}/regroup)
+	RegroupSenders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID)
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
@@ -3103,6 +3418,32 @@ func (siw *ServerInterfaceWrapper) StopCleanup(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// UndoCleanup operation middleware
+func (siw *ServerInterfaceWrapper) UndoCleanup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "cleanup_id" -------------
+	var cleanupId CleanupID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cleanup_id", r.PathValue("cleanup_id"), &cleanupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cleanup_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoCleanup(w, r, cleanupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetDay operation middleware
 func (siw *ServerInterfaceWrapper) GetDay(w http.ResponseWriter, r *http.Request) {
 
@@ -3226,6 +3567,163 @@ func (siw *ServerInterfaceWrapper) UpdateMailbox(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMailbox(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LatestArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) LatestArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LatestArchiveSort(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScanArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) ScanArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScanArchiveSort(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sort_id" -------------
+	var sortId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sort_id", r.PathValue("sort_id"), &sortId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmArchiveSort(w, r, mailboxId, sortId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) StopArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sort_id" -------------
+	var sortId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sort_id", r.PathValue("sort_id"), &sortId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopArchiveSort(w, r, mailboxId, sortId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UndoArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) UndoArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sort_id" -------------
+	var sortId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sort_id", r.PathValue("sort_id"), &sortId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoArchiveSort(w, r, mailboxId, sortId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3489,6 +3987,102 @@ func (siw *ServerInterfaceWrapper) SaveSenderFolders(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SaveSenderFolders(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewServices operation middleware
+func (siw *ServerInterfaceWrapper) PreviewServices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewServices(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateService operation middleware
+func (siw *ServerInterfaceWrapper) UpdateService(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", r.PathValue("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateService(w, r, mailboxId, serviceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegroupSenders operation middleware
+func (siw *ServerInterfaceWrapper) RegroupSenders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", r.PathValue("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegroupSenders(w, r, mailboxId, serviceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4540,6 +5134,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}", wrapper.GetMailbox)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}", wrapper.UpdateMailbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/sync", wrapper.SyncMailbox)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts", wrapper.LatestArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts", wrapper.ScanArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm", wrapper.ConfirmArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop", wrapper.StopArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo", wrapper.UndoArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/preview", wrapper.PreviewServices)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/{service_id}/regroup", wrapper.RegroupSenders)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/{service_id}", wrapper.UpdateService)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/folders", wrapper.ListFolders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/folders", wrapper.CreateFolder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/scan", wrapper.GetScan)
@@ -4551,6 +5153,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/cleanups", wrapper.ListCleanups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/cleanups", wrapper.CreateCleanup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/cleanups/{cleanup_id}/confirm", wrapper.ConfirmCleanup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/cleanups/{cleanup_id}/undo", wrapper.UndoCleanup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/cleanups/{cleanup_id}/stop", wrapper.StopCleanup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/days/{date}", wrapper.GetDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.ListMessages)
@@ -4825,6 +5428,39 @@ func (response StopCleanupdefaultApplicationProblemPlusJSONResponse) VisitStopCl
 	return err
 }
 
+type UndoCleanupRequestObject struct {
+	CleanupId CleanupID `json:"cleanup_id"`
+}
+
+type UndoCleanupResponseObject interface {
+	VisitUndoCleanupResponse(w http.ResponseWriter) error
+}
+
+type UndoCleanup202Response struct {
+}
+
+func (response UndoCleanup202Response) VisitUndoCleanupResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type UndoCleanupdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UndoCleanupdefaultApplicationProblemPlusJSONResponse) VisitUndoCleanupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetDayRequestObject struct {
 	Date openapi_types.Date `json:"date"`
 }
@@ -5042,6 +5678,180 @@ type UpdateMailboxdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateMailboxdefaultApplicationProblemPlusJSONResponse) VisitUpdateMailboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LatestArchiveSortRequestObject struct {
+	MailboxId MailboxID `json:"mailbox_id"`
+}
+
+type LatestArchiveSortResponseObject interface {
+	VisitLatestArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type LatestArchiveSort200JSONResponse []ArchiveSort
+
+func (response LatestArchiveSort200JSONResponse) VisitLatestArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LatestArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LatestArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitLatestArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScanArchiveSortRequestObject struct {
+	MailboxId MailboxID `json:"mailbox_id"`
+}
+
+type ScanArchiveSortResponseObject interface {
+	VisitScanArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type ScanArchiveSort202Response struct {
+}
+
+func (response ScanArchiveSort202Response) VisitScanArchiveSortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type ScanArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ScanArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitScanArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmArchiveSortRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	SortId    openapi_types.UUID `json:"sort_id"`
+}
+
+type ConfirmArchiveSortResponseObject interface {
+	VisitConfirmArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type ConfirmArchiveSort202Response struct {
+}
+
+func (response ConfirmArchiveSort202Response) VisitConfirmArchiveSortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type ConfirmArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ConfirmArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitConfirmArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopArchiveSortRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	SortId    openapi_types.UUID `json:"sort_id"`
+}
+
+type StopArchiveSortResponseObject interface {
+	VisitStopArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type StopArchiveSort202Response struct {
+}
+
+func (response StopArchiveSort202Response) VisitStopArchiveSortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type StopArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StopArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitStopArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoArchiveSortRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	SortId    openapi_types.UUID `json:"sort_id"`
+}
+
+type UndoArchiveSortResponseObject interface {
+	VisitUndoArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type UndoArchiveSort202Response struct {
+}
+
+func (response UndoArchiveSort202Response) VisitUndoArchiveSortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type UndoArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UndoArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitUndoArchiveSortResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5385,6 +6195,116 @@ type SaveSenderFoldersdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SaveSenderFoldersdefaultApplicationProblemPlusJSONResponse) VisitSaveSenderFoldersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewServicesRequestObject struct {
+	MailboxId MailboxID `json:"mailbox_id"`
+	Body      *PreviewServicesJSONRequestBody
+}
+
+type PreviewServicesResponseObject interface {
+	VisitPreviewServicesResponse(w http.ResponseWriter) error
+}
+
+type PreviewServices200JSONResponse ServicePage
+
+func (response PreviewServices200JSONResponse) VisitPreviewServicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewServicesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewServicesdefaultApplicationProblemPlusJSONResponse) VisitPreviewServicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateServiceRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	ServiceId openapi_types.UUID `json:"service_id"`
+	Body      *UpdateServiceJSONRequestBody
+}
+
+type UpdateServiceResponseObject interface {
+	VisitUpdateServiceResponse(w http.ResponseWriter) error
+}
+
+type UpdateService204Response struct {
+}
+
+func (response UpdateService204Response) VisitUpdateServiceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UpdateServicedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateServicedefaultApplicationProblemPlusJSONResponse) VisitUpdateServiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegroupSendersRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	ServiceId openapi_types.UUID `json:"service_id"`
+	Body      *RegroupSendersJSONRequestBody
+}
+
+type RegroupSendersResponseObject interface {
+	VisitRegroupSendersResponse(w http.ResponseWriter) error
+}
+
+type RegroupSenders204Response struct {
+}
+
+func (response RegroupSenders204Response) VisitRegroupSendersResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RegroupSendersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegroupSendersdefaultApplicationProblemPlusJSONResponse) VisitRegroupSendersResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6920,6 +7840,9 @@ type StrictServerInterface interface {
 	// StopCleanup Stop a cleanup
 	// (POST /v1/cleanups/{cleanup_id}/stop)
 	StopCleanup(ctx context.Context, request StopCleanupRequestObject) (StopCleanupResponseObject, error)
+	// UndoCleanup Undo a sorted archive cleanup
+	// (POST /v1/cleanups/{cleanup_id}/undo)
+	UndoCleanup(ctx context.Context, request UndoCleanupRequestObject) (UndoCleanupResponseObject, error)
 	// GetDay One day
 	// (GET /v1/days/{date})
 	GetDay(ctx context.Context, request GetDayRequestObject) (GetDayResponseObject, error)
@@ -6938,6 +7861,21 @@ type StrictServerInterface interface {
 	// UpdateMailbox Change a mailbox
 	// (PATCH /v1/mailboxes/{mailbox_id})
 	UpdateMailbox(ctx context.Context, request UpdateMailboxRequestObject) (UpdateMailboxResponseObject, error)
+	// LatestArchiveSort Read the latest archive sort
+	// (GET /v1/mailboxes/{mailbox_id}/archive-sorts)
+	LatestArchiveSort(ctx context.Context, request LatestArchiveSortRequestObject) (LatestArchiveSortResponseObject, error)
+	// ScanArchiveSort Scan the archive for service folders
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts)
+	ScanArchiveSort(ctx context.Context, request ScanArchiveSortRequestObject) (ScanArchiveSortResponseObject, error)
+	// ConfirmArchiveSort Confirm the archive preview
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm)
+	ConfirmArchiveSort(ctx context.Context, request ConfirmArchiveSortRequestObject) (ConfirmArchiveSortResponseObject, error)
+	// StopArchiveSort Stop the archive sort
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop)
+	StopArchiveSort(ctx context.Context, request StopArchiveSortRequestObject) (StopArchiveSortResponseObject, error)
+	// UndoArchiveSort Return sorted messages to the archive
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo)
+	UndoArchiveSort(ctx context.Context, request UndoArchiveSortRequestObject) (UndoArchiveSortResponseObject, error)
 	// ListCleanups The last cleanups
 	// (GET /v1/mailboxes/{mailbox_id}/cleanups)
 	ListCleanups(ctx context.Context, request ListCleanupsRequestObject) (ListCleanupsResponseObject, error)
@@ -6965,6 +7903,15 @@ type StrictServerInterface interface {
 	// SaveSenderFolders Remember selected Done folders
 	// (POST /v1/mailboxes/{mailbox_id}/senders)
 	SaveSenderFolders(ctx context.Context, request SaveSenderFoldersRequestObject) (SaveSenderFoldersResponseObject, error)
+	// PreviewServices Preview service folders
+	// (POST /v1/mailboxes/{mailbox_id}/services/preview)
+	PreviewServices(ctx context.Context, request PreviewServicesRequestObject) (PreviewServicesResponseObject, error)
+	// UpdateService Change a service
+	// (PATCH /v1/mailboxes/{mailbox_id}/services/{service_id})
+	UpdateService(ctx context.Context, request UpdateServiceRequestObject) (UpdateServiceResponseObject, error)
+	// RegroupSenders Join or split selected senders
+	// (POST /v1/mailboxes/{mailbox_id}/services/{service_id}/regroup)
+	RegroupSenders(ctx context.Context, request RegroupSendersRequestObject) (RegroupSendersResponseObject, error)
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(ctx context.Context, request SyncMailboxRequestObject) (SyncMailboxResponseObject, error)
@@ -7302,6 +8249,32 @@ func (sh *strictHandler) StopCleanup(w http.ResponseWriter, r *http.Request, cle
 	}
 }
 
+// UndoCleanup operation middleware
+func (sh *strictHandler) UndoCleanup(w http.ResponseWriter, r *http.Request, cleanupId CleanupID) {
+	var request UndoCleanupRequestObject
+
+	request.CleanupId = cleanupId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UndoCleanup(ctx, request.(UndoCleanupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoCleanup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoCleanupResponseObject); ok {
+		if err := validResponse.VisitUndoCleanupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetDay operation middleware
 func (sh *strictHandler) GetDay(w http.ResponseWriter, r *http.Request, date openapi_types.Date) {
 	var request GetDayRequestObject
@@ -7461,6 +8434,139 @@ func (sh *strictHandler) UpdateMailbox(w http.ResponseWriter, r *http.Request, m
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateMailboxResponseObject); ok {
 		if err := validResponse.VisitUpdateMailboxResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LatestArchiveSort operation middleware
+func (sh *strictHandler) LatestArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID) {
+	var request LatestArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LatestArchiveSort(ctx, request.(LatestArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LatestArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LatestArchiveSortResponseObject); ok {
+		if err := validResponse.VisitLatestArchiveSortResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScanArchiveSort operation middleware
+func (sh *strictHandler) ScanArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID) {
+	var request ScanArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScanArchiveSort(ctx, request.(ScanArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScanArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScanArchiveSortResponseObject); ok {
+		if err := validResponse.VisitScanArchiveSortResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmArchiveSort operation middleware
+func (sh *strictHandler) ConfirmArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID) {
+	var request ConfirmArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+	request.SortId = sortId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmArchiveSort(ctx, request.(ConfirmArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmArchiveSortResponseObject); ok {
+		if err := validResponse.VisitConfirmArchiveSortResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StopArchiveSort operation middleware
+func (sh *strictHandler) StopArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID) {
+	var request StopArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+	request.SortId = sortId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StopArchiveSort(ctx, request.(StopArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StopArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StopArchiveSortResponseObject); ok {
+		if err := validResponse.VisitStopArchiveSortResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoArchiveSort operation middleware
+func (sh *strictHandler) UndoArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID) {
+	var request UndoArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+	request.SortId = sortId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UndoArchiveSort(ctx, request.(UndoArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoArchiveSortResponseObject); ok {
+		if err := validResponse.VisitUndoArchiveSortResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -7717,6 +8823,107 @@ func (sh *strictHandler) SaveSenderFolders(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SaveSenderFoldersResponseObject); ok {
 		if err := validResponse.VisitSaveSenderFoldersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewServices operation middleware
+func (sh *strictHandler) PreviewServices(w http.ResponseWriter, r *http.Request, mailboxId MailboxID) {
+	var request PreviewServicesRequestObject
+
+	request.MailboxId = mailboxId
+
+	var body PreviewServicesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewServices(ctx, request.(PreviewServicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewServices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewServicesResponseObject); ok {
+		if err := validResponse.VisitPreviewServicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateService operation middleware
+func (sh *strictHandler) UpdateService(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID) {
+	var request UpdateServiceRequestObject
+
+	request.MailboxId = mailboxId
+	request.ServiceId = serviceId
+
+	var body UpdateServiceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateService(ctx, request.(UpdateServiceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateService")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateServiceResponseObject); ok {
+		if err := validResponse.VisitUpdateServiceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegroupSenders operation middleware
+func (sh *strictHandler) RegroupSenders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID) {
+	var request RegroupSendersRequestObject
+
+	request.MailboxId = mailboxId
+	request.ServiceId = serviceId
+
+	var body RegroupSendersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegroupSenders(ctx, request.(RegroupSendersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegroupSenders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegroupSendersResponseObject); ok {
+		if err := validResponse.VisitRegroupSendersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

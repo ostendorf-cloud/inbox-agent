@@ -71,6 +71,7 @@ async function submit() {
       id: props.mailbox.id,
       cleanup: {
         kind: kind.value,
+        ...(kind.value === 'archive' && props.mailbox.sort_by_service ? { preview_services: true } : {}),
         ...(kind.value === 'move' ? { target_folder: folder.value } : {}),
         ...(props.sender ? { sender_id: props.sender.id } : {}),
         ...(olderThan.value ? { older_than: olderThan.value } : {}),
@@ -176,6 +177,11 @@ const sample = computed(() => preview.value?.sample ?? [])
     @confirm="confirm"
   >
     <div class="flex min-w-0 flex-col gap-3 text-sm">
+      <p v-for="d in preview?.destinations" :key="d.folder" class="break-all">
+        {{ d.create ? t('services.create') : t('services.reuse') }} <bdi>{{ d.folder }}</bdi> ({{
+          t('services.count', d.count)
+        }})
+      </p>
       <p v-if="preview?.target_folder" class="break-all">
         {{ t('cleanup.confirm.target') }}
         <bdi>{{ preview.target_folder }}</bdi>

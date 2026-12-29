@@ -39,7 +39,10 @@ async function loadMore() {
         :key="message.id"
         :message="message"
         :busy="busy"
-        @confirm="(id) => decide('confirm', id)"
+        @confirm="
+          (id) =>
+            decide('confirm', id, message.action?.kind === 'archive' ? archivePreview(message) : undefined)
+        "
         @dismiss="(id) => decide('dismiss', id)"
         @undo="undo"
       />

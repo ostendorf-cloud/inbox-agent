@@ -432,6 +432,159 @@ paths:
         "202":
           description: The mailbox is due.
         default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/archive-sorts:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+    get:
+      tags: [mailboxes]
+      operationId: latestArchiveSort
+      summary: Read the latest archive sort
+      description: Read the latest archive sort for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "200":
+          description: Latest sort or an empty list.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 1
+                items: { $ref: "#/components/schemas/ArchiveSort" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [mailboxes]
+      operationId: scanArchiveSort
+      summary: Scan the archive for service folders
+      description: Scan the archive for service folders for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "202":
+          description: The worker will process the request.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: sort_id
+        in: path
+        required: true
+        description: The archive sort.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [mailboxes]
+      operationId: confirmArchiveSort
+      security:
+        - session: []
+      summary: Confirm the archive preview
+      description: Confirm the archive preview for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "202":
+          description: The worker will process the request.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: sort_id
+        in: path
+        required: true
+        description: The archive sort.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [mailboxes]
+      operationId: stopArchiveSort
+      summary: Stop the archive sort
+      description: Stop the archive sort for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "202":
+          description: The worker will process the request.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: sort_id
+        in: path
+        required: true
+        description: The archive sort.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [mailboxes]
+      operationId: undoArchiveSort
+      security:
+        - session: []
+      summary: Return sorted messages to the archive
+      description: Return sorted messages to the archive for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "202":
+          description: The worker will process the request.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/services/preview:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+    post:
+      tags: [mailboxes]
+      operationId: previewServices
+      summary: Preview service folders
+      description: Search observed senders and preview proposed settings without changing mail or folders.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServicePreview" }
+            example: { minimum: 5, limit: 20 }
+      responses:
+        "200":
+          description: Services of this mailbox.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServicePage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/services/{service_id}/regroup:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: service_id
+        in: path
+        required: true
+        description: Current service of the senders.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [mailboxes]
+      operationId: regroupSenders
+      security:
+        - session: []
+      summary: Join or split selected senders
+      description: Choose another service to join or a new name to split. Counts follow the senders.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Regroup" }
+            example: { senders: [updates@example.org], name: Updates }
+      responses:
+        "204":
+          description: The selected senders changed groups.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/services/{service_id}:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: service_id
+        in: path
+        required: true
+        description: The service to change.
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [mailboxes]
+      operationId: updateService
+      security:
+        - session: []
+      summary: Change a service
+      description: Set the name, kind and optional existing folder for future filing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceChange" }
+            example: { name: GitHub, kind: service }
+      responses:
+        "204":
+          description: Saved.
+        default: { $ref: "#/components/responses/Problem" }
   /v1/mailboxes/{mailbox_id}/folders:
     parameters:
       - $ref: "#/components/parameters/MailboxID"
@@ -636,6 +789,20 @@ paths:
             application/json:
               example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, kind: mark_read, older_than: "2026-09-01", state: running, total_count: 2, processed_count: 0, skipped_count: 0, created_at: "2026-12-25T08:00:00Z" }
               schema: { $ref: "#/components/schemas/Cleanup" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/cleanups/{cleanup_id}/undo:
+    parameters:
+      - $ref: "#/components/parameters/CleanupID"
+    post:
+      tags: [cleanup]
+      operationId: undoCleanup
+      security:
+        - session: []
+      summary: Undo a sorted archive cleanup
+      description: Return verified messages to the inbox with their earlier read state.
+      responses:
+        "202":
+          description: The undo is queued.
         default: { $ref: "#/components/responses/Problem" }
   /v1/cleanups/{cleanup_id}/stop:
     parameters:
@@ -1505,6 +1672,7 @@ components:
         - move_not_supported
         - archive_unknown
         - action_open
+        - destination_changed
         - trash_unknown
         - scan_needed
         - recipient_unknown
@@ -1629,6 +1797,9 @@ components:
         security: { $ref: "#/components/schemas/Security" }
         username: { type: string, description: The sign-in name., example: user@example.com }
         state: { $ref: "#/components/schemas/MailboxState" }
+        sort_by_service: { type: boolean, description: Allow service folders below the archive for future archive actions. Off initially., example: false }
+        service_minimum: { type: integer, format: int32, minimum: 1, maximum: 2147483647, description: Minimum observed messages per service. Initially five., example: 5 }
+        people_folder: { type: string, maxLength: 500, description: Existing folder for personal mail. An empty string clears the choice., example: Archive/People }
         archive_folder: { type: string, description: Where archive moves a mail., example: Archive }
         drafts_folder: { type: string, description: Where a draft is saved., example: Drafts }
         sender_address:
@@ -1670,6 +1841,9 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100, description: A name for you., example: Private }
         password: { type: string, minLength: 1, maxLength: 1024, format: password, description: The new password., example: secret }
+        sort_by_service: { type: boolean, description: Allow service folders below the archive for future archive actions. Off initially., example: false }
+        service_minimum: { type: integer, format: int32, minimum: 1, maximum: 2147483647, description: Minimum observed messages per service. Initially five., example: 5 }
+        people_folder: { type: string, maxLength: 500, description: Existing folder for personal mail. An empty string clears the choice., example: Archive/People }
         archive_folder: { type: string, maxLength: 500, description: Where archive moves a mail., example: Archive }
         drafts_folder: { type: string, maxLength: 500, description: Where a draft is saved., example: Drafts }
         sender_address: { type: string, maxLength: 320, description: "The From of a draft, a bare mail address.", example: user@example.com }
@@ -1690,11 +1864,88 @@ components:
         archive: { type: boolean, description: The server marks it as the archive., example: true }
         trash: { type: boolean, description: The server marks it as the trash., example: false }
         drafts: { type: boolean, description: The server marks it for drafts., example: false }
+    ArchiveDestination:
+      type: object
+      required: [folder, create, count]
+      properties:
+        folder: { type: string, example: Archive/GitHub }
+        create: { type: boolean, example: true }
+        count: { type: integer, format: int64, example: 5 }
+    ArchiveSort:
+      type: object
+      required: [id, state, total, moved, skipped, returned, destinations]
+      properties:
+        id: { type: string, format: uuid }
+        state: { type: string, enum: [scan, resolving, preview, running, stopped, failed, done, undo, undone], example: preview }
+        total: { type: integer, format: int64, example: 7 }
+        can_undo: { type: boolean, description: Includes moves whose reply was lost., example: true }
+        moved: { type: integer, format: int64, example: 5 }
+        skipped: { type: integer, format: int64, example: 2 }
+        returned: { type: integer, format: int64, example: 0 }
+        sample:
+          type: array
+          maxItems: 5
+          description: A live sample of the messages to move. Not persisted.
+          items: { $ref: "#/components/schemas/CleanupSample" }
+        destinations:
+          type: array
+          items: { $ref: "#/components/schemas/ArchiveDestination" }
+        error_code: { type: string, example: destination_changed }
+    ServicePreview:
+      type: object
+      properties:
+        minimum: { type: integer, format: int32, minimum: 1, maximum: 2147483647, example: 5 }
+        people_folder: { type: string, maxLength: 500, example: Archive/People }
+        search: { type: string, maxLength: 320, example: GitHub }
+        limit: { type: integer, minimum: 1, maximum: 100, example: 20 }
+        cursor: { type: string, format: uuid, example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
+    Regroup:
+      type: object
+      required: [senders]
+      properties:
+        senders:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 320 }
+        destination: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 80 }
+    ServiceChange:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 320, example: GitHub }
+        kind: { type: string, enum: [service, person, excluded], example: service }
+        folder_override: { type: string, maxLength: 500, example: Archive/Work }
+    Service:
+      type: object
+      required: [id, settings, count, senders, folder, create]
+      properties:
+        id: { type: string, format: uuid }
+        settings: { $ref: "#/components/schemas/ServiceChange" }
+        count: { type: integer, format: int64, example: 7 }
+        senders:
+          type: array
+          maxItems: 100
+          items: { type: string }
+        folder: { type: string, description: Empty when no safe folder can be resolved., example: Archive/GitHub }
+        create: { type: boolean, example: true }
+    ServicePage:
+      type: object
+      required: [items, supported]
+      properties:
+        supported: { type: boolean, example: true }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Service" }
+        next_cursor: { type: string, format: uuid }
     FolderList:
       type: object
       description: The folders without the inbox.
       required: [items, move_supported]
       properties:
+        service_sort_supported: { type: boolean, description: Whether the server supports MOVE and the selected archive can contain service folders., example: true }
         items:
           type: array
           example: []
@@ -1800,11 +2051,19 @@ components:
       description: Undo status for Done or an automatic rule action.
       enum: [requested, done, failed]
       example: done
+    ExpectedArchive:
+      type: object
+      description: Archive preview seen before the click. Omit for ordinary single-folder archiving.
+      required: [folder, create]
+      properties:
+        folder: { type: string, minLength: 1, maxLength: 500, description: Expected destination., example: Archive }
+        create: { type: boolean, description: Whether the preview indicated a missing folder. This grants no permission., example: false }
     ActionCreate:
       type: object
       description: An action of your own choice.
       required: [kind]
       properties:
+        expected_archive: { $ref: "#/components/schemas/ExpectedArchive" }
         kind: { $ref: "#/components/schemas/ActionKind" }
         target_folder: { type: string, maxLength: 500, description: Required for move and only for move., example: Invoices }
     ActionsCreate:
@@ -1812,6 +2071,12 @@ components:
       description: One action for several messages.
       required: [message_ids, kind]
       properties:
+        expected_archives:
+          type: array
+          description: For archive submissions or confirmations only. One preview per ID in request order.
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ExpectedArchive" }
         done:
           type: array
           example: [{ folder: Archive }]
@@ -1833,6 +2098,7 @@ components:
       description: Expected destination or an explicit replacement.
       required: [folder]
       properties:
+        create: { type: boolean, description: Whether filing requires a new service folder., example: false }
         folder: { type: string, maxLength: 500, description: Destination., example: Archive }
         override: { type: boolean, description: Explicit picker choice., example: false }
         remember: { type: boolean, description: Remember the picker choice., example: false }
@@ -1841,10 +2107,12 @@ components:
       description: Current destination for Done.
       required: [folder, source, available, warning]
       properties:
+        sort_by_service: { type: boolean, description: Use this preview for archive actions too., example: true }
+        create: { type: boolean, description: Whether filing requires a new service folder., example: false }
         move_supported: { type: boolean, description: Mailbox supports MOVE., example: true }
         archive_folder: { type: string, description: Configured archive., example: Archive }
         folder: { type: string, description: Destination., example: Archive }
-        source: { type: string, enum: [rule, list, sender, archive], description: How the folder was chosen., example: rule }
+        source: { type: string, enum: [rule, list, sender, service, person, archive], description: How the folder was chosen., example: rule }
         available: { type: boolean, description: A destination is configured and MOVE supported. Checked live before submission., example: true }
         warning: { type: boolean, description: No reply detected for mail needing attention., example: false }
     Finished:
@@ -1868,6 +2136,12 @@ components:
       description: Proposals.
       required: [ids]
       properties:
+        expected_archives:
+          type: array
+          description: For archive submissions or confirmations only. One preview per ID in request order.
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ExpectedArchive" }
         ids:
           type: array
           description: The ids of the actions.
@@ -2211,6 +2485,7 @@ components:
         both, both must match.
       required: [kind]
       properties:
+        preview_services: { type: boolean, description: Include service destinations for an archive cleanup., example: true }
         kind: { $ref: "#/components/schemas/CleanupKind" }
         target_folder: { type: string, maxLength: 500, description: Required for move and only for move., example: Invoices }
         sender_id: { type: string, format: uuid, description: A sender of the list., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }
@@ -2233,6 +2508,12 @@ components:
       description: A cleanup of an inbox.
       required: [id, kind, state, total_count, processed_count, skipped_count, created_at]
       properties:
+        can_undo: { type: boolean, description: A sorted archive cleanup has messages to return., example: true }
+        returned: { type: integer, format: int64, description: Number returned to the inbox., example: 5 }
+        destinations:
+          type: array
+          description: Counts in a sorted archive preview.
+          items: { $ref: "#/components/schemas/ArchiveDestination" }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73 }
         kind: { $ref: "#/components/schemas/CleanupKind" }
         target_folder: { type: string, description: Where the mails go., example: Trash }
@@ -2241,7 +2522,7 @@ components:
         state: { $ref: "#/components/schemas/CleanupState" }
         total_count: { type: integer, description: The counted mails., example: 120 }
         processed_count: { type: integer, description: Mails that are done., example: 100 }
-        skipped_count: { type: integer, description: "Of those, mails that had left the inbox before.", example: 2 }
+        skipped_count: { type: integer, description: "Processed mails that had left the inbox or could not be matched uniquely.", example: 2 }
         created_at: { type: string, format: date-time, description: When the preview was made., example: "2026-12-25T08:00:00Z" }
         finished_at: { type: string, format: date-time, description: When it ended., example: "2026-12-25T08:01:00Z" }
         error_code: { type: string, description: Why it failed., example: scan_needed }
@@ -2265,6 +2546,7 @@ components:
       description: Which inbox the rule is applied to.
       required: [mailbox_id]
       properties:
+        preview_services: { type: boolean, description: Preview service folders for an archive rule., example: true }
         mailbox_id: { type: string, format: uuid, description: "The mailbox of the rule, or any for a rule of all.", example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
     RuleRunState:
       type: string
@@ -2281,6 +2563,10 @@ components:
       description: A rule applied once to an inbox.
       required: [id, mailbox_id, kind, also_mark_read, state, read_count, inbox_count, total_count, processed_count, skipped_count, undone_count, lost_count, undoable_count, created_at]
       properties:
+        destinations:
+          type: array
+          description: Counts by destination for a sorted archive rule.
+          items: { $ref: "#/components/schemas/ArchiveDestination" }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e74 }
         mailbox_id: { type: string, format: uuid, description: The mailbox., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
         rule_id: { type: string, format: uuid, description: Left out for a deleted rule., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }

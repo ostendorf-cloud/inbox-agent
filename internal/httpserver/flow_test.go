@@ -498,6 +498,15 @@ func TestSessionOriginAndAllowList(t *testing.T) {
 		{http.MethodPut, "/auth/v1/accounts/current/profile", map[string]any{"display_name": nil}},
 		{http.MethodPost, "/auth/v1/accounts/current/deletion", map[string]any{"current_password": "x"}},
 		{http.MethodGet, "/v1/events", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/services/preview", nil},
+		{http.MethodPatch, "/v1/mailboxes/" + id + "/services/" + id, nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/services/" + id + "/regroup", nil},
+		{http.MethodGet, "/v1/mailboxes/" + id + "/archive-sorts", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/archive-sorts", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/archive-sorts/" + id + "/confirm", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/archive-sorts/" + id + "/stop", nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/archive-sorts/" + id + "/undo", nil},
+		{http.MethodPost, "/v1/cleanups/" + id + "/undo", nil},
 	}
 	for _, r := range routes {
 		anonymous := &browser{e: e, origin: appURL}
@@ -792,4 +801,543 @@ func TestConcurrentMailboxUpdates(t *testing.T) {
 		got.SenderAddress == nil || *got.SenderAddress != mailUser {
 		t.Fatal("an independent mailbox change was lost")
 	}
+}
+
+func TestArchivePreviewChanged(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.deliver("n", "News", "Something happened.")
+	c.connectMailbox()
+	e.drain()
+	m := c.messages()["News"]
+	stale := gen.ExpectedArchive{Folder: mailstub.Invoices}
+	var problem gen.Problem
+	c.call(http.MethodPost, "/v1/messages/"+m.Id.String()+"/actions", map[string]any{"kind": "archive", "expected_archive": stale}, http.StatusConflict, &problem)
+	if problem.Code != gen.ProblemCodeDestinationChanged {
+		t.Fatalf("code %v", problem.Code)
+	}
+	var result gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", map[string]any{"kind": "archive", "message_ids": []uuid.UUID{m.Id}, "expected_archives": []gen.ExpectedArchive{{Folder: mailstub.Archive, Create: true}}}, http.StatusOK, &result)
+	if len(result.Items) != 1 || result.Items[0].Result != gen.ResultResultDestinationChanged {
+		t.Fatalf("bulk %v", result)
+	}
+	body := map[string]any{"ids": []uuid.UUID{m.Action.Id}, "expected_archives": []gen.ExpectedArchive{stale}}
+	c.call(http.MethodPost, "/v1/actions/confirm", body, http.StatusOK, &result)
+	if len(result.Items) != 1 || result.Items[0].Result != gen.ResultResultDestinationChanged {
+		t.Fatalf("proposal %v", result)
+	}
+	e.drain()
+	if e.mail.Count(mailstub.Inbox) != 1 {
+		t.Fatal("stale preview moved mail")
+	}
+	body["expected_archives"] = []gen.ExpectedArchive{{Folder: mailstub.Archive}}
+	c.call(http.MethodPost, "/v1/actions/confirm", body, http.StatusOK, &result)
+	e.drain()
+	if e.mail.Count(mailstub.Archive) != 1 {
+		t.Fatal("fresh preview did not archive")
+	}
+}
+
+func TestServiceSortCapability(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		noMove bool
+	}{{"nested", false}, {"no MOVE", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, options{mail: mailstub.Options{NoMove: tc.noMove}})
+			c := e.signIn(ada)
+			box := c.connectMailbox()
+			var folders gen.FolderList
+			c.call(http.MethodGet, "/v1/mailboxes/"+box.Id.String()+"/folders", nil, http.StatusOK, &folders)
+			if folders.ServiceSortSupported == nil || *folders.ServiceSortSupported == tc.noMove {
+				t.Fatal("wrong service sorting capability")
+			}
+			if e.mail.Count("Archive/GitHub") != -1 {
+				t.Fatal("preview created a folder")
+			}
+		})
+	}
+}
+
+func TestServiceSettings(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	box := c.connectMailbox()
+	path := "/v1/mailboxes/" + box.Id.String()
+	if box.SortByService == nil || *box.SortByService || box.ServiceMinimum == nil || *box.ServiceMinimum != 5 {
+		t.Fatal("unexpected service defaults")
+	}
+	c.call(http.MethodPatch, path, map[string]any{"service_minimum": 0}, http.StatusBadRequest, nil)
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "people_folder": "Trash"}, http.StatusConflict, nil)
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 7, "people_folder": "Invoices"}, http.StatusOK, &box)
+	c.call(http.MethodPatch, path, map[string]any{"name": "Private"}, http.StatusOK, &box)
+	if !*box.SortByService || *box.ServiceMinimum != 7 || box.PeopleFolder == nil || *box.PeopleFolder != "Invoices" {
+		t.Fatal("partial update lost sorting settings")
+	}
+	c.call(http.MethodPatch, path, map[string]any{"archive_folder": "Invoices"}, http.StatusOK, &box)
+	if *box.SortByService {
+		t.Fatal("consent carried over to a different archive")
+	}
+}
+
+func TestServiceDone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	for i := range 5 {
+		e.deliver(fmt.Sprint(i), fmt.Sprint(i), "Mail")
+	}
+	box := c.connectMailbox()
+	e.drain()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+	m := c.messages()["0"]
+	const target = "Archive/example.net"
+	if m.Done == nil || m.Done.Folder != target || m.Done.Create == nil || !*m.Done.Create || e.mail.Count(target) != -1 {
+		t.Fatalf("bad preview %+v", m.Done)
+	}
+	var out gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", map[string]any{"message_ids": []uuid.UUID{m.Id}, "kind": "move", "done": []map[string]any{{"folder": target, "create": true}}}, http.StatusOK, &out)
+	if out.Items[0].Result != gen.ResultResultConfirmed {
+		t.Fatalf("not confirmed %+v", out)
+	}
+	e.drain()
+	if e.mail.Count(target) != 1 || e.mail.Count(mailstub.Inbox) != 4 {
+		t.Fatal("wrong filing result")
+	}
+}
+
+func TestServiceConsentRevoked(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.deliver("a", "One", "Mail")
+	box := c.connectMailbox()
+	e.drain()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+	m := c.messages()["One"]
+	var out gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", map[string]any{"message_ids": []uuid.UUID{m.Id}, "kind": "move", "done": []map[string]any{{"folder": m.Done.Folder, "create": true}}}, http.StatusOK, &out)
+	if out.Items[0].Result != gen.ResultResultConfirmed {
+		t.Fatalf("not confirmed %+v", out)
+	}
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": false}, http.StatusOK, nil)
+	e.drain()
+	if e.mail.Count(m.Done.Folder) != -1 || e.mail.Unseen(mailstub.Inbox) != 1 {
+		t.Fatal("mailbox changed after revocation")
+	}
+}
+
+func TestServicePreviewAndEdit(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.deliver("a", "One", "Mail")
+	box := c.connectMailbox()
+	e.drain()
+	path := "/v1/mailboxes/" + box.Id.String() + "/services"
+	var page gen.ServicePage
+	preview := map[string]any{"minimum": 1, "search": "example.net"}
+	c.call(http.MethodPost, path+"/preview", preview, http.StatusOK, &page)
+	if len(page.Items) != 1 || page.Items[0].Count != 1 || !page.Items[0].Create || e.mail.Count(page.Items[0].Folder) != -1 {
+		t.Fatal("expected a single new service")
+	}
+	edit := path + "/" + page.Items[0].Id.String()
+	changes := map[string]any{"name": "Example", "kind": "excluded"}
+	other := e.signIn(grace)
+	other.call(http.MethodPatch, edit, changes, http.StatusNotFound, nil)
+	c.call(http.MethodPatch, edit, changes, http.StatusNoContent, nil)
+	e.deliver("b", "Two", "Mail")
+	e.sync()
+	c.call(http.MethodPost, path+"/preview", preview, http.StatusOK, &page)
+	if len(page.Items) != 1 || page.Items[0].Count != 2 || page.Items[0].Folder != mailstub.Archive || page.Items[0].Settings.Name != "Example" {
+		t.Fatal("refresh lost manual service edit")
+	}
+}
+
+func TestArchiveServiceCompatibility(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.deliver("a", "One", "Mail")
+	e.deliver("b", "Two", "Mail")
+	box := c.connectMailbox()
+	e.drain()
+	c.call(http.MethodPatch, "/v1/mailboxes/"+box.Id.String(), map[string]any{"sort_by_service": true, "service_minimum": 2}, http.StatusOK, nil)
+	mails := c.messages()
+	first, second := mails["One"], mails["Two"]
+	path := "/v1/messages/" + first.Id.String() + "/actions"
+	var problem gen.Problem
+	c.call(http.MethodPost, path, map[string]any{"kind": "archive", "expected_archive": gen.ExpectedArchive{Folder: mailstub.Archive}}, http.StatusConflict, &problem)
+	if problem.Code != gen.ProblemCodeDestinationChanged {
+		t.Fatalf("stale archive result %v", problem.Code)
+	}
+	var result gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", map[string]any{"kind": "archive", "message_ids": []uuid.UUID{second.Id}, "expected_archives": []gen.ExpectedArchive{{Folder: second.Done.Folder, Create: true}}}, http.StatusOK, &result)
+	if result.Items[0].Result != gen.ResultResultConfirmed {
+		t.Fatalf("archive result %+v", result)
+	}
+	c.call(http.MethodPost, path, map[string]any{"kind": "archive"}, http.StatusCreated, nil)
+	e.drain()
+	if e.mail.Count(mailstub.Archive) != 1 || e.mail.Count(second.Done.Folder) != 1 {
+		t.Fatal("wrong legacy or sorted archive destination")
+	}
+}
+
+func TestArchiveSortAndUndo(t *testing.T) {
+	t.Parallel()
+	for _, dot := range []bool{false, true} {
+		t.Run(fmt.Sprint(dot), func(t *testing.T) {
+			archive, folder := mailstub.Archive, "Archive/GitHub"
+			if dot {
+				archive, folder = "INBOX.Archive", "INBOX.Archive.GitHub"
+			}
+			e := newEnv(t, options{mail: mailstub.Options{DotNamespace: dot}})
+			c := e.signIn(ada)
+			box := c.connectMailbox()
+			path := "/v1/mailboxes/" + box.Id.String()
+			c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+			for i := range 5 {
+				raw := fmt.Sprintf("From: Updates <news@%d.github.com>\nSubject: Update\nMessage-ID: <%d@test.example>\n\nMail", i, i)
+				if _, err := e.mail.Append(archive, []byte(raw), e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path += "/archive-sorts"
+			c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+			c.call(http.MethodPost, path, nil, http.StatusConflict, nil)
+			e.drain()
+			var jobs []gen.ArchiveSort
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			if len(jobs) != 1 || jobs[0].State != "preview" || jobs[0].Total != 5 || jobs[0].Sample == nil || len(*jobs[0].Sample) != 5 || len(jobs[0].Destinations) != 1 || jobs[0].Destinations[0].Folder != folder || e.mail.Count(folder) != -1 {
+				t.Fatalf("bad preview %+v", jobs)
+			}
+			action := path + "/" + jobs[0].Id.String()
+			other := e.session()
+			if _, err := other.SelectFolder(archive, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := other.MarkRead([]uint32{1}); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.mail.CreateFolder(folder); err != nil {
+				t.Fatal(err)
+			}
+			c.call(http.MethodPost, action+"/confirm", nil, http.StatusAccepted, nil)
+			e.drain()
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			if jobs[0].State != "done" || jobs[0].Moved != 5 || e.mail.Count(archive) != 0 || e.mail.Count(folder) != 5 {
+				t.Fatalf("wrong sort %+v", jobs)
+			}
+			c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)
+			e.drain()
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			if jobs[0].State != "undone" || jobs[0].Returned != 5 || e.mail.Unseen(archive) != 4 || e.mail.Count(folder) != 0 {
+				t.Fatalf("wrong undo %+v", jobs)
+			}
+		})
+	}
+}
+
+func TestServiceSplitJoin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.old("a@example.net", 2, 1)
+	e.old("b@example.net", 1, 1)
+	box := c.connectMailbox()
+	e.drain()
+	path := "/v1/mailboxes/" + box.Id.String() + "/services"
+	read := func() []gen.Service {
+		t.Helper()
+		var page gen.ServicePage
+		c.call(http.MethodPost, path+"/preview", map[string]any{}, http.StatusOK, &page)
+		return page.Items
+	}
+	original := read()[0]
+	split := path + "/" + original.Id.String() + "/regroup"
+	c.call(http.MethodPost, split, map[string]any{"name": "Separate", "senders": []string{"a@example.net", "missing@example.net"}}, http.StatusNotFound, nil)
+	if got := read(); len(got) != 1 || got[0].Count != 3 {
+		t.Fatal("partial split")
+	}
+	c.call(http.MethodPost, split, map[string]any{"name": "Separate", "senders": []string{"a@example.net"}}, http.StatusNoContent, nil)
+	e.old("a@example.net", 3, 1)
+	e.sync()
+	got := read()
+	if len(got) != 2 || got[0].Count != 1 || got[1].Count < 2 {
+		t.Fatalf("split lost after sync %+v", got)
+	}
+	c.call(http.MethodPost, path+"/"+got[1].Id.String()+"/regroup", map[string]any{"destination": original.Id, "senders": []string{"a@example.net"}}, http.StatusNoContent, nil)
+	if joined := read(); len(joined) != 1 || joined[0].Count != got[0].Count+got[1].Count {
+		t.Fatal("join lost observations")
+	}
+}
+
+func TestArchiveHierarchies(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		options   mailstub.Options
+		supported bool
+	}{
+		{"flat", mailstub.Options{FlatArchive: true}, false}, {"dot", mailstub.Options{DotNamespace: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, options{mail: tc.options})
+			c := e.signIn(ada)
+			e.old("news@linkedin.com", 5, 0)
+			box := c.connectMailbox()
+			e.drain()
+			path := "/v1/mailboxes/" + box.Id.String()
+			if !tc.supported {
+				c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusConflict, nil)
+				return
+			}
+			c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+			m := c.messages()["Private subject 0"]
+			const target = "INBOX.Archive.LinkedIn"
+			if m.Done == nil || m.Done.Folder != target {
+				t.Fatalf("wrong dot preview %+v", m.Done)
+			}
+			c.call(http.MethodPost, "/v1/messages/"+m.Id.String()+"/actions", map[string]any{"kind": "archive", "expected_archive": gen.ExpectedArchive{Folder: target, Create: true}}, http.StatusCreated, nil)
+			e.drain()
+			if e.mail.Count(target) != 1 {
+				t.Fatal("missing nested archive folder")
+			}
+		})
+	}
+}
+
+func TestArchiveSortInterruption(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		count int
+		drop  bool
+	}{
+		{"stop between pages", 101, false}, {"lost response", 1, true}, {"stop before retry", 2, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, options{})
+			c := e.signIn(ada)
+			box := c.connectMailbox()
+			path := "/v1/mailboxes/" + box.Id.String()
+			c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+			for i := range tc.count {
+				raw := fmt.Sprintf("From: Updates <news@github.com>\nSubject: Notice\nMessage-ID: <%d@test.example>\n\nMail", i)
+				if _, err := e.mail.Append(mailstub.Archive, []byte(raw), e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path += "/archive-sorts"
+			c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+			e.drain()
+			var jobs []gen.ArchiveSort
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			action := path + "/" + jobs[0].Id.String()
+			c.call(http.MethodPost, action+"/confirm", nil, http.StatusAccepted, nil)
+			if tc.drop {
+				e.mail.DropAfterMove()
+			}
+			if ok, err := e.worker.SortNext(t.Context()); !ok || err != nil {
+				t.Fatalf("sort step %v %v", ok, err)
+			}
+			if tc.drop && tc.count == 1 {
+				e.clock.Advance(5 * time.Minute)
+			} else {
+				c.call(http.MethodPost, action+"/stop", nil, http.StatusAccepted, nil)
+			}
+			e.drain()
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			want := min(100, tc.count)
+			if tc.count == 2 {
+				want = 0
+			}
+			if jobs[0].CanUndo == nil || !*jobs[0].CanUndo || jobs[0].Moved != int64(want) || e.mail.Count("Archive/GitHub") != min(100, tc.count) {
+				t.Fatalf("incorrect progress %+v", jobs)
+			}
+			c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)
+			e.drain()
+			if e.mail.Count("Archive/GitHub") != 0 || e.mail.Unseen(mailstub.Archive) != tc.count {
+				t.Fatal("wrong location after undo")
+			}
+		})
+	}
+}
+
+func TestConflictingServiceDestinations(t *testing.T) {
+	t.Parallel()
+	for _, existing := range []bool{false, true} {
+		t.Run(fmt.Sprint(existing), func(t *testing.T) {
+			e := newEnv(t, options{})
+			c := e.signIn(ada)
+			domain := "github.example"
+			name, folder := "GitHub", "Archive/GitHub"
+			want := -1
+			if existing {
+				if err := e.mail.CreateFolder(folder); err != nil {
+					t.Fatal(err)
+				}
+				want = 0
+				e.old("extra@"+domain, 1, 0)
+			} else {
+				domain = "example.org"
+				e.old("news@example.net", 1, 0)
+				name, folder = "Example", "Archive/Example"
+			}
+			e.old("news@"+domain, 1, 0)
+			box := c.connectMailbox()
+			e.drain()
+			// Reproduce names supplied by a model, including an unseen canonical domain.
+			if _, err := e.admin.Exec(t.Context(), "UPDATE services SET display_name=$1 WHERE mailbox_id=$2", name, box.Id); err != nil {
+				t.Fatal(err)
+			}
+			path := "/v1/mailboxes/" + box.Id.String()
+			c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+			var page gen.ServicePage
+			c.call(http.MethodPost, path+"/services/preview", map[string]any{"minimum": 1, "search": domain}, http.StatusOK, &page)
+			if len(page.Items) != 1 || page.Items[0].Folder != "" || page.Items[0].Create {
+				t.Fatalf("conflicting preview %+v", page)
+			}
+			if e.mail.Count(folder) != want || e.mail.Count(mailstub.Inbox) != 2 {
+				t.Fatal("mail or folder changed")
+			}
+			if existing {
+				c.call(http.MethodPost, path+"/services/"+page.Items[0].Id.String()+"/regroup", map[string]any{"name": "Separate", "senders": []string{"extra@" + domain}}, http.StatusNoContent, nil)
+				domain = "news@" + domain
+				c.call(http.MethodPost, path+"/services/preview", map[string]any{"minimum": 1, "search": domain}, http.StatusOK, &page)
+				if len(page.Items) != 1 || page.Items[0].Folder != "" || page.Items[0].Create {
+					t.Fatalf("split approved conflicting destination %+v", page)
+				}
+			}
+			c.call(http.MethodPatch, path+"/services/"+page.Items[0].Id.String(), map[string]any{"kind": "service", "name": "Chosen"}, http.StatusNoContent, nil)
+			c.call(http.MethodPost, path+"/services/preview", map[string]any{"minimum": 1, "search": domain}, http.StatusOK, &page)
+			if len(page.Items) != 1 || page.Items[0].Folder != "Archive/Chosen" {
+				t.Fatal("correction not used")
+			}
+		})
+	}
+}
+
+func TestArchiveSortUIDValidity(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{mail: mailstub.Options{DotNamespace: true}})
+	c := e.signIn(ada)
+	box := c.connectMailbox()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+	const archive = "INBOX.Archive"
+	raw := []byte("From: Updates <news@github.com>\nSubject: Notice\nMessage-ID: <notice@test.example>\n\nMail")
+	if _, err := e.mail.Append(archive, raw, e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	path += "/archive-sorts"
+	c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	e.drain()
+	var jobs []gen.ArchiveSort
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	if len(jobs) != 1 || jobs[0].State != "preview" || len(jobs[0].Destinations) != 1 {
+		t.Fatalf("bad preview %+v", jobs)
+	}
+	if err := e.mail.ResetFolder(archive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.mail.Append(archive, raw, e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c.call(http.MethodPost, path+"/"+jobs[0].Id.String()+"/confirm", nil, http.StatusAccepted, nil)
+	e.drain()
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	if jobs[0].State != "failed" || deref(jobs[0].ErrorCode) != "destination_changed" || e.mail.Unseen(archive) != 1 || e.mail.Count(archive+".GitHub") != -1 {
+		t.Fatalf("stale sort %+v", jobs)
+	}
+}
+
+func TestServiceBackfillExpiry(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.old("someone@gmx.de", 1, 0)
+	box := c.connectMailbox()
+	e.drain()
+	// Simulate retained messages from before service discovery.
+	if _, err := e.admin.Exec(t.Context(), "DELETE FROM services WHERE mailbox_id=$1", box.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.admin.Exec(t.Context(), "UPDATE messages SET created_at=$1 WHERE mailbox_id=$2", e.clock.Now().AddDate(0, 0, -89), box.Id); err != nil {
+		t.Fatal(err)
+	}
+	var page gen.ServicePage
+	c.call(http.MethodPost, path(box, "services/preview"), map[string]any{"minimum": 1}, http.StatusOK, &page)
+	if len(page.Items) != 1 || page.Items[0].Count != 1 {
+		t.Fatal("expected one backfilled sender")
+	}
+	e.clock.Advance(48 * time.Hour)
+	if err := e.worker.DeleteOld(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if e.count("SELECT count(*) FROM services") != 0 || e.count("SELECT count(*) FROM service_senders") != 0 {
+		t.Fatal("automatic service or sender outlived retained mail")
+	}
+}
+
+func TestArchiveSortUnattemptedGroup(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	box := c.connectMailbox()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+	mails := map[string]string{"Archive/GitHub": "github.com", "Archive/Amazon": "amazon.com"}
+	raw := func(domain string) []byte {
+		return []byte("From: Updates <news@" + domain + ">\nSubject: Notice\nMessage-ID: <news@" + domain + ">\n\nMail")
+	}
+	for folder, domain := range mails {
+		if err := e.mail.CreateFolder(folder); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.mail.Append(mailstub.Archive, raw(domain), e.clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path += "/archive-sorts"
+	c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	e.drain()
+	var jobs []gen.ArchiveSort
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	action := path + "/" + jobs[0].Id.String()
+	c.call(http.MethodPost, action+"/confirm", nil, http.StatusAccepted, nil)
+	e.mail.DropAfterMove()
+	if ok, err := e.worker.SortNext(t.Context()); !ok || err != nil {
+		t.Fatalf("sort step %v %v", ok, err)
+	}
+	other := e.session()
+	if _, err := other.SelectFolder(mailstub.Archive, false); err != nil {
+		t.Fatal(err)
+	}
+	left, err := other.SearchAbove(0)
+	if err != nil || len(left) != 1 {
+		t.Fatalf("remaining %v %v", left, err)
+	}
+	if err := other.Move(left, mailstub.Invoices); err != nil {
+		t.Fatal(err)
+	}
+	var untouched string
+	for folder, domain := range mails {
+		if e.mail.Count(folder) == 0 {
+			untouched = folder
+			if _, err := e.mail.Append(folder, raw(domain), e.clock.Now().Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	e.clock.Advance(5 * time.Minute)
+	e.drain()
+	c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)
+	e.drain()
+	e.mails(map[string]int{mailstub.Archive: 1, untouched: 1, mailstub.Invoices: 1})
 }

@@ -10,6 +10,41 @@ import (
 	"github.com/google/uuid"
 )
 
+const archiveMailboxes = `-- name: ArchiveMailboxes :many
+SELECT DISTINCT m.mailbox_id FROM messages m
+JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+WHERE m.user_id = $1 AND b.sort_by_service AND m.in_inbox AND
+    ((NOT $2::boolean AND m.id = ANY($3::uuid[]))
+    OR ($2 AND m.id IN (SELECT a.message_id FROM actions a WHERE a.user_id = $1 AND a.id = ANY($3::uuid[]) AND a.kind = 'archive' AND a.state = 'proposed')))
+ORDER BY m.mailbox_id LIMIT 100
+`
+
+type ArchiveMailboxesParams struct {
+	UserID    uuid.UUID
+	Proposals bool
+	Ids       []uuid.UUID
+}
+
+func (q *Queries) ArchiveMailboxes(ctx context.Context, arg ArchiveMailboxesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, archiveMailboxes, arg.UserID, arg.Proposals, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var mailbox_id uuid.UUID
+		if err := rows.Scan(&mailbox_id); err != nil {
+			return nil, err
+		}
+		items = append(items, mailbox_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimAction = `-- name: ClaimAction :many
 SELECT id::uuid AS id, user_id::uuid AS user_id, mailbox_id::uuid AS mailbox_id
 FROM inbox_agent_claim_action($1::timestamptz, $2::timestamptz, $3::uuid)
@@ -84,18 +119,28 @@ func (q *Queries) ClaimUndo(ctx context.Context, arg ClaimUndoParams) ([]ClaimUn
 }
 
 const confirmAction = `-- name: ConfirmAction :execrows
-UPDATE actions SET state = 'confirmed', decided_at = $1, automatic = false, updated_at = now()
-WHERE user_id = $2 AND id = $3 AND state = 'proposed'
+UPDATE actions SET state = 'confirmed', decided_at = $1, automatic = false, moved_to = $2, create_folder = $3, service_route = $4, updated_at = now()
+WHERE user_id = $5 AND id = $6 AND state = 'proposed'
 `
 
 type ConfirmActionParams struct {
-	Now    *time.Time
-	UserID uuid.UUID
-	ID     uuid.UUID
+	Now          *time.Time
+	MovedTo      *string
+	CreateFolder bool
+	ServiceRoute bool
+	UserID       uuid.UUID
+	ID           uuid.UUID
 }
 
 func (q *Queries) ConfirmAction(ctx context.Context, arg ConfirmActionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmAction, arg.Now, arg.UserID, arg.ID)
+	result, err := q.db.Exec(ctx, confirmAction,
+		arg.Now,
+		arg.MovedTo,
+		arg.CreateFolder,
+		arg.ServiceRoute,
+		arg.UserID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -103,7 +148,10 @@ func (q *Queries) ConfirmAction(ctx context.Context, arg ConfirmActionParams) (i
 }
 
 const confirmAutomatic = `-- name: ConfirmAutomatic :exec
-UPDATE actions SET state = 'confirmed', attempts = 0, updated_at = now()
+UPDATE actions SET state = 'confirmed', attempts = 0, updated_at = now(),
+    service_route = actions.service_route OR (actions.kind = 'archive' AND actions.moved_to IS NULL AND EXISTS (
+        SELECT FROM messages m JOIN mailboxes b ON m.user_id = b.user_id AND m.mailbox_id = b.id
+        WHERE m.id = actions.message_id AND m.user_id = actions.user_id AND b.sort_by_service))
 WHERE actions.user_id = $1 AND actions.rule_id = $2 AND actions.state = 'proposed' AND actions.automatic
   AND actions.message_id IN (SELECT m.id FROM messages m WHERE m.user_id = $1
       AND ($3::uuid IS NULL OR m.mailbox_id = $3))
@@ -403,9 +451,35 @@ func (q *Queries) FinishedDay(ctx context.Context, arg FinishedDayParams) ([]Fin
 	return items, nil
 }
 
+const freezeAutomaticRoute = `-- name: FreezeAutomaticRoute :execrows
+UPDATE actions SET moved_to = $1, create_folder = $2, updated_at = now()
+WHERE user_id = $3 AND id = $4 AND state = 'confirmed' AND automatic
+    AND service_route AND moved_to IS NULL AND kind = 'archive'
+`
+
+type FreezeAutomaticRouteParams struct {
+	MovedTo      *string
+	CreateFolder bool
+	UserID       uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) FreezeAutomaticRoute(ctx context.Context, arg FreezeAutomaticRouteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, freezeAutomaticRoute,
+		arg.MovedTo,
+		arg.CreateFolder,
+		arg.UserID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAction = `-- name: GetAction :one
 SELECT id, message_id, kind, target_folder, proposed_by, state, attempts, error_code, rule_id, automatic, also_mark_read,
-       was_unread, moved_to, undo_state, is_done_action, done_override
+       was_unread, moved_to, undo_state, is_done_action, done_override, create_folder, service_route
 FROM actions WHERE user_id = $1 AND id = $2
 `
 
@@ -431,6 +505,8 @@ type GetActionRow struct {
 	UndoState    *string
 	IsDoneAction bool
 	DoneOverride bool
+	CreateFolder bool
+	ServiceRoute bool
 }
 
 func (q *Queries) GetAction(ctx context.Context, arg GetActionParams) (GetActionRow, error) {
@@ -453,14 +529,16 @@ func (q *Queries) GetAction(ctx context.Context, arg GetActionParams) (GetAction
 		&i.UndoState,
 		&i.IsDoneAction,
 		&i.DoneOverride,
+		&i.CreateFolder,
+		&i.ServiceRoute,
 	)
 	return i, err
 }
 
 const insertAction = `-- name: InsertAction :execrows
 
-INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override, moved_to, create_folder, service_route)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 ON CONFLICT (message_id) WHERE state IN ('proposed', 'confirmed') DO NOTHING
 `
 
@@ -479,6 +557,9 @@ type InsertActionParams struct {
 	AlsoMarkRead bool
 	IsDoneAction bool
 	DoneOverride bool
+	MovedTo      *string
+	CreateFolder bool
+	ServiceRoute bool
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -499,6 +580,9 @@ func (q *Queries) InsertAction(ctx context.Context, arg InsertActionParams) (int
 		arg.AlsoMarkRead,
 		arg.IsDoneAction,
 		arg.DoneOverride,
+		arg.MovedTo,
+		arg.CreateFolder,
+		arg.ServiceRoute,
 	)
 	if err != nil {
 		return 0, err
@@ -531,7 +615,7 @@ func (q *Queries) LeaseUndo(ctx context.Context, arg LeaseUndoParams) error {
 }
 
 const listUndo = `-- name: ListUndo :many
-SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, a.is_done_action, m.message_id_hash
+SELECT a.id, a.message_id, a.kind, a.also_mark_read, a.moved_to, a.was_unread, a.undo_attempts, a.is_done_action, a.service_route, m.message_id_hash
 FROM actions a JOIN messages m ON m.id = a.message_id AND m.user_id = a.user_id
 WHERE a.user_id = $1 AND a.id = ANY($2::uuid[]) AND a.undo_state = 'requested'
 ORDER BY a.id LIMIT 500
@@ -551,6 +635,7 @@ type ListUndoRow struct {
 	WasUnread     *bool
 	UndoAttempts  int32
 	IsDoneAction  bool
+	ServiceRoute  bool
 	MessageIDHash []byte
 }
 
@@ -572,6 +657,7 @@ func (q *Queries) ListUndo(ctx context.Context, arg ListUndoParams) ([]ListUndoR
 			&i.WasUnread,
 			&i.UndoAttempts,
 			&i.IsDoneAction,
+			&i.ServiceRoute,
 			&i.MessageIDHash,
 		); err != nil {
 			return nil, err

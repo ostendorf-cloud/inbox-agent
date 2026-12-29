@@ -82,13 +82,13 @@
     },
     "decide": {
       "title": "Finish a mail",
-      "text": "Done shows where the mail will go. Choose another folder once or remember it for the sender or list. You can undo the move on the day page."
+      "text": "Done shows where the mail will go. You can let Inbox Agent create a folder for each service under the archive. Choose another folder once or remember it for the sender or list. You can undo the move on the day page."
     }
   },
   "hosting": {
     "eyebrow": "Self hosting",
     "title": "You run it yourself",
-    "intro": "Your mail stays on your mail server, and @:app.name stores no body of it. Sender, recipients, subject and summary stay in your database for 90 days, rules until you delete them. If you set a model, it gets the text of the mail that it summarizes or answers.",
+    "intro": "Your mail stays on your mail server, and @:app.name stores no body of it. Sender, recipients, subject and summary stay in your database for 90 days, rules until you delete them. Service sorting can use an approved model to name folders from domains and display names. If you set a model, it gets the text of the mail that it summarizes or answers.",
     "security": "Only the e-mail addresses you list can sign in, through your OpenID Connect provider. Mailbox passwords are encrypted, and the database keeps the data of each person apart.",
     "license": "The source is available under the Elastic License 2.0"
   },

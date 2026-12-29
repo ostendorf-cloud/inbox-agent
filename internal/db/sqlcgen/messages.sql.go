@@ -215,6 +215,11 @@ func (q *Queries) FailCutOffSummary(ctx context.Context, arg FailCutOffSummaryPa
 const getMessage = `-- name: GetMessage :one
 SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_name, m.sender_address, m.subject,
        m.received_at, m.seen, m.in_inbox, m.answered,
+       b.sort_by_service, b.people_folder, b.service_minimum, g.folder_override,
+       coalesce(g.kind, '')::text AS service_kind, coalesce(inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual), '')::text AS service_name,
+       (SELECT count(*) FROM service_senders members JOIN service_observations obs
+        ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
+        WHERE members.user_id = m.user_id AND members.mailbox_id = m.mailbox_id AND members.service_id = g.id) AS service_count,
        b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
        m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
@@ -223,6 +228,8 @@ SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_na
        a.undo_state, a.undo_error_code
 FROM messages m
 JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+LEFT JOIN service_senders ss ON b.sort_by_service AND ss.user_id = m.user_id AND ss.mailbox_id = m.mailbox_id AND ss.sender = lower(btrim(m.sender_address))
+LEFT JOIN services g ON g.user_id = m.user_id AND g.mailbox_id = m.mailbox_id AND g.id = ss.service_id
 LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
 LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
 LEFT JOIN LATERAL (
@@ -240,42 +247,49 @@ type GetMessageParams struct {
 }
 
 type GetMessageRow struct {
-	ID            uuid.UUID
-	MailboxID     uuid.UUID
-	UidValidity   int64
-	Uid           int64
-	MessageIDHash []byte
-	SenderName    string
-	SenderAddress string
-	Subject       string
-	ReceivedAt    time.Time
-	Seen          bool
-	InInbox       bool
-	Answered      bool
-	ArchiveFolder *string
-	MoveSupported bool
-	ListFolder    *string
-	SenderFolder  *string
-	ListID        string
-	GithubReason  string
-	GithubKind    string
-	Recipients    []string
-	RuleID        *uuid.UUID
-	State         string
-	Category      *string
-	Summary       string
-	Model         string
-	ActionID      uuid.UUID
-	ActionKind    string
-	TargetFolder  *string
-	ProposedBy    string
-	ActionState   string
-	ErrorCode     *string
-	IsDoneAction  bool
-	Automatic     bool
-	AlsoMarkRead  bool
-	UndoState     *string
-	UndoErrorCode *string
+	ID             uuid.UUID
+	MailboxID      uuid.UUID
+	UidValidity    int64
+	Uid            int64
+	MessageIDHash  []byte
+	SenderName     string
+	SenderAddress  string
+	Subject        string
+	ReceivedAt     time.Time
+	Seen           bool
+	InInbox        bool
+	Answered       bool
+	SortByService  bool
+	PeopleFolder   *string
+	ServiceMinimum int32
+	FolderOverride *string
+	ServiceKind    string
+	ServiceName    string
+	ServiceCount   int64
+	ArchiveFolder  *string
+	MoveSupported  bool
+	ListFolder     *string
+	SenderFolder   *string
+	ListID         string
+	GithubReason   string
+	GithubKind     string
+	Recipients     []string
+	RuleID         *uuid.UUID
+	State          string
+	Category       *string
+	Summary        string
+	Model          string
+	ActionID       uuid.UUID
+	ActionKind     string
+	TargetFolder   *string
+	ProposedBy     string
+	ActionState    string
+	ErrorCode      *string
+	IsDoneAction   bool
+	Automatic      bool
+	AlsoMarkRead   bool
+	UndoState      *string
+	UndoErrorCode  *string
 }
 
 func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (GetMessageRow, error) {
@@ -294,6 +308,13 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (GetMess
 		&i.Seen,
 		&i.InInbox,
 		&i.Answered,
+		&i.SortByService,
+		&i.PeopleFolder,
+		&i.ServiceMinimum,
+		&i.FolderOverride,
+		&i.ServiceKind,
+		&i.ServiceName,
+		&i.ServiceCount,
 		&i.ArchiveFolder,
 		&i.MoveSupported,
 		&i.ListFolder,
@@ -435,6 +456,11 @@ func (q *Queries) ListInboxMessages(ctx context.Context, arg ListInboxMessagesPa
 
 const listMessages = `-- name: ListMessages :many
 SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.received_at, m.seen, m.in_inbox, m.answered,
+       b.sort_by_service, b.people_folder, b.service_minimum, g.folder_override,
+       coalesce(g.kind, '')::text AS service_kind, coalesce(inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual), '')::text AS service_name,
+       (SELECT count(*) FROM service_senders members JOIN service_observations obs
+        ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
+        WHERE members.user_id = m.user_id AND members.mailbox_id = m.mailbox_id AND members.service_id = g.id) AS service_count,
        b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder,
        m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id, m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
@@ -443,6 +469,8 @@ SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.receive
        a.undo_state, a.undo_error_code
 FROM messages m
 JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+LEFT JOIN service_senders ss ON b.sort_by_service AND ss.user_id = m.user_id AND ss.mailbox_id = m.mailbox_id AND ss.sender = lower(btrim(m.sender_address))
+LEFT JOIN services g ON g.user_id = m.user_id AND g.mailbox_id = m.mailbox_id AND g.id = ss.service_id
 LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
 LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
 LEFT JOIN LATERAL (
@@ -482,39 +510,46 @@ type ListMessagesParams struct {
 }
 
 type ListMessagesRow struct {
-	ID            uuid.UUID
-	MailboxID     uuid.UUID
-	SenderName    string
-	SenderAddress string
-	Subject       string
-	ReceivedAt    time.Time
-	Seen          bool
-	InInbox       bool
-	Answered      bool
-	ArchiveFolder *string
-	MoveSupported bool
-	ListFolder    *string
-	SenderFolder  *string
-	ListID        string
-	GithubReason  string
-	GithubKind    string
-	Recipients    []string
-	RuleID        *uuid.UUID
-	State         string
-	Category      *string
-	Summary       string
-	Model         string
-	ActionID      uuid.UUID
-	ActionKind    string
-	TargetFolder  *string
-	ProposedBy    string
-	ActionState   string
-	ErrorCode     *string
-	IsDoneAction  bool
-	Automatic     bool
-	AlsoMarkRead  bool
-	UndoState     *string
-	UndoErrorCode *string
+	ID             uuid.UUID
+	MailboxID      uuid.UUID
+	SenderName     string
+	SenderAddress  string
+	Subject        string
+	ReceivedAt     time.Time
+	Seen           bool
+	InInbox        bool
+	Answered       bool
+	SortByService  bool
+	PeopleFolder   *string
+	ServiceMinimum int32
+	FolderOverride *string
+	ServiceKind    string
+	ServiceName    string
+	ServiceCount   int64
+	ArchiveFolder  *string
+	MoveSupported  bool
+	ListFolder     *string
+	SenderFolder   *string
+	ListID         string
+	GithubReason   string
+	GithubKind     string
+	Recipients     []string
+	RuleID         *uuid.UUID
+	State          string
+	Category       *string
+	Summary        string
+	Model          string
+	ActionID       uuid.UUID
+	ActionKind     string
+	TargetFolder   *string
+	ProposedBy     string
+	ActionState    string
+	ErrorCode      *string
+	IsDoneAction   bool
+	Automatic      bool
+	AlsoMarkRead   bool
+	UndoState      *string
+	UndoErrorCode  *string
 }
 
 // Newest first. Without list_id the messages of lists are left out of their category.
@@ -549,6 +584,13 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 			&i.Seen,
 			&i.InInbox,
 			&i.Answered,
+			&i.SortByService,
+			&i.PeopleFolder,
+			&i.ServiceMinimum,
+			&i.FolderOverride,
+			&i.ServiceKind,
+			&i.ServiceName,
+			&i.ServiceCount,
 			&i.ArchiveFolder,
 			&i.MoveSupported,
 			&i.ListFolder,

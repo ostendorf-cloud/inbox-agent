@@ -130,6 +130,11 @@ GROUP BY list_id ORDER BY total DESC, list_id LIMIT 500;
 -- name: ListMessages :many
 -- Newest first. Without list_id the messages of lists are left out of their category.
 SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.received_at, m.seen, m.in_inbox, m.answered,
+       b.sort_by_service, b.people_folder, b.service_minimum, g.folder_override,
+       coalesce(g.kind, '')::text AS service_kind, coalesce(inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual), '')::text AS service_name,
+       (SELECT count(*) FROM service_senders members JOIN service_observations obs
+        ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
+        WHERE members.user_id = m.user_id AND members.mailbox_id = m.mailbox_id AND members.service_id = g.id) AS service_count,
        b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder,
        m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id, m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
@@ -138,6 +143,8 @@ SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.receive
        a.undo_state, a.undo_error_code
 FROM messages m
 JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+LEFT JOIN service_senders ss ON b.sort_by_service AND ss.user_id = m.user_id AND ss.mailbox_id = m.mailbox_id AND ss.sender = lower(btrim(m.sender_address))
+LEFT JOIN services g ON g.user_id = m.user_id AND g.mailbox_id = m.mailbox_id AND g.id = ss.service_id
 LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
 LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
 LEFT JOIN LATERAL (
@@ -164,6 +171,11 @@ LIMIT @max_rows;
 -- name: GetMessage :one
 SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_name, m.sender_address, m.subject,
        m.received_at, m.seen, m.in_inbox, m.answered,
+       b.sort_by_service, b.people_folder, b.service_minimum, g.folder_override,
+       coalesce(g.kind, '')::text AS service_kind, coalesce(inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual), '')::text AS service_name,
+       (SELECT count(*) FROM service_senders members JOIN service_observations obs
+        ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
+        WHERE members.user_id = m.user_id AND members.mailbox_id = m.mailbox_id AND members.service_id = g.id) AS service_count,
        b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
        m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
@@ -172,6 +184,8 @@ SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_na
        a.undo_state, a.undo_error_code
 FROM messages m
 JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+LEFT JOIN service_senders ss ON b.sort_by_service AND ss.user_id = m.user_id AND ss.mailbox_id = m.mailbox_id AND ss.sender = lower(btrim(m.sender_address))
+LEFT JOIN services g ON g.user_id = m.user_id AND g.mailbox_id = m.mailbox_id AND g.id = ss.service_id
 LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
 LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
 LEFT JOIN LATERAL (

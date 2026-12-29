@@ -17,12 +17,22 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 	"github.com/ostendorf-cloud/inbox-agent/internal/worker"
 )
 
-func destination(sorting []rules.Rule, m sqlcgen.GetMessageRow) *gen.Done {
+func destination(sorting []rules.Rule, m sqlcgen.GetMessageRow, live filing) *gen.Done {
 	f, s := worker.Destination(sorting, m)
+	var create bool
+	if m.SortByService {
+		d, source, err := worker.ArchiveDestination(live.layout, sorting, m)
+		f, s, create = d.Folder, source, d.Create
+		if err != nil || !live.move {
+			f = ""
+		}
+	}
 	return &gen.Done{
+		SortByService: &m.SortByService, Create: &create,
 		MoveSupported: &m.MoveSupported, ArchiveFolder: m.ArchiveFolder,
 		Folder: f, Source: gen.DoneSource(s),
 		Available: m.InInbox && m.MoveSupported && strings.TrimSpace(f) != "" && !strings.EqualFold(f, "INBOX"),
@@ -31,6 +41,7 @@ func destination(sorting []rules.Rule, m sqlcgen.GetMessageRow) *gen.Done {
 }
 
 type filing struct {
+	layout  services.Layout
 	folders []mailbox.Folder
 	move    bool
 	refusal gen.ResultResult
@@ -52,7 +63,14 @@ func (a *api) filing(ctx context.Context, id uuid.UUID) (filing, error) {
 	if err != nil {
 		return filing{}, mailError(err)
 	}
-	return filing{folders: folders, move: session.MoveSupported()}, nil
+	var layout services.Layout
+	if box.SortByService {
+		layout, err = services.Inspect(session, folders, value(box.ArchiveFolder))
+		if err != nil {
+			return filing{}, mailError(err)
+		}
+	}
+	return filing{folders: folders, move: session.MoveSupported(), layout: layout}, nil
 }
 
 func remember(ctx context.Context, q *sqlcgen.Queries, user, box uuid.UUID, kind, key, folder string) error {
@@ -147,7 +165,7 @@ func (a *api) finishMail(ctx context.Context, b *gen.ActionsCreate) (gen.CreateA
 			item := gen.Result{Id: id, Result: gen.ResultResultNotFound}
 			m, err := q.GetMessage(ctx, sqlcgen.GetMessageParams{UserID: user, ID: id})
 			if err == nil {
-				item.Done = destination(sorting, m)
+				item.Done = destination(sorting, m, live[m.MailboxID])
 				if err := a.queueDone(ctx, q, &item, (*b.Done)[i], live, m, u.MarkReadOnDone); err != nil {
 					return err
 				}
@@ -170,6 +188,7 @@ func (a *api) queueDone(ctx context.Context, q *sqlcgen.Queries, item *gen.Resul
 ) error {
 	user := a.user(ctx)
 	live, connected := boxes[m.MailboxID]
+	create := item.Done.Create != nil && *item.Done.Create
 	override := choice.Override != nil && *choice.Override
 	save := choice.Remember != nil && *choice.Remember
 	kind, key, limit := "sender", m.SenderAddress, 320
@@ -185,9 +204,9 @@ func (a *api) queueDone(ctx context.Context, q *sqlcgen.Queries, item *gen.Resul
 		item.Result = live.refusal
 	case !m.MoveSupported || connected && !live.move:
 		item.Result = gen.ResultResultMoveNotSupported
-	case !override && choice.Folder != item.Done.Folder:
+	case !override && (choice.Folder != item.Done.Folder || create != (choice.Create != nil && *choice.Create)):
 		item.Result = gen.ResultResultDestinationChanged
-	case !connected || !mailbox.CanFile(live.folders, choice.Folder), save && (!override || strings.TrimSpace(key) == "" || utf8.RuneCountInString(key) > limit):
+	case !connected || (!create || override) && !mailbox.CanFile(live.folders, choice.Folder), save && (!override || strings.TrimSpace(key) == "" || utf8.RuneCountInString(key) > limit):
 		item.Result = gen.ResultResultFolderUnavailable
 		if !override {
 			item.Done.Available = false
@@ -201,7 +220,7 @@ func (a *api) queueDone(ctx context.Context, q *sqlcgen.Queries, item *gen.Resul
 		n, err := q.InsertAction(ctx, sqlcgen.InsertActionParams{
 			ID: id, UserID: user, MessageID: m.ID, Kind: rules.Move, TargetFolder: &choice.Folder,
 			ProposedBy: "person", State: "confirmed", CreatedAt: now, DecidedAt: &now,
-			AlsoMarkRead: markRead, IsDoneAction: true, DoneOverride: override,
+			AlsoMarkRead: markRead, IsDoneAction: true, DoneOverride: override, ServiceRoute: m.SortByService && !override, CreateFolder: create && !override,
 		})
 		if err != nil {
 			return err
@@ -220,4 +239,19 @@ func (a *api) queueDone(ctx context.Context, q *sqlcgen.Queries, item *gen.Resul
 		return nil
 	}
 	return nil
+}
+
+func (a *api) previewFiling(ctx context.Context, cache map[uuid.UUID]filing, m sqlcgen.GetMessageRow) filing {
+	if !m.SortByService || !m.InInbox {
+		return filing{}
+	}
+	if f, ok := cache[m.MailboxID]; ok {
+		return f
+	}
+	f, err := a.filing(ctx, m.MailboxID)
+	if err != nil {
+		f = filing{refusal: gen.ResultResultMailboxUnavailable}
+	}
+	cache[m.MailboxID] = f
+	return f
 }

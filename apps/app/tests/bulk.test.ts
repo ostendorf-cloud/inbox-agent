@@ -104,3 +104,28 @@ describe('sendBatches', () => {
     expect(sent).toBe(2)
   })
 })
+
+it('separates checked archive proposals from ordinary actions', async () => {
+  const sorted = message(1, { id: 'a', kind: 'archive', state: 'proposed', proposed_by: 'model' })
+  sorted.done = {
+    folder: 'Archive/Example',
+    source: 'service',
+    available: true,
+    warning: false,
+    sort_by_service: true,
+    create: true,
+  }
+  const other = message(2, { id: 'b', kind: 'mark_read', state: 'proposed', proposed_by: 'model' })
+  const plan = openProposals([sorted, other])
+  expect(plan.previews).toEqual({ a: { folder: 'Archive/Example', create: true } })
+  const calls: string[][] = []
+  await sendBatches(
+    plan.ids,
+    async (ids) => {
+      calls.push(ids)
+      return []
+    },
+    plan.previews,
+  )
+  expect(calls).toEqual([['b'], ['a']])
+})

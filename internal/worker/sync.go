@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/push"
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 )
 
 // batch is how many headers are read and stored at a time.
@@ -339,6 +341,7 @@ func apply(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, validit
 // list is grouped with its list. A mail of a list never goes to the model. It returns the mails to
 // notify about, once they are stored.
 func (w *Worker) store(ctx context.Context, box sqlcgen.Mailbox, validity int64, headers []mailbox.Header, changed bool) ([]push.Mail, error) {
+	names := w.names(ctx, box, headers)
 	added := 0
 	var found []push.Mail
 	err := db.InActiveTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
@@ -367,6 +370,9 @@ func (w *Worker) store(ctx context.Context, box sqlcgen.Mailbox, validity int64,
 		}
 		returned, err := q.ListReturnedHashes(ctx, sqlcgen.ListReturnedHashesParams{UserID: box.UserID, MailboxID: box.ID, Hashes: hashes})
 		if err != nil {
+			return err
+		}
+		if err := observe(ctx, q, box, w.Now(), headers, stored, names); err != nil {
 			return err
 		}
 		for _, h := range headers {
@@ -465,4 +471,41 @@ func (w *Worker) add(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbo
 		ProposedBy: "rule", State: "proposed", CreatedAt: now, RuleID: ruleID, Automatic: automatic, AlsoMarkRead: out.AlsoMarkRead,
 	})
 	return n, note, err
+}
+
+func observe(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, at time.Time, headers []mailbox.Header, stored []int64, names map[string]string) error {
+	page := sqlcgen.ObserveHeadersParams{UserID: box.UserID, MailboxID: box.ID}
+	for _, h := range headers {
+		if h.TooLarge || len(h.MessageIDHash) != 32 || slices.Contains(stored, int64(h.UID)) {
+			continue
+		}
+		addObservation(&page, at, h.SenderAddress, h.MessageIDHash, names)
+	}
+	if len(page.Senders) > 0 {
+		if err := q.ObserveHeaders(ctx, page); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addObservation(page *sqlcgen.ObserveHeadersParams, at time.Time, address string, hash []byte, names map[string]string) {
+	sender := strings.ToLower(strings.TrimSpace(address))
+	group, ok := services.Identify(sender)
+	if !ok {
+		return
+	}
+	kind := "service"
+	if group.Person {
+		kind = "person"
+	}
+	page.Senders = append(page.Senders, sender)
+	page.Hashes = append(page.Hashes, hash)
+	page.Keys = append(page.Keys, group.Key)
+	if name := names[group.Key]; name != "" {
+		group.Name = name
+	}
+	page.Names = append(page.Names, group.Name)
+	page.Kinds = append(page.Kinds, kind)
+	page.ObservedAt = append(page.ObservedAt, at)
 }

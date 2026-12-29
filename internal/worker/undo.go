@@ -37,15 +37,30 @@ type returning struct {
 	// from is the folder the mails went to, nil when they stayed in the inbox.
 	from *string
 	left []back
+	// A service undo cannot attribute a copy found in both folders to its MOVE.
+	inbox map[string]bool
 	// done stores a part, renew keeps the lease for the rest.
 	done  func(ids []uuid.UUID) error
 	renew func(left []back) error
 }
 
+func (r *returning) checkInbox(session *mailbox.Session, hashes [][]byte) error {
+	if _, err := session.SelectInbox(true); err != nil {
+		return err
+	}
+	r.inbox = map[string]bool{}
+	return session.Find(hashes, func(found []mailbox.Found) error {
+		for _, f := range found {
+			r.inbox[string(f.Hash)] = true
+		}
+		return nil
+	})
+}
+
 // put puts the mails back that are in the open folder: unread again when the rule made them read, and
 // into the inbox when they are not there.
 func (r *returning) put(session *mailbox.Session, moved bool) error {
-	// A Done undo needs both one claimant and one matching UID. Keep ambiguous
+	// A Done or service archive undo needs both one claimant and one matching UID. Keep ambiguous
 	// entries in left for failure reporting, even during the fallback inbox search.
 	var check, wanted [][]byte
 	claims := map[string]int{}
@@ -70,6 +85,8 @@ func (r *returning) put(session *mailbox.Session, moved bool) error {
 		switch {
 		case !m.unique:
 			wanted = append(wanted, m.hash)
+		case moved && r.inbox[string(m.hash)] && len(matches[string(m.hash)]) != 0:
+			r.left[i].ambiguous = true
 		case m.ambiguous || claims[string(m.hash)] > 1 || len(matches[string(m.hash)]) > 1:
 			r.left[i].ambiguous = true
 		default:
@@ -186,11 +203,15 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 		return err
 	}
 	work := &returning{from: rows[0].MovedTo}
+	var serviceHashes [][]byte
 	var attempts int32
 	for _, r := range rows {
+		if r.ServiceRoute && r.MovedTo != nil {
+			serviceHashes = append(serviceHashes, r.MessageIDHash)
+		}
 		// Unread again only when the rule made it read.
 		marked := r.Kind == rules.MarkRead || r.AlsoMarkRead
-		work.left = append(work.left, back{id: r.ID, unique: r.IsDoneAction, hash: r.MessageIDHash, wasUnread: marked && r.WasUnread != nil && *r.WasUnread})
+		work.left = append(work.left, back{id: r.ID, unique: r.IsDoneAction || r.ServiceRoute, hash: r.MessageIDHash, wasUnread: marked && r.WasUnread != nil && *r.WasUnread})
 		attempts = max(attempts, r.UndoAttempts)
 	}
 	work.done = func(ids []uuid.UUID) error { return finish(ctx, ids, undoDone, "") }
@@ -204,11 +225,29 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 	session, err := w.signIn(ctx, box)
 	if err == nil {
 		defer session.Close()
-		err = work.run(session)
+		if len(serviceHashes) > 0 {
+			err = work.checkInbox(session, serviceHashes)
+		}
+		if err == nil {
+			err = work.run(session)
+		}
 	}
 	if err == nil {
 		if len(work.left) > 0 {
-			err = finish(ctx, leftIDs(work.left), undoFailed, mailbox.Code(mailbox.ErrGone))
+			var missing, ambiguous []uuid.UUID
+			for _, m := range work.left {
+				if m.ambiguous {
+					ambiguous = append(ambiguous, m.id)
+				} else {
+					missing = append(missing, m.id)
+				}
+			}
+			if len(missing) > 0 {
+				err = finish(ctx, missing, undoFailed, mailbox.Code(mailbox.ErrGone))
+			}
+			if len(ambiguous) > 0 {
+				err = errors.Join(err, finish(ctx, ambiguous, undoFailed, "ambiguous_message"))
+			}
 		}
 		// The mails are in the inbox again: the next look lists them there.
 		release, done := detached(ctx)

@@ -24,6 +24,7 @@ export function useDone() {
               message_ids: batch.map((m) => m.id),
               done: batch.map((m) => ({
                 folder: override ?? m.done?.folder ?? '',
+                ...(override === undefined && m.done?.create ? { create: true } : {}),
                 override: override !== undefined,
                 remember,
               })),

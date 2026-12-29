@@ -107,11 +107,13 @@ var notThePassword = []imap.ResponseCode{
 
 // Session is one signed-in connection. It is not safe for concurrent use.
 type Session struct {
-	client  *imapclient.Client
-	conn    net.Conn
-	meter   *meter
-	timeout time.Duration
-	stop    func() bool
+	unselectable []Folder
+	incomplete   bool
+	client       *imapclient.Client
+	conn         net.Conn
+	meter        *meter
+	timeout      time.Duration
+	stop         func() bool
 	// redial makes another connection to the same mailbox, after one was closed for too much.
 	redial func() (*Session, error)
 	// The open folder.
@@ -247,8 +249,10 @@ func (s *Session) MoveSupported() bool {
 
 // Folder is a folder besides the inbox.
 type Folder struct {
-	Separator string
-	Name      string
+	NoSelect    bool
+	NoInferiors bool
+	Separator   string
+	Name        string
 	// Archive marks the folder with the special use \Archive.
 	Archive bool
 	// Trash marks the folder with the special use \Trash.
@@ -274,9 +278,19 @@ func (s *Session) Folders() ([]Folder, error) {
 	}
 	command := s.client.List("", "*", options)
 	folders := []Folder{}
+	s.unselectable = nil
+	s.incomplete = false
 	for l := command.Next(); l != nil; l = command.Next() {
-		if strings.EqualFold(l.Mailbox, "INBOX") || slices.Contains(l.Attrs, imap.MailboxAttrNoSelect) ||
-			slices.Contains(l.Attrs, imap.MailboxAttrNonExistent) || utf8.RuneCountInString(l.Mailbox) > maxFolderName {
+		if strings.EqualFold(l.Mailbox, "INBOX") || utf8.RuneCountInString(l.Mailbox) > maxFolderName {
+			continue
+		}
+		if len(folders)+len(s.unselectable) >= maxFolders {
+			s.incomplete = true
+		}
+		if slices.Contains(l.Attrs, imap.MailboxAttrNoSelect) || slices.Contains(l.Attrs, imap.MailboxAttrNonExistent) {
+			if !s.incomplete {
+				s.unselectable = append(s.unselectable, Folder{Name: l.Mailbox, NoSelect: true, NoInferiors: slices.Contains(l.Attrs, imap.MailboxAttrNoInferiors)})
+			}
 			continue
 		}
 		archive := slices.Contains(l.Attrs, imap.MailboxAttrArchive)
@@ -289,7 +303,7 @@ func (s *Session) Folders() ([]Folder, error) {
 			if l.Delim != 0 {
 				sep = string(l.Delim)
 			}
-			folders = append(folders, Folder{Separator: sep, Name: l.Mailbox, Archive: archive, Trash: trash, Drafts: drafts, Junk: junk})
+			folders = append(folders, Folder{NoInferiors: slices.Contains(l.Attrs, imap.MailboxAttrNoInferiors), Separator: sep, Name: l.Mailbox, Archive: archive, Trash: trash, Drafts: drafts, Junk: junk})
 		}
 		if len(folders) > 2*maxFolders {
 			break
@@ -300,6 +314,15 @@ func (s *Session) Folders() ([]Folder, error) {
 	}
 	slices.SortFunc(folders, func(a, b Folder) int { return strings.Compare(a.Name, b.Name) })
 	return folders, nil
+}
+
+// ServiceFolders includes names reserved by unselectable folders. An incomplete
+// LIST cannot rule out a conflicting sibling, so it cannot authorize creation.
+func (s *Session) ServiceFolders(folders []Folder) []Folder {
+	if s.incomplete {
+		return nil
+	}
+	return slices.Concat(folders, s.unselectable)
 }
 
 // Special returns the names of the first folders that are marked as the archive and for drafts,
@@ -794,7 +817,7 @@ func clean(s string, limit int) string {
 
 // CanFile checks the selectable folders returned by LIST.
 func CanFile(folders []Folder, name string) bool {
-	return strings.TrimSpace(name) != "" && !strings.EqualFold(name, "INBOX") && !TrashOrJunk(folders, name) && slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == name })
+	return strings.TrimSpace(name) != "" && !strings.EqualFold(name, "INBOX") && !TrashOrJunk(folders, name) && slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == name && !f.NoSelect })
 }
 
 type guardedConn struct {
@@ -830,4 +853,25 @@ func (c guardedConn) Write(p []byte) (int, error) {
 		p = p[len(chunk):]
 	}
 	return total, nil
+}
+
+// PersonalPrefix returns the most specific personal namespace containing folder.
+// Without NAMESPACE the hierarchy starts at the root of LIST.
+func (s *Session) PersonalPrefix(folder, separator string) (string, bool, error) {
+	if !s.client.Caps().Has(imap.CapNamespace) {
+		return "", true, nil
+	}
+	defer s.begin(controlBytes)()
+	data, err := s.client.Namespace().Wait()
+	if err != nil {
+		return "", false, s.wrap(err)
+	}
+	var prefix string
+	var found bool
+	for _, ns := range data.Personal {
+		if string(ns.Delim) == separator && strings.HasPrefix(folder, ns.Prefix) && len(ns.Prefix) >= len(prefix) {
+			prefix, found = ns.Prefix, true
+		}
+	}
+	return prefix, found, nil
 }

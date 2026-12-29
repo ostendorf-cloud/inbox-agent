@@ -8,7 +8,14 @@ const props = defineProps<{ mailboxId: string }>()
 const { t } = useI18n()
 const { calendarDate, dateTime, number } = useFormat()
 const notify = useNotify()
-const { stopCleanup } = useMutations()
+const { stopCleanup, undoCleanup } = useMutations()
+async function undo(cleanup: Cleanup) {
+  try {
+    await undoCleanup.mutateAsync(cleanup.id)
+  } catch (error) {
+    notify.failure(error)
+  }
+}
 
 const query = useCleanupsQuery(() => props.mailboxId)
 const items = computed(() => query.data.value ?? [])
@@ -64,8 +71,15 @@ async function stop(cleanup: Cleanup) {
           }}
         </p>
         <p v-if="cleanup.skipped_count">
-          {{ t('cleanup.list.skipped', cleanup.skipped_count) }}
+          <template v-if="cleanup.returned !== undefined">{{
+            t('cleanup.list.unmatched', cleanup.skipped_count)
+          }}</template>
+          <template v-else>{{ t('cleanup.list.skipped', cleanup.skipped_count) }}</template>
         </p>
+        <UiButton v-if="cleanup.can_undo" variant="outline" @click="undo(cleanup)">{{
+          t('sort.undo')
+        }}</UiButton>
+        <p v-if="cleanup.returned">{{ t('sort.back', cleanup.returned) }}</p>
         <p v-if="cleanup.finished_at" class="text-muted-foreground">{{ dateTime(cleanup.finished_at) }}</p>
         <p v-if="cleanup.error_code" class="text-destructive">
           {{ t(codeMessageKey(cleanup.error_code)) }}

@@ -66,7 +66,11 @@ onMounted(() => {
           aria-keyshortcuts="d"
           :disabled="busy"
           @click="submit"
-          ><Check aria-hidden="true" />{{ t('done.into', { folder: message.done.folder }) }}</UiButton
+          ><Check aria-hidden="true" />{{
+            message.done.create
+              ? t('done.create', { folder: message.done.folder })
+              : t('done.into', { folder: message.done.folder })
+          }}</UiButton
         >
         <p v-else>{{ t('done.unavailable') }}</p>
         <UiButton

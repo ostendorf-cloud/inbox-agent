@@ -110,6 +110,7 @@ func (w *Worker) Run(ctx context.Context) {
 	jobs.Go(func() { w.loop(ctx, time.Second, w.ActNext) })
 	// A scan and a cleanup take long, so neither waits for the other.
 	jobs.Go(func() { w.loop(ctx, time.Second, w.ScanNext) })
+	jobs.Go(func() { w.loop(ctx, time.Second, w.SortNext) })
 	jobs.Go(func() { w.loop(ctx, time.Second, w.CleanNext) })
 	jobs.Go(func() { w.loop(ctx, time.Second, w.UndoNext) })
 	jobs.Go(func() { w.loop(ctx, time.Second, w.RunNext) })
@@ -140,6 +141,12 @@ func (w *Worker) loop(ctx context.Context, pause time.Duration, step func(contex
 // DeleteOld deletes the messages that were stored longer ago than the retention, with their
 // actions, and the old scans, cleanups, runs of rules and previews. It does not need the mail server.
 func (w *Worker) DeleteOld(ctx context.Context) error {
+	if err := sqlcgen.New(w.Pool).ExpireSorts(ctx, sqlcgen.ExpireSortsParams{Before: w.Now().Add(-Retention), Previews: w.Now().Add(-previewRetention)}); err != nil {
+		return err
+	}
+	if err := sqlcgen.New(w.Pool).ExpireServices(ctx, w.Now().Add(-Retention)); err != nil {
+		return err
+	}
 	deleted, err := sqlcgen.New(w.Pool).DeleteOldMessages(ctx, w.Now().Add(-Retention))
 	if err != nil {
 		return err

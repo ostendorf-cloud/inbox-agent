@@ -33,9 +33,17 @@ const count = computed(() => props.plan?.ids.length ?? 0)
 const title = computed(() => t(titles[props.plan?.kind ?? 'confirm'], count.value))
 const description = computed(() => {
   if (props.plan?.kind === 'undo') return t('undo.effect', count.value)
+  const destinations = new Map<string, number>()
+  for (const { folder, create } of Object.values(props.plan?.previews ?? {})) {
+    const label = folder
+      ? (create ? t('services.create') : t('services.reuse')) + ' ' + folder
+      : t('services.unsafe')
+    destinations.set(label, (destinations.get(label) ?? 0) + 1)
+  }
   return actionKinds
     .filter((kind) => (props.plan?.kinds[kind] ?? 0) > 0)
     .map((kind) => t(effects[kind], props.plan?.kinds[kind] ?? 0))
+    .concat([...destinations].map(([label, n]) => label + ' (' + t('services.count', n) + ')'))
     .concat(t('bulk.group', { group: props.group }))
     .join(' ')
 })

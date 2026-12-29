@@ -31,7 +31,11 @@ async function act(kind: ActionKind) {
   try {
     await actOnMessage.mutateAsync({
       id: props.message.id,
-      action: { kind, ...(kind === 'move' ? { target_folder: folder.value } : {}) },
+      action: {
+        kind,
+        expected_archive: kind === 'archive' ? archivePreview(props.message) : undefined,
+        ...(kind === 'move' ? { target_folder: folder.value } : {}),
+      },
     })
     notify.success(t('message.proposal.confirmed'))
   } catch (error) {
@@ -64,7 +68,11 @@ async function act(kind: ActionKind) {
       <p v-if="running" class="text-sm text-muted-foreground">{{ t('message.actions.running') }}</p>
       <div class="flex flex-wrap gap-2">
         <UiButton
-          v-if="list.move_supported && (!message.done || message.done.folder !== mailbox?.archive_folder)"
+          v-if="
+            list.move_supported &&
+            !message.done?.sort_by_service &&
+            (!message.done || message.done.folder !== mailbox?.archive_folder)
+          "
           variant="outline"
           class="max-md:h-11"
           :disabled="busy"

@@ -116,13 +116,21 @@ VALUES (@id, @user_id, @mailbox_id, @kind, @target_folder, @sender_address, @old
 
 -- name: GetCleanup :one
 SELECT id, mailbox_id, kind, target_folder, sender_address, older_than, state, uid_validity, total_count, processed_count,
-       skipped_count, attempts, finished_at, error_code, created_at
-FROM cleanups WHERE user_id = @user_id AND id = @id;
+       skipped_count, attempts, finished_at, error_code, created_at,
+       EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id) AS sorted,
+       cardinality(uids) = 0 AS emptied,
+       EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state IN ('moving','moved')) AS can_undo,
+       (SELECT count(*) FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state = 'returned') AS returned
+FROM cleanups WHERE cleanups.user_id = @user_id AND cleanups.id = @id;
 
 -- name: ListCleanups :many
 SELECT id, mailbox_id, kind, target_folder, sender_address, older_than, state, uid_validity, total_count, processed_count,
-       skipped_count, attempts, finished_at, error_code, created_at
-FROM cleanups WHERE user_id = @user_id AND mailbox_id = @mailbox_id AND state <> 'preview'
+       skipped_count, attempts, finished_at, error_code, created_at,
+       EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id) AS sorted,
+       (cardinality(uids) = 0)::boolean AS emptied,
+       EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state IN ('moving','moved')) AS can_undo,
+       (SELECT count(*) FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state = 'returned') AS returned
+FROM cleanups WHERE cleanups.user_id = @user_id AND cleanups.mailbox_id = @mailbox_id AND state <> 'preview'
 ORDER BY created_at DESC, id DESC LIMIT 20;
 
 -- name: ConfirmCleanup :execrows
@@ -140,9 +148,11 @@ FROM cleanups WHERE user_id = @user_id AND id = @id;
 
 -- name: AdvanceCleanup :one
 -- Also of a cleanup that was stopped meanwhile: what was moved is counted.
-UPDATE cleanups SET processed_count = processed_count + @processed, skipped_count = skipped_count + @skipped,
+UPDATE cleanups SET processed_count = processed_count + @processed, skipped_count = CASE WHEN @sorted::boolean THEN
+       (SELECT count(*)::integer FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state IN ('missing','skipped'))
+       ELSE skipped_count + @skipped END,
        lease_expires_at = CASE WHEN state = 'running' THEN @lease_expires_at::timestamptz END, attempts = 0, updated_at = now()
-WHERE user_id = @user_id AND id = @id AND processed_count = @expected_processed
+WHERE cleanups.user_id = @user_id AND cleanups.id = @id AND processed_count = @expected_processed
 RETURNING state;
 
 -- name: DeferCleanup :exec
@@ -164,3 +174,28 @@ FROM inbox_agent_claim_cleanup(@now::timestamptz, @lease_until::timestamptz);
 
 -- name: DeleteOldCleanup :one
 SELECT inbox_agent_delete_old_cleanup(@before::timestamptz, @previews_before::timestamptz);
+
+-- name: CountCleanupUndo :exec
+UPDATE cleanups SET processed_count = results.processed, skipped_count = results.skipped
+FROM (SELECT count(*)::integer AS processed, (count(*) FILTER (WHERE state = 'missing'))::integer AS skipped
+      FROM archive_sort_mails WHERE cleanup_id = @id AND user_id = @user_id AND state IN ('returned','missing')) results
+WHERE cleanups.user_id = @user_id AND cleanups.id = @id;
+
+-- name: UndoCleanup :execrows
+UPDATE cleanups SET state = 'running', uids = '{}', processed_count = 0, skipped_count = 0,
+    attempts = 0, lease_expires_at = NULL, next_run_at = @at_time::timestamptz, finished_at = NULL,
+    error_code = NULL, updated_at = now()
+WHERE cleanups.user_id = @user_id AND cleanups.id = @id AND cleanups.state IN ('stopped','failed','done')
+    AND cleanups.kind = 'archive' AND EXISTS (SELECT FROM archive_sort_mails m
+        WHERE m.cleanup_id = cleanups.id AND m.state IN ('moving','moved'));
+
+-- name: AddCleanupTargets :exec
+INSERT INTO archive_sort_mails(user_id,mailbox_id,cleanup_id,uid,message_id_hash,was_unread,target,create_folder,state)
+SELECT @user_id::uuid,@mailbox_id::uuid,@cleanup_id::uuid,unnest(@uids::bigint[]),unnest(@hashes::bytea[]),
+    unnest(@unread::boolean[]),unnest(@targets::text[]),unnest(@creates::boolean[]),'ready';
+
+-- name: CleanupTargets :many
+SELECT id, uid, message_id_hash, was_unread, target, create_folder, state
+FROM archive_sort_mails WHERE user_id = @user_id AND cleanup_id = @cleanup_id
+    AND ((@undo::boolean AND state IN ('moving','moved')) OR (NOT @undo AND uid = ANY(@uids::bigint[])))
+ORDER BY uid LIMIT 100;

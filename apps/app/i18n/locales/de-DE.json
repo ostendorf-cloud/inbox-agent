@@ -9,7 +9,59 @@
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
+  "sort": {
+    "back": "{count} Mail ist wieder im Posteingang. | {count} Mails sind wieder im Posteingang.",
+    "title": "Vorhandene Mails sortieren",
+    "scope": "Die Suche umfasst nur das Archiv selbst. Prüfe die Ordner vor dem Verschieben. Mit einer neuen Suche entfällt die Möglichkeit, die vorherige Sortierung rückgängig zu machen.",
+    "start": "Archiv durchsuchen",
+    "confirm": "Diese Mails verschieben",
+    "stop": "Stoppen",
+    "undo": "Verschieben rückgängig machen",
+    "scan": "Das Archiv wird durchsucht.",
+    "resolving": "Die Zielordner werden geprüft.",
+    "running": "Die Mails werden verschoben.",
+    "preview": "Prüfe die Zielordner.",
+    "failed": "Die Sortierung ist fehlgeschlagen. Prüfe die Ordner vor einer neuen Suche.",
+    "done": "Die Sortierung ist abgeschlossen.",
+    "stopped": "Die Sortierung wurde gestoppt.",
+    "undoing": "Die Mails werden zurück ins Archiv verschoben.",
+    "undone": "Das Zurückverschieben ist abgeschlossen.",
+    "counts": "Geprüft {total}, verschoben {moved}, übersprungen {skipped}, zurückverschoben {returned}."
+  },
+  "services": {
+    "split": "Eigenen Dienst anlegen",
+    "join": "Ausgewählte Absender diesem Dienst zuordnen",
+    "senders": "Absender neu zuordnen",
+    "destination": "Dienst auf dieser Seite wählen oder neu anlegen",
+    "mailbox": "Postfach",
+    "enable": "Archiv nach Diensten sortieren",
+    "consent": "Wenn du Mails archivierst, kann Inbox Agent auch für neue Dienste Ordner im Archiv anlegen. Wenn du ein Modell freigegeben hast, kann es aus Absenderdomains und Anzeigenamen Ordnernamen vorschlagen. Wenn du das ausschaltest, endet die Sortierung. Leere Ordner bleiben auf dem Server.",
+    "unsupported": "Wähle ein Archiv, das Unterordner erlaubt. Der Server muss MOVE unterstützen.",
+    "minimum": "Mindestanzahl an Mails",
+    "people": "Ordner für persönliche Mails",
+    "search": "Nach Dienst oder Absender suchen",
+    "save": "Speichern",
+    "create": "Neuer Ordner",
+    "reuse": "Vorhandener Ordner",
+    "unsafe": "Wähle einen anderen Namen oder Ordner",
+    "name": "Name des Dienstes",
+    "kind": "Art",
+    "service": "Dienst",
+    "person": "Person",
+    "excluded": "Ausschließen",
+    "override": "Vorhandenen Ordner verwenden",
+    "next": "Nächste Seite",
+    "first": "Erste Seite",
+    "saved": "Änderungen gespeichert.",
+    "connect": "Verbinde ein Postfach für die Vorschau.",
+    "empty": "Keine passenden Dienste.",
+    "failed": "Die Vorschau konnte nicht geladen werden.",
+    "preview": "Vorschau",
+    "count": "{count} Mail | {count} Mails",
+    "edit": "Bearbeiten"
+  },
   "nav": {
+    "services": "Dienste",
     "label": "Hauptnavigation",
     "sidebar": "Seitenleiste",
     "toggle": "Seitenleiste umschalten",
@@ -199,6 +251,7 @@
     "list": {
       "title": "Aufräumläufe",
       "progress": "{done} von {total} Mails bearbeitet",
+      "unmatched": "Für {count} Mail gab es keinen eindeutigen Treffer. | Für {count} Mails gab es keinen eindeutigen Treffer.",
       "skipped": "{count} Mail lag schon nicht mehr im Posteingang. | {count} Mails lagen schon nicht mehr im Posteingang."
     },
     "unsubscribe": {
@@ -638,6 +691,7 @@
     "effect": "{count} Mail kommt zurück in den Posteingang und ist wieder ungelesen, wenn die Regel sie als gelesen markiert hat. Die Regel ändert sie nicht noch einmal von selbst. | {count} Mails kommen zurück in den Posteingang und sind wieder ungelesen, wenn die Regel sie als gelesen markiert hat. Die Regel ändert sie nicht noch einmal von selbst.",
     "requested": "{count} Mail wird zurückgelegt. | {count} Mails werden zurückgelegt.",
     "notOpen": "Bei {count} Mail gibt es nichts mehr rückgängig zu machen. | Bei {count} Mails gibt es nichts mehr rückgängig zu machen.",
+    "ambiguous": "Mehrere Kopien passen zu dieser Mail. Sie bleiben im Ordner.",
     "gone": "Die Mail liegt nicht mehr in dem Ordner und kann nicht zurückgelegt werden. Suche sie in deinem Mailprogramm.",
     "state": {
       "requested": "Rückgängig gestartet, noch nicht ausgeführt",
@@ -657,6 +711,7 @@
   },
   "done": {
     "into": "Erledigt, nach {folder}",
+    "create": "Erledigt, {folder} anlegen und die Mail dorthin verschieben",
     "submit": "Als erledigt markieren",
     "warning": "Keine Antwort erkannt. Vielleicht hat dein Mailprogramm die Antwort nicht markiert.",
     "unavailable": "Wähle einen anderen Ordner. Dieses Ziel ist nicht verfügbar.",
@@ -684,7 +739,7 @@
     "settings": "Verfügbarkeit prüfen und Zusammenfassungen und Antworten in den Einstellungen aktivieren.",
     "retry": "Modelleinstellungen erneut laden",
     "probe": "Dieser Anbieter erhält nur erfundene Daten.",
-    "disclosure": "Wenn du die Verarbeitung einschaltest, erhält dieser Anbieter Absender, Betreff und Datum. Für Zusammenfassungen erhält er zusätzlich bis zu 6000 Bytes des Textes und die erlaubten Ordnernamen, für Antwortvorschläge bis zu 5000 Bytes und deine Notiz. Ein eigener Anbieter kann Daten im Ausland nach deinem Vertrag verarbeiten.",
+    "disclosure": "Wenn du die Verarbeitung einschaltest, erhält dieser Anbieter Absender, Betreff und Datum. Für Zusammenfassungen erhält er zusätzlich bis zu 6000 Bytes des Textes und die erlaubten Ordnernamen, für Antwortvorschläge bis zu 5000 Bytes und deine Notiz. Beim Sortieren nach Dienst kann der Anbieter Domains und Anzeigenamen erhalten. Ein eigener Anbieter kann Daten im Ausland nach deinem Vertrag verarbeiten.",
     "labels": {
       "title": "Sprachmodell",
       "person": "Konto",
