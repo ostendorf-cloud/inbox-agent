@@ -1196,6 +1196,11 @@ type Done struct {
 	// Example: true
 	MoveSupported *bool `json:"move_supported,omitempty"`
 
+	// SortByService Use this preview for archive actions too.
+	//
+	// Example: true
+	SortByService *bool `json:"sort_by_service,omitempty"`
+
 	// Source How the folder was chosen.
 	//
 	// Example: rule

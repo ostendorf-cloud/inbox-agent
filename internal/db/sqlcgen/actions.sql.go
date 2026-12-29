@@ -10,6 +10,41 @@ import (
 	"github.com/google/uuid"
 )
 
+const archiveMailboxes = `-- name: ArchiveMailboxes :many
+SELECT DISTINCT m.mailbox_id FROM messages m
+JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+WHERE m.user_id = $1 AND b.sort_by_service AND m.in_inbox AND
+    ((NOT $2::boolean AND m.id = ANY($3::uuid[]))
+    OR ($2 AND m.id IN (SELECT a.message_id FROM actions a WHERE a.user_id = $1 AND a.id = ANY($3::uuid[]) AND a.kind = 'archive' AND a.state = 'proposed')))
+ORDER BY m.mailbox_id LIMIT 100
+`
+
+type ArchiveMailboxesParams struct {
+	UserID    uuid.UUID
+	Proposals bool
+	Ids       []uuid.UUID
+}
+
+func (q *Queries) ArchiveMailboxes(ctx context.Context, arg ArchiveMailboxesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, archiveMailboxes, arg.UserID, arg.Proposals, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var mailbox_id uuid.UUID
+		if err := rows.Scan(&mailbox_id); err != nil {
+			return nil, err
+		}
+		items = append(items, mailbox_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimAction = `-- name: ClaimAction :many
 SELECT id::uuid AS id, user_id::uuid AS user_id, mailbox_id::uuid AS mailbox_id
 FROM inbox_agent_claim_action($1::timestamptz, $2::timestamptz, $3::uuid)

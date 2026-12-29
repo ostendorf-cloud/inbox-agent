@@ -949,3 +949,32 @@ func TestServicePreviewAndEdit(t *testing.T) {
 		t.Fatal("refresh lost manual service edit")
 	}
 }
+
+func TestArchiveServiceCompatibility(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.deliver("a", "One", "Mail")
+	e.deliver("b", "Two", "Mail")
+	box := c.connectMailbox()
+	e.drain()
+	c.call(http.MethodPatch, "/v1/mailboxes/"+box.Id.String(), map[string]any{"sort_by_service": true, "service_minimum": 2}, http.StatusOK, nil)
+	mails := c.messages()
+	first, second := mails["One"], mails["Two"]
+	path := "/v1/messages/" + first.Id.String() + "/actions"
+	var problem gen.Problem
+	c.call(http.MethodPost, path, map[string]any{"kind": "archive", "expected_archive": gen.ExpectedArchive{Folder: mailstub.Archive}}, http.StatusConflict, &problem)
+	if problem.Code != gen.ProblemCodeDestinationChanged {
+		t.Fatalf("stale archive result %v", problem.Code)
+	}
+	var result gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", map[string]any{"kind": "archive", "message_ids": []uuid.UUID{second.Id}, "expected_archives": []gen.ExpectedArchive{{Folder: second.Done.Folder, Create: true}}}, http.StatusOK, &result)
+	if result.Items[0].Result != gen.ResultResultConfirmed {
+		t.Fatalf("archive result %+v", result)
+	}
+	c.call(http.MethodPost, path, map[string]any{"kind": "archive"}, http.StatusCreated, nil)
+	e.drain()
+	if e.mail.Count(mailstub.Archive) != 1 || e.mail.Count(second.Done.Folder) != 1 {
+		t.Fatal("wrong legacy or sorted archive destination")
+	}
+}

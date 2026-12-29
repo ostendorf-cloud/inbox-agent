@@ -1945,6 +1945,7 @@ components:
       description: Current destination for Done.
       required: [folder, source, available, warning]
       properties:
+        sort_by_service: { type: boolean, description: Use this preview for archive actions too., example: true }
         create: { type: boolean, description: Whether filing requires a new service folder., example: false }
         move_supported: { type: boolean, description: Mailbox supports MOVE., example: true }
         archive_folder: { type: string, description: Configured archive., example: Archive }

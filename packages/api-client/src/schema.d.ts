@@ -2055,6 +2055,11 @@ export interface components {
         /** @description Current destination for Done. */
         Done: {
             /**
+             * @description Use this preview for archive actions too.
+             * @example true
+             */
+            sort_by_service?: boolean;
+            /**
              * @description Whether filing requires a new service folder.
              * @example false
              */

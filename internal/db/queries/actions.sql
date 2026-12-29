@@ -140,3 +140,11 @@ WHERE m.user_id = @user_id AND m.received_at >= @from_time AND m.received_at < @
  AND NOT EXISTS (SELECT 1 FROM actions n WHERE n.user_id = a.user_id AND n.message_id = a.message_id
                   AND (n.created_at, n.id) > (a.created_at, a.id))
 ORDER BY a.finished_at DESC, a.id DESC LIMIT 500;
+
+-- name: ArchiveMailboxes :many
+SELECT DISTINCT m.mailbox_id FROM messages m
+JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
+WHERE m.user_id = @user_id AND b.sort_by_service AND m.in_inbox AND
+    ((NOT @proposals::boolean AND m.id = ANY(@ids::uuid[]))
+    OR (@proposals AND m.id IN (SELECT a.message_id FROM actions a WHERE a.user_id = @user_id AND a.id = ANY(@ids::uuid[]) AND a.kind = 'archive' AND a.state = 'proposed')))
+ORDER BY m.mailbox_id LIMIT 100;
