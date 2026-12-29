@@ -105,6 +105,10 @@ func content(t *testing.T, p *pgxpool.Pool) []string {
 		switch table {
 		case "mailboxes":
 			defaults = `{"sort_by_service":false,"service_minimum":5,"people_folder":null}`
+		case "rule_runs":
+			defaults = `{"sort_by_service":false}`
+		case "rule_run_mails":
+			defaults = `{"target":null,"create_folder":false}`
 		case "actions":
 			defaults = `{"create_folder":false,"service_route":false}`
 		}
