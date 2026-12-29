@@ -76,6 +76,14 @@ async function request(action: 'scan' | 'confirm' | 'stop' | 'undo') {
         </li>
       </ul>
     </template>
+    <details v-if="job?.sample?.length">
+      <summary>{{ t('rules.run.sample') }}</summary>
+      <ul>
+        <li v-for="(m, i) in job.sample" :key="i">
+          <bdi>{{ m.sender_name || m.sender_address }}</bdi> · <bdi>{{ m.subject }}</bdi>
+        </li>
+      </ul>
+    </details>
     <div class="flex flex-wrap gap-2">
       <UiButton
         v-if="enabled && !active && query.status.value === 'success'"

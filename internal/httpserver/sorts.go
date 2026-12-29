@@ -3,6 +3,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 
@@ -21,6 +22,7 @@ func (a *api) LatestArchiveSort(ctx context.Context, r gen.LatestArchiveSortRequ
 		return nil, err
 	}
 	out := gen.LatestArchiveSort200JSONResponse{}
+	var rows []sqlcgen.SortSampleRow
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
 		s, err := q.LatestSort(ctx, sqlcgen.LatestSortParams{UserID: box.UserID, MailboxID: box.ID})
 		if db.IsNoRows(err) {
@@ -37,10 +39,51 @@ func (a *api) LatestArchiveSort(ctx context.Context, r gen.LatestArchiveSortRequ
 		for _, d := range counts {
 			item.Destinations = append(item.Destinations, gen.ArchiveDestination{Folder: value(d.Target), Create: d.CreateFolder, Count: d.Total})
 		}
+		if s.State == "preview" {
+			rows, err = q.SortSample(ctx, sqlcgen.SortSampleParams{UserID: box.UserID, ID: s.ID})
+			if err != nil {
+				return err
+			}
+		}
 		out = append(out, item)
 		return nil
 	})
+	if err == nil && len(rows) > 0 {
+		out[0].Sample = a.sortSample(ctx, box, rows)
+	}
 	return out, err
+}
+
+func (a *api) sortSample(ctx context.Context, box sqlcgen.Mailbox, rows []sqlcgen.SortSampleRow) *[]gen.CleanupSample {
+	ctx, cancel := context.WithTimeout(ctx, liveTimeout)
+	defer cancel()
+	s, err := a.live(ctx, box)
+	if err != nil {
+		return nil
+	}
+	defer s.Close()
+	folder, err := s.SelectFolder(rows[0].SourceFolder, true)
+	if err != nil || int64(folder.UIDValidity) != rows[0].UidValidity {
+		return nil
+	}
+	hashes := map[uint32][]byte{}
+	var ids []uint32
+	for _, row := range rows {
+		uid := uint32(row.Uid) //nolint:gosec // Schema bounds these UIDs.
+		ids = append(ids, uid)
+		hashes[uid] = row.MessageIDHash
+	}
+	headers, err := s.Headers(ids)
+	if err != nil {
+		return nil
+	}
+	sample := []gen.CleanupSample{}
+	for _, h := range headers {
+		if bytes.Equal(hashes[h.UID], h.MessageIDHash) {
+			sample = append(sample, gen.CleanupSample{SenderName: h.SenderName, SenderAddress: h.SenderAddress, Subject: h.Subject, ReceivedAt: h.ReceivedAt})
+		}
+	}
+	return &sample
 }
 
 func sortConflict() error {

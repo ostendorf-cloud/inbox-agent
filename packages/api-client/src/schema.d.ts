@@ -1926,6 +1926,8 @@ export interface components {
              * @example 0
              */
             returned: number;
+            /** @description A live sample of the messages to move. Not persisted. */
+            sample?: components["schemas"]["CleanupSample"][];
             destinations: components["schemas"]["ArchiveDestination"][];
             /** @example destination_changed */
             error_code?: string;

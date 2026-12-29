@@ -998,7 +998,7 @@ func TestArchiveSortAndUndo(t *testing.T) {
 	e.drain()
 	var jobs []gen.ArchiveSort
 	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
-	if len(jobs) != 1 || jobs[0].State != "preview" || jobs[0].Total != 5 || len(jobs[0].Destinations) != 1 || jobs[0].Destinations[0].Folder != "Archive/GitHub" || e.mail.Count("Archive/GitHub") != -1 {
+	if len(jobs) != 1 || jobs[0].State != "preview" || jobs[0].Total != 5 || jobs[0].Sample == nil || len(*jobs[0].Sample) != 5 || len(jobs[0].Destinations) != 1 || jobs[0].Destinations[0].Folder != "Archive/GitHub" || e.mail.Count("Archive/GitHub") != -1 {
 		t.Fatalf("bad preview %+v", jobs)
 	}
 	action := path + "/" + jobs[0].Id.String()

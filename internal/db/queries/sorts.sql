@@ -81,3 +81,9 @@ LEFT JOIN services g ON g.user_id = sqlc.arg(user_id) AND g.mailbox_id = sqlc.ar
 LEFT JOIN done_folders dl ON dl.user_id = sqlc.arg(user_id) AND dl.mailbox_id = sqlc.arg(mailbox_id) AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(h.list_key))
 LEFT JOIN done_folders ds ON ds.user_id = sqlc.arg(user_id) AND ds.mailbox_id = sqlc.arg(mailbox_id) AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(h.sender))
 ORDER BY h.uid LIMIT 100;
+
+-- name: SortSample :many
+SELECT s.source_folder,s.uid_validity,m.uid,m.message_id_hash
+FROM archive_sorts s JOIN archive_sort_mails m ON m.sort_id = s.id AND m.user_id = s.user_id AND m.mailbox_id = s.mailbox_id
+WHERE s.user_id = @user_id AND s.id = @id AND s.state = 'preview' AND m.state = 'ready'
+ORDER BY m.uid DESC LIMIT 5;

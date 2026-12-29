@@ -387,6 +387,50 @@ func (q *Queries) SortRoutes(ctx context.Context, arg SortRoutesParams) ([]SortR
 	return items, nil
 }
 
+const sortSample = `-- name: SortSample :many
+SELECT s.source_folder,s.uid_validity,m.uid,m.message_id_hash
+FROM archive_sorts s JOIN archive_sort_mails m ON m.sort_id = s.id AND m.user_id = s.user_id AND m.mailbox_id = s.mailbox_id
+WHERE s.user_id = $1 AND s.id = $2 AND s.state = 'preview' AND m.state = 'ready'
+ORDER BY m.uid DESC LIMIT 5
+`
+
+type SortSampleParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+type SortSampleRow struct {
+	SourceFolder  string
+	UidValidity   int64
+	Uid           int64
+	MessageIDHash []byte
+}
+
+func (q *Queries) SortSample(ctx context.Context, arg SortSampleParams) ([]SortSampleRow, error) {
+	rows, err := q.db.Query(ctx, sortSample, arg.UserID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SortSampleRow{}
+	for rows.Next() {
+		var i SortSampleRow
+		if err := rows.Scan(
+			&i.SourceFolder,
+			&i.UidValidity,
+			&i.Uid,
+			&i.MessageIDHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sortWork = `-- name: SortWork :one
 SELECT source_folder, state, uid_validity, last_uid, attempts FROM archive_sorts
 WHERE user_id = $1 AND id = $2 AND lease_expires_at = $3

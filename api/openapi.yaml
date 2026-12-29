@@ -1871,6 +1871,11 @@ components:
         moved: { type: integer, format: int64, example: 5 }
         skipped: { type: integer, format: int64, example: 2 }
         returned: { type: integer, format: int64, example: 0 }
+        sample:
+          type: array
+          maxItems: 5
+          description: A live sample of the messages to move. Not persisted.
+          items: { $ref: "#/components/schemas/CleanupSample" }
         destinations:
           type: array
           items: { $ref: "#/components/schemas/ArchiveDestination" }

@@ -974,6 +974,9 @@ type ArchiveSort struct {
 	// Returned Example: 0
 	Returned int64 `json:"returned"`
 
+	// Sample A live sample of the messages to move. Not persisted.
+	Sample *[]CleanupSample `json:"sample,omitempty"`
+
 	// Skipped Example: 2
 	Skipped int64 `json:"skipped"`
 
