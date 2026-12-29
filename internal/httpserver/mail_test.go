@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime/quotedprintable"
 	"net"
+	"net/http"
 	"net/mail"
 	"net/textproto"
 	"strings"
@@ -24,10 +25,9 @@ import (
 func TestAccountMailImplicitTLS(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
-	e.signIn(ada)
+	browser := e.signIn(ada)
 	ctx := t.Context()
-	var lc net.ListenConfig
-	listener, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	listener, err := net.ListenTCP("tcp", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,8 @@ func TestAccountMailImplicitTLS(t *testing.T) {
 	sender := auth.AccountMail(ctx, config.SMTP{Host: host, Port: port, Roots: roots, Implicit: true, User: "test", Password: "example", From: mail.Address{Address: "accounts@example.com"}}, appURL, e.app).Mail
 	var previous string
 	for _, locale := range []string{"en-US", "de-DE"} {
-		if _, err := e.admin.Exec(ctx, "UPDATE users SET locale = $1 WHERE email = $2", locale, ada); err != nil {
+		browser.call(http.MethodPatch, "/v1/me", map[string]any{"locale": locale}, http.StatusOK, nil)
+		if err := listener.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 			t.Fatal(err)
 		}
 		done := make(chan error, 1)
