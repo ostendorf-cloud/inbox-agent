@@ -75,6 +75,7 @@ BEGIN
         DROP TABLE archive_sort_mails, archive_sorts;
         ALTER TABLE sort_rollback.archive_sorts SET SCHEMA public;
         ALTER TABLE sort_rollback.archive_sort_mails SET SCHEMA public;
+        ALTER TABLE archive_sort_mails DROP CONSTRAINT rollback_cleanup_ref;
         ALTER TABLE archive_sort_mails ADD CONSTRAINT sort_cleanup_ref FOREIGN KEY (user_id, mailbox_id, cleanup_id)
             REFERENCES cleanups(user_id, mailbox_id, id) ON DELETE CASCADE;
         UPDATE cleanups c SET lease_expires_at = s.lease FROM sort_rollback.jobs s WHERE c.id = s.id;
@@ -112,6 +113,8 @@ INSERT INTO sort_rollback.jobs SELECT id, lease_expires_at FROM cleanups
     WHERE EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id);
 UPDATE cleanups SET lease_expires_at = 'infinity' WHERE id IN (SELECT id FROM sort_rollback.jobs);
 ALTER TABLE archive_sort_mails DROP CONSTRAINT sort_cleanup_ref;
+ALTER TABLE archive_sort_mails ADD CONSTRAINT rollback_cleanup_ref FOREIGN KEY (cleanup_id)
+    REFERENCES sort_rollback.jobs(id) ON DELETE CASCADE;
 ALTER TABLE archive_sort_mails SET SCHEMA sort_rollback;
 ALTER TABLE archive_sorts SET SCHEMA sort_rollback;
 ALTER TABLE cleanups DROP CONSTRAINT cleanup_owner;
