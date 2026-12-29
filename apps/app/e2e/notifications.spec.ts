@@ -107,7 +107,9 @@ test('signing out removes the entry of this browser before the logout', async ({
 
 test('an old tab keeps the new account’s subscription', async ({ context, page, request }) => {
   const second = await context.newPage()
-  await page.goto('/en-US/settings')
+  const connected = page.waitForResponse('**/v1/events')
+  await page.goto('/en-US')
+  await connected
   await expect(page.getByRole('button', { name: 'Alex Example' })).toBeVisible()
 
   await page.evaluate(() => {
