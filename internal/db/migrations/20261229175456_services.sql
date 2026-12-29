@@ -22,7 +22,7 @@ ALTER TABLE services FORCE ROW LEVEL SECURITY;
 CREATE POLICY person ON services
     USING (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)
     WITH CHECK (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid);
-GRANT SELECT, INSERT, UPDATE, DELETE ON services TO inbox_agent_app;
+GRANT SELECT, INSERT, UPDATE ON services TO inbox_agent_app;
 
 CREATE TABLE service_senders (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -44,7 +44,7 @@ ALTER TABLE service_senders FORCE ROW LEVEL SECURITY;
 CREATE POLICY person ON service_senders
     USING (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)
     WITH CHECK (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid);
-GRANT SELECT, INSERT, UPDATE, DELETE ON service_senders TO inbox_agent_app;
+GRANT SELECT, INSERT, UPDATE ON service_senders TO inbox_agent_app;
 
 CREATE TABLE service_observations (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -64,7 +64,9 @@ ALTER TABLE service_observations FORCE ROW LEVEL SECURITY;
 CREATE POLICY person ON service_observations
     USING (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid)
     WITH CHECK (user_id = NULLIF(current_setting('app.user_id', true), '')::uuid);
-GRANT SELECT, INSERT, UPDATE, DELETE ON service_observations TO inbox_agent_app;
+GRANT SELECT, INSERT ON service_observations TO inbox_agent_app;
+REVOKE DELETE ON services, service_senders, service_observations FROM inbox_agent_app;
+REVOKE UPDATE ON service_observations FROM inbox_agent_app;
 
 CREATE INDEX service_membership ON service_senders (user_id, mailbox_id, service_id);
 CREATE INDEX observations_by_sender ON service_observations (user_id, mailbox_id, sender_id);
@@ -92,8 +94,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $
 BEGIN
     DELETE FROM public.service_observations WHERE first_observed_at < p_before;
     DELETE FROM public.service_senders s WHERE NOT s.manual AND s.last_observed_at < p_before
-        AND NOT EXISTS (SELECT FROM public.service_observations o WHERE o.sender_id = s.id)
-        AND NOT EXISTS (SELECT FROM public.services g WHERE g.id = s.service_id AND g.manual);
+        AND NOT EXISTS (SELECT FROM public.service_observations o WHERE o.sender_id = s.id);
     DELETE FROM public.services g WHERE NOT g.manual AND g.last_observed_at < p_before
         AND NOT EXISTS (SELECT FROM public.service_senders s WHERE s.service_id = g.id);
 END $$;

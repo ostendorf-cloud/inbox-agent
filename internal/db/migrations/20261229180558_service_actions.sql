@@ -10,7 +10,8 @@ BEGIN
         IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'service_actions_rollback' AND nspowner = current_user::regrole) THEN
             RAISE EXCEPTION 'rollback schema in use';
         END IF;
-        UPDATE actions a SET create_folder = s.create_folder, service_route = true
+        DROP POLICY hold_routes ON actions;
+        UPDATE actions a SET create_folder = s.create_folder, service_route = true, lease_expires_at = s.lease, undo_lease_expires_at = s.undo_lease
         FROM service_actions_rollback.routes s WHERE a.id = s.id;
         DROP TABLE service_actions_rollback.routes;
         DROP SCHEMA service_actions_rollback;
@@ -23,9 +24,11 @@ CREATE SCHEMA service_actions_rollback;
 REVOKE ALL ON SCHEMA service_actions_rollback FROM PUBLIC, inbox_agent_app;
 CREATE TABLE service_actions_rollback.routes (
     id uuid PRIMARY KEY REFERENCES actions(id) ON DELETE CASCADE,
-    create_folder boolean NOT NULL
+    create_folder boolean NOT NULL, lease timestamptz, undo_lease timestamptz
 );
-INSERT INTO service_actions_rollback.routes SELECT id, create_folder FROM actions WHERE service_route;
-UPDATE actions SET state = 'failed', error_code = 'destination_changed'
-    WHERE service_route AND state = 'confirmed';
+INSERT INTO service_actions_rollback.routes SELECT id, create_folder, lease_expires_at, undo_lease_expires_at FROM actions WHERE service_route;
+UPDATE actions SET lease_expires_at = 'infinity', undo_lease_expires_at = 'infinity' WHERE service_route;
 ALTER TABLE actions DROP COLUMN create_folder, DROP COLUMN service_route;
+-- Old claim functions respect the lease. Hide previews too so a confirmation cannot reset it.
+CREATE POLICY hold_routes ON actions AS RESTRICTIVE TO inbox_agent_app
+    USING (lease_expires_at IS DISTINCT FROM 'infinity'::timestamptz);

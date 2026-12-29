@@ -71,11 +71,14 @@ BEGIN
         IF NOT EXISTS (SELECT FROM pg_namespace WHERE nspname = 'sort_rollback' AND nspowner = current_user::regrole) THEN
             RAISE EXCEPTION 'rollback schema in use';
         END IF;
+        DROP POLICY hold_routes ON cleanups;
         DROP TABLE archive_sort_mails, archive_sorts;
         ALTER TABLE sort_rollback.archive_sorts SET SCHEMA public;
         ALTER TABLE sort_rollback.archive_sort_mails SET SCHEMA public;
         ALTER TABLE archive_sort_mails ADD CONSTRAINT sort_cleanup_ref FOREIGN KEY (user_id, mailbox_id, cleanup_id)
             REFERENCES cleanups(user_id, mailbox_id, id) ON DELETE CASCADE;
+        UPDATE cleanups c SET lease_expires_at = s.lease FROM sort_rollback.jobs s WHERE c.id = s.id;
+        DROP TABLE sort_rollback.jobs;
         DROP SCHEMA sort_rollback;
     END IF;
 END $$;
@@ -104,7 +107,14 @@ GRANT EXECUTE ON FUNCTION inbox_agent_claim_sort(timestamptz,timestamptz), inbox
 DROP FUNCTION inbox_agent_claim_sort(timestamptz,timestamptz), inbox_agent_expire_sorts(timestamptz,timestamptz);
 CREATE SCHEMA sort_rollback;
 REVOKE ALL ON SCHEMA sort_rollback FROM PUBLIC, inbox_agent_app;
+CREATE TABLE sort_rollback.jobs (id uuid PRIMARY KEY REFERENCES cleanups(id) ON DELETE CASCADE, lease timestamptz);
+INSERT INTO sort_rollback.jobs SELECT id, lease_expires_at FROM cleanups
+    WHERE EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id);
+UPDATE cleanups SET lease_expires_at = 'infinity' WHERE id IN (SELECT id FROM sort_rollback.jobs);
 ALTER TABLE archive_sort_mails DROP CONSTRAINT sort_cleanup_ref;
 ALTER TABLE archive_sort_mails SET SCHEMA sort_rollback;
 ALTER TABLE archive_sorts SET SCHEMA sort_rollback;
 ALTER TABLE cleanups DROP CONSTRAINT cleanup_owner;
+-- Old claim functions respect the lease. Hide previews too so a confirmation cannot reset it.
+CREATE POLICY hold_routes ON cleanups AS RESTRICTIVE TO inbox_agent_app
+    USING (lease_expires_at IS DISTINCT FROM 'infinity'::timestamptz);

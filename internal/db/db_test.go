@@ -17,6 +17,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	ai "github.com/ostendorf-cloud/ai-go"
@@ -254,6 +255,13 @@ func TestRowLevelSecurity(t *testing.T) {
 			}
 			for _, statement := range []string{"UPDATE " + table + " SET updated_at = now() WHERE user_id = $1", "DELETE FROM " + table + " WHERE user_id = $1"} {
 				tag, err := tx.Exec(t.Context(), statement, bob.user)
+				if table == "service_observations" || (strings.HasPrefix(statement, "DELETE") && (table == "services" || table == "service_senders")) {
+					var denied *pgconn.PgError
+					if !errors.As(err, &denied) || denied.Code != "42501" {
+						t.Errorf("expected permission denied on %s: %v", table, err)
+					}
+					break
+				}
 				if err != nil || tag.RowsAffected() != 0 {
 					t.Errorf("%s: alice changes %d rows of bob, %v", table, tag.RowsAffected(), err)
 				}
@@ -413,13 +421,17 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			}
 			choices = column(t, p, settings)
 		}
-		const sorted = "SELECT id::text || sort_id::text || state FROM archive_sort_mails ORDER BY id"
+		const sorted = "SELECT id::text || sort_id::text || state FROM archive_sort_mails WHERE sort_id IS NOT NULL ORDER BY id"
 		var sortRows []string
 		if source.Version == 20261229181546 {
 			seedSort(t, p, ids)
 			sortRows = column(t, p, sorted)
 		}
+		runtimePool := pool(t, database.App)
+		verify := rollbackRoutes(t, p, runtimePool, ids, source.Version)
 		apply(false)
+		verify(false)
+		runtimePool.Close()
 		if preserved != nil {
 			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
 				t.Error(diff)
@@ -429,6 +441,7 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			t.Errorf("down %d does not restore the schema:\n%s", source.Version, diff)
 		}
 		apply(true)
+		verify(true)
 		if preserved != nil {
 			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
 				t.Error(diff)
@@ -833,6 +846,16 @@ func TestObservationRetention(t *testing.T) {
 	if got := column(t, owner, "SELECT sender_id::text FROM service_observations"); !slices.Equal(got, []string{sender.String()}) {
 		t.Fatalf("remaining observations %v", got)
 	}
+	insert(t, owner, []statement{
+		{"UPDATE services SET manual=true, display_name='Edited' WHERE user_id=$1", []any{ids.user}},
+		{"INSERT INTO service_senders(user_id,mailbox_id,service_id,sender,last_observed_at,manual) SELECT user_id,mailbox_id,id,x.sender,$1,x.manual FROM services CROSS JOIN (VALUES ('new@example.org',false),('chosen@example.org',true)) x(sender,manual)", []any{at}},
+	})
+	if err := sqlcgen.New(app).ExpireServices(ctx, observation.ObservedAt.AddDate(0, 0, -90)); err != nil {
+		t.Fatal(err)
+	}
+	if got := column(t, owner, "SELECT sender FROM service_senders JOIN services ON service_id=services.id WHERE display_name='Edited' ORDER BY sender"); !slices.Equal(got, []string{"a@example.org", "chosen@example.org"}) {
+		t.Fatalf("retained senders %v", got)
+	}
 	if _, err := owner.Exec(ctx, "DELETE FROM mailboxes WHERE id=$1", ids.mailbox); err != nil {
 		t.Fatal(err)
 	}
@@ -917,4 +940,77 @@ func TestArchiveSortLeaseAndExpiry(t *testing.T) {
 	}
 	claim(now.Add(4*time.Minute), 0)
 	expire(0)
+}
+
+func rollbackRoutes(t *testing.T, p, app *pgxpool.Pool, ids person, version int64) func(bool) {
+	t.Helper()
+	var table, claim, stored, schema string
+	switch version {
+	case 20261229180558:
+		table, claim, schema = "actions", "inbox_agent_claim_action(now(),now(),NULL)", "service_actions_rollback"
+		insert(t, p, []statement{{"UPDATE actions SET state='confirmed',kind='archive',service_route=true,create_folder=true,moved_to='Archive/Test' WHERE id=$1", []any{ids.action}}})
+		stored = "SELECT id::text||state||moved_to||service_route::text||create_folder::text FROM actions WHERE service_route AND lease_expires_at IS NULL AND undo_lease_expires_at IS NULL"
+	case 20261229181546:
+		table, claim, schema = "cleanups", "inbox_agent_claim_cleanup(now(),now())", "sort_rollback"
+		seedCleanup(t, p, ids)
+		insert(t, p, []statement{
+			{"UPDATE cleanups SET kind='archive',target_folder='Archive' WHERE id=$1", []any{ids.cleanup}},
+			{"INSERT INTO cleanups(user_id,id,mailbox_id,kind,target_folder,sender_address,uid_validity,uids,total_count,state,confirmed_at) VALUES($1,gen_random_uuid(),$2,'archive','Archive','x@example.org',1,'{1}',1,'running',now())", []any{ids.user, ids.mailbox}},
+			{"INSERT INTO archive_sort_mails(user_id,mailbox_id,cleanup_id,uid,message_id_hash,was_unread,target,state) SELECT user_id,mailbox_id,id,1,sha256('m'),true,'Archive/Test','ready' FROM cleanups WHERE user_id=$1", []any{ids.user}},
+		})
+		stored = "SELECT c.id::text||c.state||m.target FROM cleanups c JOIN archive_sort_mails m ON c.id=m.cleanup_id WHERE lease_expires_at IS NULL ORDER BY c.id"
+	case 20261229182556:
+		table, claim, schema = "rule_runs", "inbox_agent_claim_rule_run(now(),now())", "run_routes_rollback"
+		seedRuns(t, p, ids)
+		insert(t, p, []statement{
+			{"UPDATE rule_runs SET sort_by_service=true,kind='archive',target_folder='Archive',state='running',confirmed_at=now() WHERE user_id=$1", []any{ids.user}},
+			{"UPDATE rule_run_mails SET target='Archive/Test',create_folder=true WHERE user_id=$1", []any{ids.user}},
+			{"INSERT INTO rule_runs(user_id,id,mailbox_id,kind,target_folder,state,sort_by_service) VALUES($1,gen_random_uuid(),$2,'archive','Archive','preview',true)", []any{ids.user, ids.mailbox}},
+		})
+		stored = "SELECT r.id::text||r.state||coalesce(m.target||m.create_folder::text,'') FROM rule_runs r LEFT JOIN rule_run_mails m ON r.id=m.run_id WHERE sort_by_service AND lease_expires_at IS NULL ORDER BY r.id"
+	default:
+		return func(bool) {}
+	}
+	before := column(t, p, stored)
+	if len(before) == 0 {
+		t.Fatal("missing route fixture")
+	}
+	return func(up bool) {
+		t.Helper()
+		if up {
+			if diff := cmp.Diff(before, column(t, p, stored)); diff != "" {
+				t.Error(diff)
+			}
+			return
+		}
+		tx, err := app.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(t.Context()) }()
+		if _, err = tx.Exec(t.Context(), "SELECT set_config('app.user_id',$1,true)", ids.user.String()); err != nil {
+			t.Fatal(err)
+		}
+		var exposed bool
+		if err = tx.QueryRow(t.Context(), "SELECT EXISTS(SELECT FROM "+table+") OR EXISTS(SELECT FROM "+claim+" WHERE user_id=$1) OR has_schema_privilege(current_user,$2,'USAGE')", ids.user, schema).Scan(&exposed); err != nil || exposed {
+			t.Fatalf("rollback %s exposed=%v err=%v", table, exposed, err)
+		}
+	}
+}
+
+func TestServiceMailboxReferences(t *testing.T) {
+	t.Parallel()
+	owner := pool(t, dbtest.NewMigrated(t).Owner)
+	ids := seed(t, owner, "alice")
+	seedServices(t, owner, ids)
+	seedSort(t, owner, ids)
+	other := uuid.New()
+	insert(t, owner, []statement{{"INSERT INTO mailboxes(id,user_id,name,host,port,security,username,password,key_id) VALUES($1,$2,'other','h',993,'tls','other','x','k')", []any{other, ids.user}}})
+	for _, table := range []string{"service_senders", "service_observations", "archive_sort_mails"} {
+		_, err := owner.Exec(t.Context(), "UPDATE "+table+" SET mailbox_id=$1", other)
+		var fk *pgconn.PgError
+		if !errors.As(err, &fk) || fk.Code != "23503" {
+			t.Errorf("%s mailbox mismatch: %v", table, err)
+		}
+	}
 }
