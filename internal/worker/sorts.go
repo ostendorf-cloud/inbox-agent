@@ -171,8 +171,9 @@ func (r *sortBatch) scan(ctx context.Context) error {
 		p.Hashes = append(p.Hashes, h.MessageIDHash)
 		p.Unread = append(p.Unread, !h.Seen)
 	}
+	names := r.w.names(ctx, r.box, headers)
 	err = r.tx(ctx, func(q *sqlcgen.Queries) error {
-		if err := observe(ctx, q, r.box, r.w.Now(), headers, nil); err != nil {
+		if err := observe(ctx, q, r.box, r.w.Now(), headers, nil, names); err != nil {
 			return err
 		}
 		return q.AddSortPage(ctx, p)

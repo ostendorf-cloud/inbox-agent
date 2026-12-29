@@ -14,6 +14,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/services"
+	"github.com/ostendorf-cloud/inbox-agent/internal/worker"
 )
 
 // PreviewServices resolves a bounded page with one read-only IMAP connection.
@@ -43,6 +44,11 @@ func (a *api) PreviewServices(ctx context.Context, r gen.PreviewServicesRequestO
 	params.PageSize = int32(limit + 1)
 	var rows []sqlcgen.ListServicesRow
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
+		if b.Cursor == nil {
+			if err := worker.ObserveKnown(ctx, q, box, a.s.Now()); err != nil {
+				return err
+			}
+		}
 		var e error
 		rows, e = q.ListServices(ctx, params)
 		return e

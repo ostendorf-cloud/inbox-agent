@@ -35,7 +35,7 @@
     "destination": "Dienst auf dieser Seite wählen oder neu anlegen",
     "mailbox": "Postfach",
     "enable": "Archiv nach Diensten sortieren",
-    "consent": "Wenn du Mails archivierst, kann Inbox Agent auch für neue Dienste Ordner im Archiv anlegen. Wenn du das ausschaltest, endet die Sortierung. Leere Ordner bleiben auf dem Server.",
+    "consent": "Wenn du Mails archivierst, kann Inbox Agent auch für neue Dienste Ordner im Archiv anlegen. Wenn du ein Modell freigegeben hast, kann es aus Absenderdomains und Anzeigenamen Ordnernamen vorschlagen. Wenn du das ausschaltest, endet die Sortierung. Leere Ordner bleiben auf dem Server.",
     "unsupported": "Wähle ein Archiv, das Unterordner erlaubt. Der Server muss MOVE unterstützen.",
     "minimum": "Mindestanzahl an Mails",
     "people": "Ordner für persönliche Mails",
@@ -737,7 +737,7 @@
     "settings": "Verfügbarkeit prüfen und Zusammenfassungen und Antworten in den Einstellungen aktivieren.",
     "retry": "Modelleinstellungen erneut laden",
     "probe": "Dieser Anbieter erhält nur erfundene Daten.",
-    "disclosure": "Wenn du die Verarbeitung einschaltest, erhält dieser Anbieter Absender, Betreff und Datum. Für Zusammenfassungen erhält er zusätzlich bis zu 6000 Bytes des Textes und die erlaubten Ordnernamen, für Antwortvorschläge bis zu 5000 Bytes und deine Notiz. Ein eigener Anbieter kann Daten im Ausland nach deinem Vertrag verarbeiten.",
+    "disclosure": "Wenn du die Verarbeitung einschaltest, erhält dieser Anbieter Absender, Betreff und Datum. Für Zusammenfassungen erhält er zusätzlich bis zu 6000 Bytes des Textes und die erlaubten Ordnernamen, für Antwortvorschläge bis zu 5000 Bytes und deine Notiz. Beim Sortieren nach Dienst kann der Anbieter Domains und Anzeigenamen erhalten. Ein eigener Anbieter kann Daten im Ausland nach deinem Vertrag verarbeiten.",
     "labels": {
       "title": "Sprachmodell",
       "person": "Konto",

@@ -341,6 +341,7 @@ func apply(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, validit
 // list is grouped with its list. A mail of a list never goes to the model. It returns the mails to
 // notify about, once they are stored.
 func (w *Worker) store(ctx context.Context, box sqlcgen.Mailbox, validity int64, headers []mailbox.Header, changed bool) ([]push.Mail, error) {
+	names := w.names(ctx, box, headers)
 	added := 0
 	var found []push.Mail
 	err := db.InActiveTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
@@ -371,7 +372,7 @@ func (w *Worker) store(ctx context.Context, box sqlcgen.Mailbox, validity int64,
 		if err != nil {
 			return err
 		}
-		if err := observe(ctx, q, box, w.Now(), headers, stored); err != nil {
+		if err := observe(ctx, q, box, w.Now(), headers, stored, names); err != nil {
 			return err
 		}
 		for _, h := range headers {
@@ -472,7 +473,7 @@ func (w *Worker) add(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbo
 	return n, note, err
 }
 
-func observe(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, at time.Time, headers []mailbox.Header, stored []int64) error {
+func observe(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, at time.Time, headers []mailbox.Header, stored []int64, names map[string]string) error {
 	page := sqlcgen.ObserveHeadersParams{UserID: box.UserID, MailboxID: box.ID, ObservedAt: at}
 	for _, h := range headers {
 		if h.TooLarge || len(h.MessageIDHash) != 32 || slices.Contains(stored, int64(h.UID)) {
@@ -490,6 +491,9 @@ func observe(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, at ti
 		page.Senders = append(page.Senders, sender)
 		page.Hashes = append(page.Hashes, h.MessageIDHash)
 		page.Keys = append(page.Keys, group.Key)
+		if name := names[group.Key]; name != "" {
+			group.Name = name
+		}
 		page.Names = append(page.Names, group.Name)
 		page.Kinds = append(page.Kinds, kind)
 	}

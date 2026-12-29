@@ -35,7 +35,7 @@
     "destination": "Select a service on this page or create one",
     "mailbox": "Mailbox",
     "enable": "Sort the archive by service",
-    "consent": "When you archive mail, Inbox Agent can create folders below the archive for new services too. Turning this off stops future sorting. Empty folders stay on the server.",
+    "consent": "When you archive mail, Inbox Agent can create folders below the archive for new services too. If you approved a model, it can suggest folder names from sender domains and display names. Turning this off stops future sorting. Empty folders stay on the server.",
     "unsupported": "Choose an archive that allows subfolders on a server that supports MOVE.",
     "minimum": "Minimum number of messages",
     "people": "Folder for personal mail",
@@ -737,7 +737,7 @@
     "settings": "Check model availability and enable summaries and replies in Settings.",
     "retry": "Reload model settings",
     "probe": "Only invented data goes to this provider.",
-    "disclosure": "If enabled, this provider receives the sender, subject and date. Summaries also include up to 6000 bytes of mail text and allowed folder names. Reply proposals include up to 5000 bytes of text and your note. A personal provider may process data abroad under your contract.",
+    "disclosure": "If enabled, this provider receives the sender, subject and date. Summaries also include up to 6000 bytes of mail text and allowed folder names. Service sorting can send company domains and display names. Reply proposals include up to 5000 bytes of text and your note. A personal provider may process data abroad under your contract.",
     "labels": {
       "title": "Language model",
       "person": "Account",

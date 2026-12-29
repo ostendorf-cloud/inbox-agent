@@ -30,7 +30,7 @@ WITH headers AS (
     RETURNING id, sender
 )
 INSERT INTO service_observations (user_id, mailbox_id, sender_id, message_id_hash, first_observed_at)
-SELECT @user_id, @mailbox_id, s.id, h.identity_hash, @observed_at
+SELECT @user_id, @mailbox_id, s.id, h.identity_hash, least(@observed_at, (SELECT min(m.created_at) AS earliest FROM messages m WHERE m.user_id = @user_id AND m.mailbox_id = @mailbox_id AND m.message_id_hash = h.identity_hash)) AS first_observed_at
 FROM headers h JOIN senders_added s ON s.sender = h.sender
 ON CONFLICT (user_id, mailbox_id, message_id_hash) DO NOTHING;
 
@@ -65,3 +65,15 @@ WHERE s.user_id = @user_id AND s.mailbox_id = @mailbox_id AND s.service_id = @so
 -- name: PinService :exec
 UPDATE services SET manual = true, updated_at = now()
 WHERE user_id = @user_id AND mailbox_id = @mailbox_id AND id = ANY(@ids::uuid[]);
+
+-- name: KnownServiceKeys :many
+SELECT group_key FROM services WHERE user_id = @user_id AND mailbox_id = @mailbox_id
+    AND group_key = ANY(@keys::text[]) ORDER BY group_key LIMIT 20;
+
+-- name: KnownServiceMail :many
+SELECT m.id,m.sender_address,m.message_id_hash,m.created_at FROM messages m
+WHERE m.user_id = @user_id AND m.mailbox_id = @mailbox_id AND m.id > @after_id
+    AND m.sender_address <> '' AND m.created_at >= @since
+    AND NOT EXISTS (SELECT FROM service_observations o WHERE o.user_id = m.user_id AND o.mailbox_id = m.mailbox_id
+        AND o.message_id_hash = m.message_id_hash)
+ORDER BY m.id LIMIT 200;

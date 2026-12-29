@@ -21,6 +21,90 @@ func (q *Queries) ExpireServices(ctx context.Context, before time.Time) error {
 	return err
 }
 
+const knownServiceKeys = `-- name: KnownServiceKeys :many
+SELECT group_key FROM services WHERE user_id = $1 AND mailbox_id = $2
+    AND group_key = ANY($3::text[]) ORDER BY group_key LIMIT 20
+`
+
+type KnownServiceKeysParams struct {
+	UserID    uuid.UUID
+	MailboxID uuid.UUID
+	Keys      []string
+}
+
+func (q *Queries) KnownServiceKeys(ctx context.Context, arg KnownServiceKeysParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, knownServiceKeys, arg.UserID, arg.MailboxID, arg.Keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var group_key string
+		if err := rows.Scan(&group_key); err != nil {
+			return nil, err
+		}
+		items = append(items, group_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const knownServiceMail = `-- name: KnownServiceMail :many
+SELECT m.id,m.sender_address,m.message_id_hash,m.created_at FROM messages m
+WHERE m.user_id = $1 AND m.mailbox_id = $2 AND m.id > $3
+    AND m.sender_address <> '' AND m.created_at >= $4
+    AND NOT EXISTS (SELECT FROM service_observations o WHERE o.user_id = m.user_id AND o.mailbox_id = m.mailbox_id
+        AND o.message_id_hash = m.message_id_hash)
+ORDER BY m.id LIMIT 200
+`
+
+type KnownServiceMailParams struct {
+	UserID    uuid.UUID
+	MailboxID uuid.UUID
+	AfterID   uuid.UUID
+	Since     time.Time
+}
+
+type KnownServiceMailRow struct {
+	ID            uuid.UUID
+	SenderAddress string
+	MessageIDHash []byte
+	CreatedAt     time.Time
+}
+
+func (q *Queries) KnownServiceMail(ctx context.Context, arg KnownServiceMailParams) ([]KnownServiceMailRow, error) {
+	rows, err := q.db.Query(ctx, knownServiceMail,
+		arg.UserID,
+		arg.MailboxID,
+		arg.AfterID,
+		arg.Since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []KnownServiceMailRow{}
+	for rows.Next() {
+		var i KnownServiceMailRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SenderAddress,
+			&i.MessageIDHash,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listServices = `-- name: ListServices :many
 SELECT g.id, g.display_name, g.kind, g.folder_override,
     ARRAY(SELECT s.sender FROM service_senders s WHERE s.user_id = g.user_id AND s.mailbox_id = g.mailbox_id
@@ -135,7 +219,7 @@ WITH headers AS (
     RETURNING id, sender
 )
 INSERT INTO service_observations (user_id, mailbox_id, sender_id, message_id_hash, first_observed_at)
-SELECT $1, $2, s.id, h.identity_hash, $3
+SELECT $1, $2, s.id, h.identity_hash, least($3, (SELECT min(m.created_at) AS earliest FROM messages m WHERE m.user_id = $1 AND m.mailbox_id = $2 AND m.message_id_hash = h.identity_hash)) AS first_observed_at
 FROM headers h JOIN senders_added s ON s.sender = h.sender
 ON CONFLICT (user_id, mailbox_id, message_id_hash) DO NOTHING
 `

@@ -223,7 +223,7 @@ func (w *Worker) storeScanned(ctx context.Context, j job, headers []mailbox.Head
 		if err != nil || n == 0 {
 			return err
 		}
-		if err := observe(ctx, q, sqlcgen.Mailbox{UserID: j.userID, ID: j.mailboxID}, w.Now(), headers, nil); err != nil {
+		if err := observe(ctx, q, sqlcgen.Mailbox{UserID: j.userID, ID: j.mailboxID}, w.Now(), headers, nil, nil); err != nil {
 			return err
 		}
 		stored = true

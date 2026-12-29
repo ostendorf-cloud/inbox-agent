@@ -276,7 +276,7 @@ func (w *Worker) storeCounted(ctx context.Context, j job, run sqlcgen.GetRunRow,
 		if err != nil || n == 0 {
 			return err
 		}
-		if err := observe(ctx, q, sqlcgen.Mailbox{ID: j.mailboxID, UserID: j.userID}, w.Now(), headers, nil); err != nil {
+		if err := observe(ctx, q, sqlcgen.Mailbox{ID: j.mailboxID, UserID: j.userID}, w.Now(), headers, nil, nil); err != nil {
 			return err
 		}
 		stored = true

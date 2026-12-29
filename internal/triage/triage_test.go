@@ -142,3 +142,21 @@ func TestCancelAfterCutoff(t *testing.T) {
 		t.Errorf("%v after %d calls", err, m.calls)
 	}
 }
+
+func TestServiceNames(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, answer, want string }{
+		{"brand", `{"service0":"Example News"}`, "Example News"},
+		{"unknown", `{"service1":"Example News"}`, ""},
+		{"path", `{"service0":"../Example News"}`, ""},
+		{"different company", `{"service0":"GitHub"}`, ""},
+		{"refused", `{}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := triage.New(model{tc.answer}).ServiceNames(t.Context(), triage.Ticket{}, []triage.ServiceHint{{Domain: "examplenews.example", Display: "News"}})
+			if got["domain:examplenews.example"] != tc.want {
+				t.Fatal("unexpected service name")
+			}
+		})
+	}
+}
