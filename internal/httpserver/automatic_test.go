@@ -849,3 +849,20 @@ func TestDoneUndoAmbiguous(t *testing.T) {
 		})
 	}
 }
+
+func TestAutomaticArchiveServiceThreshold(t *testing.T) {
+	t.Parallel()
+	a := newAutomated(t, options{})
+	e, c := a.e, a.c
+	c.call(http.MethodPatch, "/v1/mailboxes/"+a.box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+	rule := c.rule(map[string]any{"subject": "Notice", "category": "automated", "action": "archive"})
+	c.switchOn(rule.Id)
+	for i := range 4 {
+		e.deliver(fmt.Sprint(i), "Notice", "Body")
+	}
+	e.sync()
+	e.mails(map[string]int{mailstub.Archive: 4, mailstub.Inbox: 0})
+	e.deliver("fifth", "Notice", "Body")
+	e.sync()
+	e.mails(map[string]int{mailstub.Archive: 4, "Archive/example.net": 1, mailstub.Inbox: 0})
+}

@@ -51,7 +51,10 @@ GROUP BY a.rule_id ORDER BY a.rule_id LIMIT 200;
 
 -- name: ConfirmAutomatic :exec
 -- Without a mailbox those of every mailbox. decided_at stays null: the person did not decide.
-UPDATE actions SET state = 'confirmed', attempts = 0, updated_at = now()
+UPDATE actions SET state = 'confirmed', attempts = 0, updated_at = now(),
+    service_route = actions.service_route OR (actions.kind = 'archive' AND actions.moved_to IS NULL AND EXISTS (
+        SELECT FROM messages m JOIN mailboxes b ON m.user_id = b.user_id AND m.mailbox_id = b.id
+        WHERE m.id = actions.message_id AND m.user_id = actions.user_id AND b.sort_by_service))
 WHERE actions.user_id = @user_id AND actions.rule_id = @rule_id AND actions.state = 'proposed' AND actions.automatic
   AND actions.message_id IN (SELECT m.id FROM messages m WHERE m.user_id = @user_id
       AND (sqlc.narg('mailbox_id')::uuid IS NULL OR m.mailbox_id = sqlc.narg('mailbox_id')));
@@ -148,3 +151,8 @@ WHERE m.user_id = @user_id AND b.sort_by_service AND m.in_inbox AND
     ((NOT @proposals::boolean AND m.id = ANY(@ids::uuid[]))
     OR (@proposals AND m.id IN (SELECT a.message_id FROM actions a WHERE a.user_id = @user_id AND a.id = ANY(@ids::uuid[]) AND a.kind = 'archive' AND a.state = 'proposed')))
 ORDER BY m.mailbox_id LIMIT 100;
+
+-- name: FreezeAutomaticRoute :execrows
+UPDATE actions SET moved_to = @moved_to, create_folder = @create_folder, updated_at = now()
+WHERE user_id = @user_id AND id = @id AND state = 'confirmed' AND automatic
+    AND service_route AND moved_to IS NULL AND kind = 'archive';

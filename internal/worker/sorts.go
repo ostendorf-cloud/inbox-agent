@@ -238,8 +238,8 @@ func routes(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, header
 func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sqlcgen.SortPageRow) error {
 	ids := make([]uint32, 0, len(page))
 	for _, m := range page {
-		ids = append(ids, uint32(m.Uid))
-	} //nolint:gosec // Schema bounds these UIDs.
+		ids = append(ids, uint32(m.Uid)) //nolint:gosec // The schema bounds these UIDs.
+	}
 	headers, err := r.s.Headers(ids)
 	if err != nil {
 		return err

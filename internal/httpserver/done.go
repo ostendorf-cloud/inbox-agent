@@ -31,7 +31,8 @@ func destination(sorting []rules.Rule, m sqlcgen.GetMessageRow, live filing) *ge
 			f = ""
 		}
 	}
-	return &gen.Done{SortByService: &m.SortByService, Create: &create,
+	return &gen.Done{
+		SortByService: &m.SortByService, Create: &create,
 		MoveSupported: &m.MoveSupported, ArchiveFolder: m.ArchiveFolder,
 		Folder: f, Source: gen.DoneSource(s),
 		Available: m.InInbox && m.MoveSupported && strings.TrimSpace(f) != "" && !strings.EqualFold(f, "INBOX"),

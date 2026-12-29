@@ -148,7 +148,10 @@ func (q *Queries) ConfirmAction(ctx context.Context, arg ConfirmActionParams) (i
 }
 
 const confirmAutomatic = `-- name: ConfirmAutomatic :exec
-UPDATE actions SET state = 'confirmed', attempts = 0, updated_at = now()
+UPDATE actions SET state = 'confirmed', attempts = 0, updated_at = now(),
+    service_route = actions.service_route OR (actions.kind = 'archive' AND actions.moved_to IS NULL AND EXISTS (
+        SELECT FROM messages m JOIN mailboxes b ON m.user_id = b.user_id AND m.mailbox_id = b.id
+        WHERE m.id = actions.message_id AND m.user_id = actions.user_id AND b.sort_by_service))
 WHERE actions.user_id = $1 AND actions.rule_id = $2 AND actions.state = 'proposed' AND actions.automatic
   AND actions.message_id IN (SELECT m.id FROM messages m WHERE m.user_id = $1
       AND ($3::uuid IS NULL OR m.mailbox_id = $3))
@@ -446,6 +449,32 @@ func (q *Queries) FinishedDay(ctx context.Context, arg FinishedDayParams) ([]Fin
 		return nil, err
 	}
 	return items, nil
+}
+
+const freezeAutomaticRoute = `-- name: FreezeAutomaticRoute :execrows
+UPDATE actions SET moved_to = $1, create_folder = $2, updated_at = now()
+WHERE user_id = $3 AND id = $4 AND state = 'confirmed' AND automatic
+    AND service_route AND moved_to IS NULL AND kind = 'archive'
+`
+
+type FreezeAutomaticRouteParams struct {
+	MovedTo      *string
+	CreateFolder bool
+	UserID       uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) FreezeAutomaticRoute(ctx context.Context, arg FreezeAutomaticRouteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, freezeAutomaticRoute,
+		arg.MovedTo,
+		arg.CreateFolder,
+		arg.UserID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getAction = `-- name: GetAction :one

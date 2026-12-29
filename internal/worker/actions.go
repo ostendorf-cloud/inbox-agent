@@ -382,6 +382,21 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 			return w.give(ctx, c, e)
 		}
 		d, _, e := ArchiveDestination(layout, sorting, message)
+		if e == nil && action.Automatic && action.MovedTo == nil {
+			target = &d.Folder
+			action.CreateFolder = d.Create
+			var n int64
+			if err := db.InActiveTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+				var err error
+				n, err = q.FreezeAutomaticRoute(ctx, sqlcgen.FreezeAutomaticRouteParams{UserID: c.UserID, ID: c.ID, MovedTo: target, CreateFolder: d.Create})
+				return err
+			}); err != nil {
+				return err
+			}
+			if n == 0 {
+				return errEndConnection
+			}
+		}
 		if e != nil || d.Folder != *target || d.Create && !action.CreateFolder {
 			return w.finish(ctx, c, "failed", "destination_changed", nil)
 		}
