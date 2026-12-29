@@ -20,8 +20,8 @@ function confirm() {
 <template>
   <UiAlertDialog v-model:open="open">
     <UiAlertDialogContent class="max-h-dvh overflow-y-auto">
-      <UiAlertDialogHeader>
-        <UiAlertDialogTitle>{{ title }}</UiAlertDialogTitle>
+      <UiAlertDialogHeader class="min-w-0">
+        <UiAlertDialogTitle class="wrap-anywhere">{{ title }}</UiAlertDialogTitle>
         <UiAlertDialogDescription>{{ description }}</UiAlertDialogDescription>
       </UiAlertDialogHeader>
       <!-- What the choice is about, such as a sample. -->

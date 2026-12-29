@@ -31,8 +31,8 @@ function submit() {
 <template>
   <UiDialog v-model:open="open">
     <CustomDialogContent :close-label="t('dialog.close')" class="max-h-dvh overflow-y-auto sm:max-w-lg">
-      <UiDialogHeader>
-        <UiDialogTitle>{{ title }}</UiDialogTitle>
+      <UiDialogHeader class="min-w-0">
+        <UiDialogTitle class="wrap-anywhere">{{ title }}</UiDialogTitle>
         <UiDialogDescription>{{ description }}</UiDialogDescription>
       </UiDialogHeader>
       <form :id="formId" novalidate class="flex min-w-0 flex-col gap-4" @submit.prevent="submit">

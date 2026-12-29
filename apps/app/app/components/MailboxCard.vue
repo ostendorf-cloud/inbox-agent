@@ -11,10 +11,10 @@ const failed = computed(() => props.mailbox.state === 'sign_in_failed')
 </script>
 
 <template>
-  <li>
+  <li class="min-w-0">
     <UiCard>
       <UiCardHeader>
-        <h2 class="leading-none font-semibold break-words">
+        <h2 class="leading-none font-semibold wrap-anywhere">
           <bdi>{{ mailbox.name }}</bdi>
         </h2>
         <UiCardDescription class="break-all">
