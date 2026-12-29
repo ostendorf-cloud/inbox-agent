@@ -870,10 +870,11 @@ func TestObserveHeadersReplay(t *testing.T) {
 	owner := pool(t, database.Owner)
 	ids := seed(t, owner, "alice")
 	q := sqlcgen.New(owner)
-	page := sqlcgen.ObserveHeadersParams{UserID: ids.user, MailboxID: ids.mailbox, ObservedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	page := sqlcgen.ObserveHeadersParams{UserID: ids.user, MailboxID: ids.mailbox}
 	for i := range 5 {
 		hash := make([]byte, 32)
 		hash[0] = byte(i)
+		page.ObservedAt = append(page.ObservedAt, time.Date(2026, 1, 5-i, 0, 0, 0, 0, time.UTC))
 		page.Hashes = append(page.Hashes, hash)
 		page.Senders = append(page.Senders, fmt.Sprintf("sender%d@example.org", i%2))
 		page.Names = append(page.Names, "Example")
@@ -884,6 +885,15 @@ func TestObserveHeadersReplay(t *testing.T) {
 		if err := q.ObserveHeaders(t.Context(), page); err != nil {
 			t.Fatal(err)
 		}
+		for i := range page.ObservedAt {
+			page.ObservedAt[i] = page.ObservedAt[i].AddDate(0, 0, -10)
+		}
+	}
+	if got := column(t, owner, "SELECT to_char(last_observed_at AT TIME ZONE 'UTC','YYYY-MM-DD') FROM service_senders ORDER BY sender"); !slices.Equal(got, []string{"2026-01-05", "2026-01-04"}) {
+		t.Fatalf("sender dates after replay %v", got)
+	}
+	if got := column(t, owner, "SELECT to_char(last_observed_at AT TIME ZONE 'UTC','YYYY-MM-DD') FROM services"); !slices.Equal(got, []string{"2026-01-05"}) {
+		t.Fatalf("service dates after replay %v", got)
 	}
 	if got := column(t, owner, "SELECT count(*)::text FROM service_observations o JOIN service_senders s ON o.sender_id=s.id GROUP BY s.service_id"); !slices.Equal(got, []string{"5"}) {
 		t.Fatalf("observations after replay %v", got)

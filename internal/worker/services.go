@@ -72,13 +72,17 @@ func ObserveKnown(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, 
 		if err != nil {
 			return err
 		}
-		var headers []mailbox.Header
+		page := sqlcgen.ObserveHeadersParams{UserID: box.UserID, MailboxID: box.ID}
 		for _, m := range rows {
 			p.AfterID = m.ID
-			headers = append(headers, mailbox.Header{SenderAddress: m.SenderAddress, MessageIDHash: m.MessageIDHash})
+			if len(m.MessageIDHash) == 32 {
+				addObservation(&page, m.CreatedAt, m.SenderAddress, m.MessageIDHash, nil)
+			}
 		}
-		if err := observe(ctx, q, box, now, headers, nil, nil); err != nil {
-			return err
+		if len(page.Senders) > 0 {
+			if err := q.ObserveHeaders(ctx, page); err != nil {
+				return err
+			}
 		}
 		if len(rows) < 200 {
 			return nil

@@ -203,26 +203,27 @@ func (q *Queries) MoveServiceSenders(ctx context.Context, arg MoveServiceSenders
 
 const observeHeaders = `-- name: ObserveHeaders :exec
 WITH headers AS (
-    SELECT unnest($4::text[]) AS sender, unnest($5::bytea[]) AS identity_hash,
-           unnest($6::text[]) AS group_key, unnest($7::text[]) AS display_name,
-           unnest($8::text[]) AS kind
+    SELECT unnest($3::text[]) AS sender, unnest($4::bytea[]) AS identity_hash,
+           unnest($5::text[]) AS group_key, unnest($6::text[]) AS display_name,
+           unnest($7::text[]) AS kind, unnest($8::timestamptz[]) AS observed_at
 ), groups_added AS (
     INSERT INTO services (user_id, mailbox_id, group_key, display_name, kind, last_observed_at)
-    SELECT DISTINCT $1::uuid, $2::uuid, h.group_key, h.display_name, h.kind, $3::timestamptz
-    FROM headers h
+    SELECT $1::uuid, $2::uuid, h.group_key, h.display_name, h.kind, max(h.observed_at)
+    FROM headers h GROUP BY h.group_key, h.display_name, h.kind
     ON CONFLICT (user_id, mailbox_id, group_key)
-    DO UPDATE SET last_observed_at = excluded.last_observed_at, updated_at = now()
+    DO UPDATE SET last_observed_at = greatest(services.last_observed_at, excluded.last_observed_at), updated_at = now()
     RETURNING id, group_key
 ), senders_added AS (
     INSERT INTO service_senders (user_id, mailbox_id, service_id, sender, last_observed_at)
-    SELECT DISTINCT $1, $2, g.id, h.sender, $3
+    SELECT $1, $2, g.id, h.sender, max(h.observed_at)
     FROM headers h JOIN groups_added g ON g.group_key = h.group_key
+    GROUP BY g.id, h.sender
     ON CONFLICT (user_id, mailbox_id, sender)
-    DO UPDATE SET last_observed_at = excluded.last_observed_at, updated_at = now()
+    DO UPDATE SET last_observed_at = greatest(service_senders.last_observed_at, excluded.last_observed_at), updated_at = now()
     RETURNING id, sender
 )
 INSERT INTO service_observations (user_id, mailbox_id, sender_id, message_id_hash, first_observed_at)
-SELECT $1, $2, s.id, h.identity_hash, least($3, (SELECT min(m.created_at) AS earliest FROM messages m WHERE m.user_id = $1 AND m.mailbox_id = $2 AND m.message_id_hash = h.identity_hash)) AS first_observed_at
+SELECT $1, $2, s.id, h.identity_hash, least(h.observed_at, (SELECT min(m.created_at) AS earliest FROM messages m WHERE m.user_id = $1 AND m.mailbox_id = $2 AND m.message_id_hash = h.identity_hash)) AS first_observed_at
 FROM headers h JOIN senders_added s ON s.sender = h.sender
 ON CONFLICT (user_id, mailbox_id, message_id_hash) DO NOTHING
 `
@@ -230,12 +231,12 @@ ON CONFLICT (user_id, mailbox_id, message_id_hash) DO NOTHING
 type ObserveHeadersParams struct {
 	UserID     uuid.UUID
 	MailboxID  uuid.UUID
-	ObservedAt time.Time
 	Senders    []string
 	Hashes     [][]byte
 	Keys       []string
 	Names      []string
 	Kinds      []string
+	ObservedAt []time.Time
 }
 
 // Process the entire page before any rule tests a service threshold.
@@ -243,12 +244,12 @@ func (q *Queries) ObserveHeaders(ctx context.Context, arg ObserveHeadersParams) 
 	_, err := q.db.Exec(ctx, observeHeaders,
 		arg.UserID,
 		arg.MailboxID,
-		arg.ObservedAt,
 		arg.Senders,
 		arg.Hashes,
 		arg.Keys,
 		arg.Names,
 		arg.Kinds,
+		arg.ObservedAt,
 	)
 	return err
 }

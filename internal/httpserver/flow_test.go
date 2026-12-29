@@ -1256,3 +1256,31 @@ func TestArchiveSortUIDValidity(t *testing.T) {
 		t.Fatalf("stale sort %+v", jobs)
 	}
 }
+
+func TestServiceBackfillExpiry(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.old("someone@gmx.de", 1, 0)
+	box := c.connectMailbox()
+	e.drain()
+	// Simulate retained messages from before service discovery.
+	if _, err := e.admin.Exec(t.Context(), "DELETE FROM services WHERE mailbox_id=$1", box.Id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.admin.Exec(t.Context(), "UPDATE messages SET created_at=$1 WHERE mailbox_id=$2", e.clock.Now().AddDate(0, 0, -89), box.Id); err != nil {
+		t.Fatal(err)
+	}
+	var page gen.ServicePage
+	c.call(http.MethodPost, path(box, "services/preview"), map[string]any{"minimum": 1}, http.StatusOK, &page)
+	if len(page.Items) != 1 || page.Items[0].Count != 1 {
+		t.Fatal("expected one backfilled sender")
+	}
+	e.clock.Advance(48 * time.Hour)
+	if err := e.worker.DeleteOld(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if e.count("SELECT count(*) FROM services") != 0 || e.count("SELECT count(*) FROM service_senders") != 0 {
+		t.Fatal("automatic service or sender outlived retained mail")
+	}
+}
