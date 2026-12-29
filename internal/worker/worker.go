@@ -140,6 +140,9 @@ func (w *Worker) loop(ctx context.Context, pause time.Duration, step func(contex
 // DeleteOld deletes the messages that were stored longer ago than the retention, with their
 // actions, and the old scans, cleanups, runs of rules and previews. It does not need the mail server.
 func (w *Worker) DeleteOld(ctx context.Context) error {
+	if err := sqlcgen.New(w.Pool).ExpireServices(ctx, w.Now().Add(-Retention)); err != nil {
+		return err
+	}
 	deleted, err := sqlcgen.New(w.Pool).DeleteOldMessages(ctx, w.Now().Add(-Retention))
 	if err != nil {
 		return err

@@ -355,6 +355,43 @@ type ScanMail struct {
 	UpdatedAt      time.Time
 }
 
+type Service struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	MailboxID      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	GroupKey       string
+	DisplayName    string
+	Kind           string
+	FolderOverride *string
+	Manual         bool
+	LastObservedAt time.Time
+}
+
+type ServiceObservation struct {
+	ID              uuid.UUID
+	UserID          uuid.UUID
+	MailboxID       uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	SenderID        uuid.UUID
+	MessageIDHash   []byte
+	FirstObservedAt time.Time
+}
+
+type ServiceSender struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	MailboxID      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ServiceID      uuid.UUID
+	Sender         string
+	Manual         bool
+	LastObservedAt time.Time
+}
+
 type User struct {
 	ID             uuid.UUID
 	Issuer         string

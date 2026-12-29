@@ -180,6 +180,16 @@ func seedRules(t *testing.T, p *pgxpool.Pool, ids person) {
 	})
 }
 
+func seedServices(t *testing.T, p *pgxpool.Pool, ids person) {
+	t.Helper()
+	service, sender := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	insert(t, p, []statement{
+		{"INSERT INTO services (id,user_id,mailbox_id,group_key,display_name,kind) VALUES ($1,$2,$3,'domain:example.org','Example','service')", []any{service, ids.user, ids.mailbox}},
+		{"INSERT INTO service_senders (id,user_id,mailbox_id,service_id,sender) VALUES ($1,$2,$3,$4,'a@example.org')", []any{sender, ids.user, ids.mailbox, service}},
+		{"INSERT INTO service_observations (user_id,mailbox_id,sender_id,message_id_hash) VALUES ($1,$2,$3,sha256('message'))", []any{ids.user, ids.mailbox, sender}},
+	})
+}
+
 func seedDone(t *testing.T, p *pgxpool.Pool, ids person) {
 	t.Helper()
 	insert(t, p, []statement{{"INSERT INTO done_folders (id,user_id,mailbox_id,key_kind,key_value,folder) VALUES ($1,$2,$3,'sender','a@example.org','Work')", []any{uuid.Must(uuid.NewV7()), ids.user, ids.mailbox}}})
@@ -218,6 +228,7 @@ func TestRowLevelSecurity(t *testing.T) {
 	}
 	for _, id := range []person{alice, bob} {
 		seedApproval(t, owner, id)
+		seedServices(t, owner, id)
 	}
 	protected := slices.DeleteFunc(policyTables(t, owner), func(table string) bool { return strings.HasPrefix(table, "ai_") })
 	if len(protected) == 0 {
@@ -387,6 +398,12 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			seedDone(t, p, ids)
 			preserved = column(t, p, data)
 		}
+		const observed = "SELECT id::text || sender_id::text FROM service_observations ORDER BY id"
+		var observations []string
+		if source.Version == 20261229175456 {
+			seedServices(t, p, ids)
+			observations = column(t, p, observed)
+		}
 		apply(false)
 		if preserved != nil {
 			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
@@ -399,6 +416,11 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		apply(true)
 		if preserved != nil {
 			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
+				t.Error(diff)
+			}
+		}
+		if observations != nil {
+			if diff := cmp.Diff(observations, column(t, p, observed)); diff != "" {
 				t.Error(diff)
 			}
 		}
@@ -756,5 +778,40 @@ func TestSharedReservationsAcrossPools(t *testing.T) {
 	}
 	if first != nil || !errors.Is(second, ai.ErrOperatorLimit) {
 		t.Fatal(first, second)
+	}
+}
+
+func TestObservationRetention(t *testing.T) {
+	t.Parallel()
+	database := dbtest.NewMigrated(t)
+	owner, app := pool(t, database.Owner), pool(t, database.App)
+	ids := seed(t, owner, "alice")
+	seedServices(t, owner, ids)
+	ctx := t.Context()
+	var sender uuid.UUID
+	if err := owner.QueryRow(ctx, "SELECT id FROM service_senders WHERE user_id=$1", ids.user).Scan(&sender); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+	observation := sqlcgen.ObserveServiceParams{UserID: ids.user, MailboxID: ids.mailbox, SenderID: sender, MessageIDHash: make([]byte, 32), ObservedAt: at}
+	q := sqlcgen.New(owner)
+	if n, err := q.ObserveService(ctx, observation); err != nil || n != 1 {
+		t.Fatalf("first observation %d %v", n, err)
+	}
+	observation.ObservedAt = at.AddDate(0, 0, 91)
+	if n, err := q.ObserveService(ctx, observation); err != nil || n != 0 {
+		t.Fatalf("repeat observation %d %v", n, err)
+	}
+	if err := sqlcgen.New(app).ExpireServices(ctx, at.AddDate(0, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	if got := column(t, owner, "SELECT sender_id::text FROM service_observations"); !slices.Equal(got, []string{sender.String()}) {
+		t.Fatalf("remaining observations %v", got)
+	}
+	if _, err := owner.Exec(ctx, "DELETE FROM mailboxes WHERE id=$1", ids.mailbox); err != nil {
+		t.Fatal(err)
+	}
+	if got := column(t, owner, "SELECT id::text FROM service_observations UNION ALL SELECT id::text FROM services UNION ALL SELECT id::text FROM service_senders"); len(got) != 0 {
+		t.Fatal("mailbox deletion left service records")
 	}
 }
