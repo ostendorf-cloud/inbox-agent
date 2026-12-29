@@ -212,7 +212,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	work := worker.New(worker.Options{
 		Pool: pool, Cipher: cipher, Dialer: dialer, Triage: model, Logger: logger, Metrics: counters,
 		SyncInterval: service.SyncInterval, DailyMessages: service.AI.DailyMessages,
-		Push: sender, Allowed: people.Allowed,
+		Push: sender, Allowed: people.Admitted,
 	})
 
 	lifecycle := httpserver.NewLifecycle()

@@ -189,7 +189,8 @@ func TestHostHeadersAndLimits(t *testing.T) {
 // The address of a person changes at the provider. The identity finds the account, never the address.
 func TestAddressChangesAtTheProvider(t *testing.T) {
 	t.Parallel()
-	t.Run("the primary address leaves the list", addressLeavesList)
+	t.Run("the primary address leaves the list", func(t *testing.T) { addressLeavesList(t, false) })
+	t.Run("another account holds the unlisted address", func(t *testing.T) { addressLeavesList(t, true) })
 
 	const renamed = "ada.new@example.com"
 	e := newEnv(t, options{allowed: []string{ada, grace, renamed}})
@@ -241,8 +242,9 @@ func TestAddressChangesAtTheProvider(t *testing.T) {
 	}
 }
 
-func addressLeavesList(t *testing.T) {
-	e, c := notifying(t)
+func addressLeavesList(t *testing.T, collision bool) {
+	const other = "other@example.com"
+	e, c := notifyingWith(t, options{allowed: []string{ada, grace, other}})
 	c.call(http.MethodPost, "/auth/v1/accounts/current/password", map[string]any{
 		"new_password": passphrase, "challenge": c.prove(ada, "change_password"),
 	}, http.StatusNoContent, nil)
@@ -273,6 +275,16 @@ func addressLeavesList(t *testing.T) {
 			t.Fatalf("address outside the list: %d", w.Code)
 		}
 	}
+	var holder gen.Me
+	if collision {
+		b := e.signIn(other)
+		if b == nil {
+			t.Fatal("no other account")
+		}
+		b.call(http.MethodGet, "/v1/me", nil, http.StatusOK, &holder)
+		change(other, true)
+		b.call(http.MethodGet, "/v1/me", nil, http.StatusUnauthorized, nil)
+	}
 	change(ada, false)
 	// Two subjects can report the same address. Only the original one owns it.
 	linked := e.claims(grace)
@@ -285,10 +297,22 @@ func addressLeavesList(t *testing.T) {
 	c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
 	reader.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
 
+	late := e.newBrowser()
+	e.oidc.SetClaims(e.claims(ada))
+	attempt, address := late.begin(loginPath, nil)
+	late.callback(address)
+	e.clock.Advance(1e9)
 	change(ada, true)
+	if w := late.redeem(attempt); w.Code != http.StatusForbidden {
+		t.Errorf("stale login: %d", w.Code)
+	}
 	c.call(http.MethodGet, "/v1/me", nil, http.StatusUnauthorized, nil)
 	reader.call(http.MethodGet, "/v1/me", nil, http.StatusUnauthorized, nil)
-	for email, status := range map[string]int{ada: http.StatusUnauthorized, gone: http.StatusForbidden} {
+	oldStatus, newStatus := http.StatusUnauthorized, http.StatusForbidden
+	if collision {
+		oldStatus, newStatus = http.StatusForbidden, http.StatusUnauthorized
+	}
+	for email, status := range map[string]int{ada: oldStatus, gone: newStatus} {
 		e.newBrowser().call(http.MethodPost, "/auth/v1/sessions", map[string]any{
 			"email": email, "password": passphrase,
 		}, status, nil)
@@ -300,6 +324,21 @@ func addressLeavesList(t *testing.T) {
 	e.deliver("2", "Release v3", "x")
 	e.sync()
 	e.expect()
+	if collision {
+		b := e.signIn(other)
+		if b == nil {
+			t.Fatal("the other person cannot return")
+		}
+		var me gen.Me
+		b.call(http.MethodGet, "/v1/me", nil, http.StatusOK, &me)
+		if me.Id != holder.Id || me.Email != other {
+			t.Error("the other account changed")
+		}
+		reader.call(http.MethodGet, "/v1/me", nil, http.StatusUnauthorized, nil)
+		if e.signIn(ada) == nil {
+			t.Error("a fresh verified address did not restore access")
+		}
+	}
 }
 
 func TestFirstSignInsAtOnce(t *testing.T) {

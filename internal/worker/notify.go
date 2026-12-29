@@ -22,7 +22,7 @@ const (
 // notify tells every browser of a person about the new mails of one look, in one notification. A
 // push that fails is not repeated, so no mail notifies twice, and it never fails the look.
 func (w *Worker) notify(ctx context.Context, user sqlcgen.GetUserRow, mails []push.Mail) {
-	if w.Push == nil || len(mails) == 0 || !w.Allowed(user.Email) {
+	if w.Push == nil || len(mails) == 0 || !w.Allowed(ctx, user.ID, user.Email) {
 		return
 	}
 	// A shutdown does not cancel it: the mails are stored, so nothing would send it later.

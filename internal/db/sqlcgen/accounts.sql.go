@@ -12,6 +12,35 @@ import (
 	"github.com/google/uuid"
 )
 
+const currentAddress = `-- name: CurrentAddress :one
+SELECT EXISTS (
+    SELECT FROM accounts_go.accounts a
+    LEFT JOIN users u ON u.id = a.id
+    WHERE a.id = $1 AND a.deleted_at IS NULL AND a.email = $2
+      AND NOT EXISTS (
+          SELECT FROM accounts_go.oidc_identities i
+          JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
+          WHERE i.account_id = a.id AND e.email <> a.email
+            AND CASE WHEN u.id IS NULL OR u.issuer = 'accounts-go' THEN i.created_at = a.created_at
+                     ELSE u.issuer = i.issuer AND u.subject = i.subject END
+      )
+)
+`
+
+type CurrentAddressParams struct {
+	ID    uuid.UUID
+	Email string
+}
+
+// An unlinked original identity no longer supplies an address. While linked, its verified
+// address must agree with the account, even when another account holds the new address.
+func (q *Queries) CurrentAddress(ctx context.Context, arg CurrentAddressParams) (bool, error) {
+	row := q.db.QueryRow(ctx, currentAddress, arg.ID, arg.Email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const deleteUser = `-- name: DeleteUser :exec
 DELETE FROM users WHERE id = $1
 `
@@ -91,7 +120,7 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (GetUserRow, error)
 }
 
 const identityAddress = `-- name: IdentityAddress :one
-SELECT e.email AS identity_email, e.updated_at AS identity_updated_at,
+SELECT a.email AS account_email, e.email AS identity_email, e.updated_at AS identity_updated_at,
        (CASE WHEN u.id IS NULL OR u.issuer = 'accounts-go' THEN i.created_at = a.created_at
              ELSE u.issuer = i.issuer AND u.subject = i.subject END)::boolean AS primary_identity
 FROM accounts_go.oidc_identities i
@@ -108,6 +137,7 @@ type IdentityAddressParams struct {
 }
 
 type IdentityAddressRow struct {
+	AccountEmail      string
 	IdentityEmail     *string
 	IdentityUpdatedAt *time.Time
 	PrimaryIdentity   bool
@@ -118,7 +148,12 @@ type IdentityAddressRow struct {
 func (q *Queries) IdentityAddress(ctx context.Context, arg IdentityAddressParams) (IdentityAddressRow, error) {
 	row := q.db.QueryRow(ctx, identityAddress, arg.Issuer, arg.Subject, arg.AccountID)
 	var i IdentityAddressRow
-	err := row.Scan(&i.IdentityEmail, &i.IdentityUpdatedAt, &i.PrimaryIdentity)
+	err := row.Scan(
+		&i.AccountEmail,
+		&i.IdentityEmail,
+		&i.IdentityUpdatedAt,
+		&i.PrimaryIdentity,
+	)
 	return i, err
 }
 

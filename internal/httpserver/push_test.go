@@ -214,7 +214,12 @@ func (c *browser) subscriptions() []gen.PushSubscription {
 // mailbox after its first look.
 func notifying(t *testing.T) (*env, *browser) {
 	t.Helper()
-	e := newEnv(t, options{})
+	return notifyingWith(t, options{})
+}
+
+func notifyingWith(t *testing.T, o options) (*env, *browser) {
+	t.Helper()
+	e := newEnv(t, o)
 	c := e.signIn(ada)
 	c.call(http.MethodPatch, "/v1/me", map[string]any{"locale": "en-US"}, http.StatusOK, nil)
 	c.subscribe("laptop")

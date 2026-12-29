@@ -169,7 +169,7 @@ func New(o Options) (*Service, error) {
 	}}
 	s.config = accounts.Config{
 		Store: s.store, Clock: s.clock, Lifetime: o.SessionTTL,
-		Admit: func(_ context.Context, a accounts.Account) bool { return s.Allowed(a.Email) },
+		Admit: func(ctx context.Context, a accounts.Account) bool { return s.Admitted(ctx, a.ID, a.Email) },
 		Allow: s.allow,
 	}
 	if s.totp, err = totpConfig(o.EncryptionKey); err != nil {
@@ -245,6 +245,15 @@ func (s *Service) Allowed(email string) bool {
 	return email != "" && slices.Contains(s.allowed, db.AddressKey(email))
 }
 
+// Admitted checks both the list and the last verified primary address.
+func (s *Service) Admitted(ctx context.Context, id uuid.UUID, email string) bool {
+	if !s.Allowed(email) {
+		return false
+	}
+	current, err := sqlcgen.New(s.o.Pool).CurrentAddress(ctx, sqlcgen.CurrentAddressParams{ID: id, Email: email})
+	return err == nil && current
+}
+
 func (s *Service) allow(ctx context.Context, _ string) bool {
 	client, ok := ctx.Value(clientKey{}).(string)
 	return ok && s.o.Limit(client)
@@ -288,7 +297,7 @@ func (s *Service) active(r *http.Request) (accounts.Credential, [32]byte, string
 	}
 	value := cookies[0].Value
 	c, csrf, err := s.store.Active(r.Context(), sha256.Sum256([]byte(value)), s.o.Now())
-	if errors.Is(err, accounts.ErrUnauthorized) || (err == nil && !s.Allowed(c.Email)) {
+	if errors.Is(err, accounts.ErrUnauthorized) || (err == nil && !s.Admitted(r.Context(), c.ID, c.Email)) {
 		return accounts.Credential{}, [32]byte{}, "", ErrUnauthenticated
 	}
 	if err != nil {

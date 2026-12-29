@@ -40,7 +40,7 @@ FOR UPDATE OF a;
 -- name: IdentityAddress :one
 -- The original issuer and subject distinguish two links with the same address. Before EnsureUser
 -- or when it had to use the account ID, the original link was created together with the account.
-SELECT e.email AS identity_email, e.updated_at AS identity_updated_at,
+SELECT a.email AS account_email, e.email AS identity_email, e.updated_at AS identity_updated_at,
        (CASE WHEN u.id IS NULL OR u.issuer = 'accounts-go' THEN i.created_at = a.created_at
              ELSE u.issuer = i.issuer AND u.subject = i.subject END)::boolean AS primary_identity
 FROM accounts_go.oidc_identities i
@@ -48,6 +48,22 @@ JOIN accounts_go.accounts a ON a.id = i.account_id
 LEFT JOIN users u ON u.id = a.id
 LEFT JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
 WHERE i.issuer = @issuer AND i.subject = @subject AND i.account_id = @account_id;
+
+-- name: CurrentAddress :one
+-- An unlinked original identity no longer supplies an address. While linked, its verified
+-- address must agree with the account, even when another account holds the new address.
+SELECT EXISTS (
+    SELECT FROM accounts_go.accounts a
+    LEFT JOIN users u ON u.id = a.id
+    WHERE a.id = @id AND a.deleted_at IS NULL AND a.email = @email
+      AND NOT EXISTS (
+          SELECT FROM accounts_go.oidc_identities i
+          JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
+          WHERE i.account_id = a.id AND e.email <> a.email
+            AND CASE WHEN u.id IS NULL OR u.issuer = 'accounts-go' THEN i.created_at = a.created_at
+                     ELSE u.issuer = i.issuer AND u.subject = i.subject END
+      )
+);
 
 -- name: UpdateAccountAddress :exec
 UPDATE accounts_go.accounts SET email = @email, email_key = @email_key, updated_at = now() WHERE id = @id;

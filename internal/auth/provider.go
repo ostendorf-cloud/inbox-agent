@@ -19,6 +19,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/ostendorf-cloud/accounts-go"
 	"golang.org/x/oauth2"
@@ -454,7 +455,7 @@ func (p *provider) login(ctx context.Context, result accounts.OIDCReturn, locale
 	if err != nil {
 		return c, "", "", "", err
 	}
-	if !p.Allowed(c.Email) {
+	if !p.Admitted(ctx, c.ID, c.Email) {
 		return c, "", "", "", accounts.ErrForbidden
 	}
 	if err = p.ensureUser(ctx, c.ID, result.Identity, locale); err != nil {
@@ -491,7 +492,8 @@ func (p *provider) owner(ctx context.Context, result accounts.OIDCReturn) (accou
 
 // reconcile updates an existing account by identity, never by address.
 func (p *provider) reconcile(ctx context.Context, i accounts.Identity, email string, started time.Time) error {
-	return db.InTx(ctx, p.o.Pool, func(q *sqlcgen.Queries) error {
+	err := pgx.BeginFunc(ctx, p.o.Pool, func(tx pgx.Tx) error {
+		q := sqlcgen.New(tx)
 		id, err := q.LockIdentityAccount(ctx, sqlcgen.LockIdentityAccountParams{Issuer: i.Issuer, Subject: i.Subject})
 		if db.IsNoRows(err) {
 			return accounts.ErrUnauthorized
@@ -506,7 +508,7 @@ func (p *provider) reconcile(ctx context.Context, i accounts.Identity, email str
 		if err != nil {
 			return err
 		}
-		if row.IdentityEmail != nil && *row.IdentityEmail == email {
+		if row.IdentityEmail != nil && *row.IdentityEmail == email && (!row.PrimaryIdentity || row.AccountEmail == email) {
 			return nil
 		}
 		// An older attempt that ends late must not bring an old address back.
@@ -515,11 +517,18 @@ func (p *provider) reconcile(ctx context.Context, i accounts.Identity, email str
 		}
 		// The address of a second linked identity is not the one of the account.
 		if row.PrimaryIdentity {
-			err := q.UpdateAccountAddress(ctx, sqlcgen.UpdateAccountAddressParams{ID: id, Email: email, EmailKey: db.AddressKey(email)})
+			// A savepoint lets us keep the verified identity address when the account
+			// address is taken. Only a fresh primary sign-in can resolve the mismatch.
+			err := pgx.BeginFunc(ctx, tx, func(sub pgx.Tx) error {
+				return q.WithTx(sub).UpdateAccountAddress(ctx, sqlcgen.UpdateAccountAddressParams{
+					ID: id, Email: email, EmailKey: db.AddressKey(email),
+				})
+			})
 			if db.IsUniqueViolation(err) {
-				return accounts.ErrConflict
-			}
-			if err != nil {
+				if p.Allowed(email) {
+					return accounts.ErrConflict
+				}
+			} else if err != nil {
 				return err
 			}
 		} else if !p.Allowed(email) {
@@ -529,6 +538,10 @@ func (p *provider) reconcile(ctx context.Context, i accounts.Identity, email str
 			ID: uuid.Must(uuid.NewV7()), Issuer: i.Issuer, Subject: i.Subject, Email: email, At: p.o.Now().UTC(),
 		})
 	})
+	if err != nil {
+		return fmt.Errorf("reconcile the identity address: %w", err)
+	}
+	return nil
 }
 
 // finish ends a link, or turns the repeated sign-in into a challenge for one change.

@@ -309,7 +309,7 @@ func newEnv(t *testing.T, o options) *env {
 		}
 	}
 	e.worker = worker.New(worker.Options{
-		Push: sender, Allowed: e.auth.Allowed,
+		Push: sender, Allowed: e.auth.Admitted,
 		Pool: e.app, Cipher: cipher, Dialer: dialer, Triage: model, Logger: logger, Metrics: counters,
 		Now: e.clock.Now, SyncInterval: 15 * time.Minute, DailyMessages: o.daily, AutomaticLimit: o.limit,
 	})
