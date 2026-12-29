@@ -70,6 +70,7 @@ type Server struct {
 	folders   []string
 	refusal   imap.ResponseCode
 	onLogin   func()
+	onMove    func()
 	afterMove atomic.Bool
 	moves     int // Moves left before the connection drops, 0 for no drop.
 	fetches   int // The same for fetches.
@@ -113,6 +114,13 @@ func (s *Server) OnLogin(f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.onLogin = f
+}
+
+// OnMove runs f after the next move and before the server acknowledges it.
+func (s *Server) OnMove(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onMove = f
 }
 
 // DropAtMove cuts the connection instead of the n-th MOVE from now, once.
@@ -341,6 +349,13 @@ func (s *session) Move(w *imapserver.MoveWriter, numSet imap.NumSet, dest string
 		return &imap.Error{Type: imap.StatusResponseTypeNo, Text: "moves are refused"}
 	}
 	err := s.UserSession.Move(w, numSet, dest)
+	s.stub.mu.Lock()
+	hook := s.stub.onMove
+	s.stub.onMove = nil
+	s.stub.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	if err == nil && s.stub.afterMove.Swap(false) {
 		return s.conn.NetConn().Close()
 	}
