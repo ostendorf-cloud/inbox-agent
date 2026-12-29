@@ -78,12 +78,21 @@ async function verify() {
     sending.value = false
   }
 }
+// Replacing the snapshot also replaces the commands behind an open form.
+let deferred = false
+function deferRefresh() {
+  if (!state.selected && !state.pending && !state.result.secret && !state.result.codes) return false
+  deferred = true
+  return true
+}
 async function checkDeletion() {
   const snapshot = state.snapshot
-  if (!snapshot?.deletion || state.pending) return
+  if (!snapshot?.deletion || deferRefresh()) return
   try {
     const { data } = await accountClient(config).GET('/v1/accounts/current/deletion')
-    if (data && state.snapshot === snapshot) state.snapshot = { ...snapshot, deletion: data }
+    if (!data || deferRefresh() || state.snapshot !== snapshot) return
+    state.snapshot = { ...snapshot, deletion: data }
+    notice.value = undefined
   } catch {
     notice.value = 'error'
   }
@@ -112,6 +121,15 @@ const state = useAccounts(
   undefined,
   resumed,
   () => language.value,
+)
+
+watch(
+  () => Boolean(state.selected || state.pending || state.result.secret || state.result.codes),
+  (busy) => {
+    if (busy || !deferred) return
+    deferred = false
+    void checkDeletion()
+  },
 )
 
 // The view also drops the account while it reads again, so the API says whether the session ended.
