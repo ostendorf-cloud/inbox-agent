@@ -295,7 +295,7 @@ func (w *Worker) clean(ctx context.Context, j job, box sqlcgen.Mailbox, c sqlcge
 	if int64(inbox.UIDValidity) != c.UidValidity {
 		return errScanNeeded
 	}
-	r := &sortBatch{w: w, box: box, cleanup: true, s: session, source: "INBOX", release: sqlcgen.ReleaseSortParams{ID: c.ID}}
+	r := &sortBatch{w: w, box: box, cleanup: true, s: session, source: "INBOX", release: sqlcgen.ReleaseSortParams{ID: c.ID, UidValidity: c.UidValidity}}
 	if c.Sorted && c.Emptied {
 		if !session.MoveSupported() {
 			return mailbox.ErrMoveMissing

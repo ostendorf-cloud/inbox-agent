@@ -325,8 +325,12 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 			if !r.cleanup {
 				return nil
 			}
-			if _, err := r.s.SelectInbox(false); err != nil {
+			inbox, err := r.s.SelectInbox(false)
+			if err != nil {
 				return err
+			}
+			if int64(inbox.UIDValidity) != r.release.UidValidity {
+				return errScanNeeded
 			}
 			continue
 		}

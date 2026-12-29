@@ -75,6 +75,7 @@ type Server struct {
 	refusal   imap.ResponseCode
 	onLogin   func()
 	onMove    func()
+	onSelect  map[string]func()
 	afterMove atomic.Bool
 	moves     int // Moves left before the connection drops, 0 for no drop.
 	fetches   int // The same for fetches.
@@ -118,6 +119,31 @@ func (s *Server) OnLogin(f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.onLogin = f
+}
+
+// OnSelect runs f after the next successful selection of folder.
+func (s *Server) OnSelect(folder string, f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.onSelect == nil {
+		s.onSelect = make(map[string]func())
+	}
+	s.onSelect[folder] = f
+}
+
+func (s *session) Select(name string, options *imap.SelectOptions) (*imap.SelectData, error) {
+	data, err := s.UserSession.Select(name, options)
+	if err != nil {
+		return nil, err
+	}
+	s.stub.mu.Lock()
+	hook := s.stub.onSelect[name]
+	delete(s.stub.onSelect, name)
+	s.stub.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return data, nil
 }
 
 // OnMove runs f after the next move and before the server acknowledges it.

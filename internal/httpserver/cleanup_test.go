@@ -627,3 +627,39 @@ func TestSortedCleanupUIDValidity(t *testing.T) {
 		t.Fatalf("stale cleanup %+v", last)
 	}
 }
+
+func TestSortedCleanupRetryUIDValidity(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	ids := e.old(news, 5, 30)
+	c, box := ready(t, e)
+	c.call(http.MethodPatch, "/v1/mailboxes/"+box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+	preview := c.preview(box, map[string]any{"kind": "archive", "sender_id": c.senders(box)[news].Id, "preview_services": true})
+	folder := (*preview.Destinations)[0].Folder
+	c.start(preview)
+	e.mail.DropAtMove(1)
+	e.cleanAll()
+	other := e.session()
+	if _, err := other.SelectInbox(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Move(ids[:1], folder); err != nil {
+		t.Fatal(err)
+	}
+	e.mail.OnSelect(folder, func() {
+		if err := e.mail.ResetInbox(); err != nil {
+			t.Error(err)
+			return
+		}
+		for range ids {
+			if _, err := e.mail.Append(mailstub.Inbox, []byte("Subject: Replacement\r\n\r\nText"), e.clock.Now()); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+	e.clock.Advance(5 * time.Minute)
+	e.cleanAll()
+	if last := c.last(box); deref(last.ErrorCode) != "scan_needed" || e.mail.Count(mailstub.Inbox) != 5 || e.mail.Count(folder) != 1 {
+		t.Fatalf("retry code %q, inbox %d, destination %d", deref(last.ErrorCode), e.mail.Count(mailstub.Inbox), e.mail.Count(folder))
+	}
+}
