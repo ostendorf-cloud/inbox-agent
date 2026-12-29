@@ -19,8 +19,8 @@ import (
 
 func complete() map[string]string {
 	return map[string]string{ //nolint:gosec // Made up values.
-		"INBOX_AGENT_DATABASE_URL": "postgres://u:hunter2@db/x", "INBOX_AGENT_PUBLIC_URL": "https://api.example.com/",
-		"INBOX_AGENT_APP_URL": "https://app.example.com", "INBOX_AGENT_OIDC_ISSUER": "https://id.example.com/realms/x",
+		"INBOX_AGENT_DATABASE_URL": "postgres://u:hunter2@db/x",
+		"INBOX_AGENT_APP_URL":      "https://app.example.com/", "INBOX_AGENT_OIDC_ISSUER": "https://id.example.com/realms/x",
 		"INBOX_AGENT_OIDC_CLIENT_ID": "inbox-agent", "INBOX_AGENT_OIDC_CLIENT_SECRET": "s3cret",
 		"INBOX_AGENT_ALLOWED_EMAILS": " a@example.com, b@example.com ", "INBOX_AGENT_SECRETS_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
 	}
@@ -36,13 +36,13 @@ func TestLoadService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.PublicURL != "https://api.example.com" || got.InsecureCookies {
-		t.Errorf("public URL = %q, insecure %v", got.PublicURL, got.InsecureCookies)
+	if got.AppURL != "https://app.example.com" {
+		t.Errorf("app URL = %q", got.AppURL)
 	}
 	if diff := cmp.Diff([]string{"a@example.com", "b@example.com"}, got.AllowedEmails); diff != "" {
 		t.Errorf("emails:\n%s", diff)
 	}
-	if diff := cmp.Diff([]string{"api.example.com"}, got.AllowedHosts); diff != "" {
+	if diff := cmp.Diff([]string{"app.example.com"}, got.AllowedHosts); diff != "" {
 		t.Errorf("hosts:\n%s", diff)
 	}
 	if printed := fmt.Sprintf("%v %+v", got, got.Database); strings.Contains(printed, "hunter2") || strings.Contains(printed, "s3cret") {
@@ -69,7 +69,10 @@ func TestLoadServiceRefuses(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]map[string]string{
 		"INBOX_AGENT_DATABASE_URL":           {"INBOX_AGENT_DATABASE_URL": ""},
-		"INBOX_AGENT_PUBLIC_URL":             {"INBOX_AGENT_PUBLIC_URL": "http://api.example.com"},
+		"INBOX_AGENT_PUBLIC_URL":             {"INBOX_AGENT_PUBLIC_URL": "https://api.example.com"},
+		"app and the API share one address":  {"INBOX_AGENT_PUBLIC_URL": "https://api.example.com"},
+		"needs https, except on a loopback":  {"INBOX_AGENT_APP_URL": "http://app.example.com"},
+		"INBOX_AGENT_OIDC_NAME":              {"INBOX_AGENT_OIDC_NAME": strings.Repeat("x", 61)},
 		"INBOX_AGENT_APP_URL":                {"INBOX_AGENT_APP_URL": "https://app.example.com/mail"},
 		"INBOX_AGENT_OIDC_ISSUER":            {"INBOX_AGENT_OIDC_ISSUER": "http://id.example.com"},
 		"INBOX_AGENT_ALLOWED_EMAILS":         {"INBOX_AGENT_ALLOWED_EMAILS": " , "},
@@ -85,10 +88,16 @@ func TestLoadServiceRefuses(t *testing.T) {
 		}
 	}
 	local := complete()
-	local["INBOX_AGENT_PUBLIC_URL"], local["INBOX_AGENT_APP_URL"] = "http://localhost:8080", "http://127.0.0.1:3000"
+	local["INBOX_AGENT_APP_URL"] = "http://localhost:3000"
 	local["INBOX_AGENT_OIDC_ISSUER"] = "http://oidc-stub:8090"
-	if got, err := load(local); err != nil || !got.InsecureCookies {
+	if _, err := load(local); err != nil {
 		t.Errorf("loopback: %v", err)
+	}
+	// The old name still works with the value that is right now.
+	same := complete()
+	same["INBOX_AGENT_PUBLIC_URL"] = "https://app.example.com"
+	if _, err := load(same); err != nil {
+		t.Errorf("the same address twice: %v", err)
 	}
 }
 

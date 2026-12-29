@@ -55,8 +55,9 @@ func Connect(ctx context.Context, url string, opts ...Option) (*pgxpool.Pool, er
 	return pool, nil
 }
 
-// Migrate applies every migration that is not applied yet. Two processes
-// that migrate at once take turns through an advisory lock.
+// Migrate applies every migration that is not applied yet and then imports the accounts once. Two
+// processes that migrate at once take turns through an advisory lock. The migrations only add, so
+// a server of the previous version keeps working until the import, which refuses to run beside it.
 func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Option) error {
 	var wait dbwait.Wait
 	for _, o := range opts {
@@ -78,7 +79,7 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 	if err != nil {
 		return fmt.Errorf("open embedded migrations: %w", err)
 	}
-	// Serialize both migration histories. The base migration grants access to
+	// Serialize the migration histories and the import. The base migration grants access to
 	// all existing tables, so run it before creating any library tables.
 	guard, err := conn.Conn(ctx)
 	if err != nil {
@@ -86,6 +87,11 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 	}
 	defer func() { _ = guard.Close() }()
 	if _, err = guard.ExecContext(ctx, "SELECT pg_advisory_lock(681403718)"); err != nil {
+		return err
+	}
+	// A database without the first table was never served, so no server can write to it.
+	var fresh bool
+	if err = guard.QueryRowContext(ctx, "SELECT to_regclass('public.users') IS NULL").Scan(&fresh); err != nil {
 		return err
 	}
 	if err = applyUntil(ctx, conn, files, logger, 20261225195500); err != nil {
@@ -106,7 +112,13 @@ func Migrate(ctx context.Context, url string, logger *slog.Logger, opts ...Optio
 	if migrationErr != nil {
 		return migrationErr
 	}
-	return applyMigrations(ctx, conn, files, logger)
+	if err = AccountStorage.Migrate(ctx, pool); err != nil {
+		return fmt.Errorf("migrate the account storage: %w", err)
+	}
+	if err = applyMigrations(ctx, conn, files, logger); err != nil {
+		return err
+	}
+	return importAccounts(ctx, pool, fresh, logger)
 }
 
 // applyMigrations applies every migration in files that conn does not have yet.

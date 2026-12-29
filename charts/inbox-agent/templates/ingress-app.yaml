@@ -25,6 +25,16 @@ spec:
     - host: {{ required "set app.ingressHost" .Values.app.ingressHost | quote }}
       http:
         paths:
+          {{- /* The API answers on the address of the app. */}}
+          {{- range list "/v1" "/auth" }}
+          - path: {{ . }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "inbox-agent.componentName" (dict "root" $ "component" "api") }}
+                port:
+                  name: http
+          {{- end }}
           - path: {{ .Values.app.ingressPath | quote }}
             pathType: Prefix
             backend:

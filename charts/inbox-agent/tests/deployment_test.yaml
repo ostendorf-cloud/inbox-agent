@@ -141,11 +141,36 @@ tests:
           path: spec.template.spec.containers[0].volumeMounts
           value: [{ name: mail-ca, mountPath: /etc/inbox-agent/mail-ca, readOnly: true }]
 
-  - it: takes the addresses from the hosts
-    set: { publicUrl: "", appUrl: "", api.ingressHost: api.example.com, app.ingressHost: app.example.com }
+  - it: takes the address from the host
+    set: { appUrl: "", app.ingressHost: app.example.com }
     asserts:
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_PUBLIC_URL, value: "https://api.example.com" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_PUBLIC_URL }, any: true }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_APP_URL, value: "https://app.example.com" } }
+
+  - it: names the provider of the sign-in
+    set: { api.oidcName: Example ID }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_OIDC_NAME, value: Example ID } }
+
+  - it: accepts the old address of the API when it is the one of the app
+    set: { publicUrl: "https://app.example.com/", appUrl: "https://app.example.com" }
+    asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_APP_URL, value: "https://app.example.com" } }
+
+  - it: refuses another address of the API
+    set: { publicUrl: "https://api.example.com", appUrl: "https://app.example.com" }
+    asserts:
+      - failedTemplate: { errorMessage: "remove publicUrl: the API answers on the address of the web app, below /v1 and /auth" }
+
+  - it: refuses the old ingress of the API
+    set: { api.ingressEnabled: true, api.ingressHost: api.example.com }
+    asserts:
+      - failedTemplate: { errorMessage: "remove api.ingressEnabled and api.httpRouteEnabled: the Ingress or HTTPRoute of the app sends /v1 and /auth to the API" }
+
+  - it: refuses the old route of the API
+    set: { api.httpRouteEnabled: true, api.ingressHost: api.example.com, api.httpRouteParentRefs: [{ name: gateway }] }
+    asserts:
+      - failedTemplate: { errorMessage: "remove api.ingressEnabled and api.httpRouteEnabled: the Ingress or HTTPRoute of the app sends /v1 and /auth to the API" }
 
   - it: keeps the provider location as display text
     set: { api.aiBaseUrl: "https://llm.example.com/v1", api.aiModel: demo, modelProvider.country: "Germany or Finland" }

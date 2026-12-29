@@ -12,11 +12,7 @@ additionalLabels: {}
 # -- Annotations added to the metadata of every resource and of the pods. An annotation of the pod or resource wins on the same key.
 additionalAnnotations: {}
 
-# The two addresses. They must be on the same site, because the session cookie is `SameSite=Lax`.
-
-# -- Address of the API as browsers reach it (`INBOX_AGENT_PUBLIC_URL`), with `https`. Empty means `https://` plus `api.ingressHost`.
-publicUrl: ""
-# -- Address of the web app (`INBOX_AGENT_APP_URL`), with `https`. Empty means `https://` plus `app.ingressHost`.
+# -- Address of the web app (`INBOX_AGENT_APP_URL`), with `https`. Empty means `https://` plus `app.ingressHost`. The API answers below `/v1` and `/auth` of the same address.
 appUrl: ""
 
 # -- Create the NetworkPolicies. They limit what reaches the pods and what the pods reach. A NetworkPolicy knows addresses, not host names, and it sees the port of the pod: a Service whose port differs from its pod port needs `networkPolicyExtraEgress`.
@@ -176,35 +172,17 @@ api:
   # -- Annotations of the ServiceAccount.
   serviceAccountAnnotations: {}
 
-  # -- Create an Ingress. It needs `api.ingressHost`.
-  ingressEnabled: false
-  # -- Class of the Ingress. Empty uses the default class of the cluster.
-  ingressClassName: ""
-  # -- Host name of the Ingress and the HTTPRoute.
-  ingressHost: ""
-  # -- Path of the Ingress and the HTTPRoute.
-  ingressPath: "/"
-  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
-  ingressAnnotations: {}
-  # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
-  ingressTlsSecret: ""
-
-  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `api.ingressHost`.
-  httpRouteEnabled: false
-  # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
-  httpRouteParentRefs: []
-  # -- Annotations of the HTTPRoute.
-  httpRouteAnnotations: {}
-
   # -- Log level of the server and the migration: `debug`, `info`, `warn` or `error` (`INBOX_AGENT_LOG_LEVEL`).
   logLevel: "info"
   # -- Seconds the server waits between failing `/readyz` and closing the listener (`INBOX_AGENT_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop.
   shutdownDrainSeconds: 5
-  # -- Host names the API answers to besides the one of `publicUrl` (`INBOX_AGENT_ALLOWED_HOSTS`).
+  # -- Host names the API answers to besides the one of `appUrl` (`INBOX_AGENT_ALLOWED_HOSTS`).
   allowedHosts: []
   # -- Issuer of the OpenID Connect provider, with `https` (`INBOX_AGENT_OIDC_ISSUER`). Required.
   oidcIssuer: ""
-  # -- Client ID at the provider (`INBOX_AGENT_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`.
+  # -- Name of the provider on the sign-in page, for example `Example ID` (`INBOX_AGENT_OIDC_NAME`). Empty shows `OpenID Connect`.
+  oidcName: ""
+  # -- Client ID at the provider (`INBOX_AGENT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/auth/v1/oidc/openid/callback`.
   oidcClientId: ""
   # -- E-mail addresses that may sign in (`INBOX_AGENT_ALLOWED_EMAILS`). Required.
   allowedEmails: []
@@ -320,7 +298,7 @@ app:
   # -- Annotations of the ServiceAccount.
   serviceAccountAnnotations: {}
 
-  # -- Create an Ingress. It needs `app.ingressHost`.
+  # -- Create an Ingress. It sends `/v1` and `/auth` to the API and needs `app.ingressHost`.
   ingressEnabled: false
   # -- Class of the Ingress. Empty uses the default class of the cluster.
   ingressClassName: ""
@@ -328,12 +306,12 @@ app:
   ingressHost: ""
   # -- Path of the Ingress and the HTTPRoute.
   ingressPath: "/"
-  # -- Annotations of the Ingress, for example the ones of the certificate issuer.
+  # -- Annotations of the Ingress, for example the ones of the certificate issuer. A profile picture has up to 5 MiB: ingress-nginx needs `nginx.ingress.kubernetes.io/proxy-body-size: 6m`.
   ingressAnnotations: {}
   # -- Name of the Secret with the TLS certificate. Empty creates no TLS section.
   ingressTlsSecret: ""
 
-  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `app.ingressHost`.
+  # -- Create a Gateway API HTTPRoute. The chart does not create the Gateway. It sends `/v1` and `/auth` to the API and needs `app.ingressHost`.
   httpRouteEnabled: false
   # -- Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`.
   httpRouteParentRefs: []

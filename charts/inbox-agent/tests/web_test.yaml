@@ -20,7 +20,7 @@ tests:
     asserts:
       - equal: { path: metadata.name, value: inbox-agent-app }
       - equal: { path: 'spec.template.spec.containers[0].image', value: "ghcr.io/ostendorf-cloud/inbox-agent-web:9.9.9" }
-      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL, value: "https://api.example.com" } }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: STATIC_SERVER_VAR_API_URL }, any: true }
 
   - it: links the imprint and the privacy policy only when set
     template: templates/deployment-app.yaml

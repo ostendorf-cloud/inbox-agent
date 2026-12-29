@@ -260,7 +260,7 @@ export function findFixedText(file: string, source: string): Finding[] {
 
 // Strip individual identifiers so prose beside a link or command still gets checked.
 const technical =
-  /(?:https?|oci):\/\/[^\s<>"']+|[\w.+-]+@[\w.-]+\.[a-z]+|@[\w-]+\/[\w./-]+|`inbox-agent(?:\s+[^`\n]*)?`|\binbox-agent_locale\b/g
+  /(?:https?|oci):\/\/[^\s<>"']+|[\w.+-]+@[\w.-]+\.[a-z]+|@[\w-]+\/[\w./-]+|`inbox-agent(?:\s+[^`\n]*)?`/g
 export const developerSetup =
   /\b(?:mise\b|task\b|git\s+clone|(?:docker|podman)\s+compose|compose=)|--build\b|\bfrom\s+(?:the\s+)?source\b|\b(?:aus (?:dem )?Quell(?:code|text)|aus (?:den )?Quellen|Quell(?:code|text) (?:bauen|kompilieren))\b/i
 

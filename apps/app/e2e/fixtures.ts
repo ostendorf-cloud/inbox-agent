@@ -3,10 +3,21 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test as base, type BrowserContext, type Page } from '@playwright/test'
 
-export const apiOrigin = process.env.E2E_API_URL!
+// The API answers on the address of the app.
+export const apiOrigin = process.env.E2E_APP_ORIGIN!
 
 export function signIn(context: BrowserContext) {
-  return context.addCookies([{ name: 'mock_session', value: '1', url: apiOrigin }])
+  return context.addCookies([
+    { name: 'mock_session', value: '1', url: apiOrigin, httpOnly: true },
+    { name: 'inbox_agent_csrf', value: 'token', url: apiOrigin },
+  ])
+}
+
+/** Stands in for the page of the provider, which sends the browser back at once. */
+export function provider(context: BrowserContext) {
+  return context.route('https://id.example.com/**', (route) =>
+    route.fulfill({ status: 303, headers: { Location: `${apiOrigin}/account/return` } }),
+  )
 }
 
 // Every test starts from the same data, and fails on a console error or an error of the page. A

@@ -2,6 +2,7 @@
 
 import { useQueryCache } from '@pinia/colada'
 import { defineStore } from 'pinia'
+import { accountClient } from '#ui/accounts'
 import { ref } from 'vue'
 import { ApiError, type Me } from '@inbox-agent/api-client'
 
@@ -38,23 +39,55 @@ export const useSessionStore = defineStore('session', () => {
     me.value = value
   }
 
-  /** Forgets the session and the data that was read with it. */
-  function clear() {
-    me.value = null
+  function clearCache() {
     const cache = useQueryCache()
     for (const entry of cache.getEntries()) cache.remove(entry)
   }
 
+  /** Forgets the session and the data that was read with it. */
+  function clear() {
+    me.value = null
+    clearCache()
+  }
+
+  /** Forgets who is signed in, so that the next page asks the API. */
+  function forget() {
+    clear()
+    loaded.value = false
+  }
+
+  /**
+   * Asks the API again. When the person is another one or gone, the data of the one before goes, and
+   * so do the notifications of this browser.
+   */
+  async function refresh(): Promise<Me | null> {
+    const before = me.value?.id
+    const next = await read()
+    if (before && next?.id !== before) {
+      clearCache()
+      await endSubscription()
+    }
+    return next
+  }
+
+  /** The API said that the session is over. */
+  async function expire() {
+    clear()
+    await endSubscription()
+  }
+
   /**
    * Stops the notifications of this browser, ends the session on the server, then forgets it. Throws
-   * when the server does not answer. An expired session leaves the notifications on.
+   * when the server does not answer.
    */
   async function signOut() {
-    const { $api } = useNuxtApp()
+    const { $accounts } = useNuxtApp()
     await forgetThisBrowser()
-    await $api.POST('/v1/auth/logout')
+    await accountClient($accounts).DELETE('/v1/sessions/current', {
+      params: { header: { Origin: location.origin } },
+    })
     clear()
   }
 
-  return { me, load, set, clear, signOut }
+  return { me, load, set, clear, forget, refresh, expire, signOut }
 })

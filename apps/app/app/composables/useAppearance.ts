@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { storeLocale } from '#ui/locale'
+
 /** The language and the color mode of the person, for the places that offer them. */
 export const colorModes = ['light', 'dark', 'system'] as const
 export type ColorMode = (typeof colorModes)[number]
@@ -13,6 +15,7 @@ export function useAppearance() {
 
   /** The account keeps the language of a signed-in person, on every device. */
   async function change(code: typeof locale.value) {
+    storeLocale(code)
     await setLocale(code)
     if (!session.me || session.me.locale === code) return
     try {

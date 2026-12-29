@@ -20,6 +20,17 @@ spec:
   hostnames:
     - {{ required "set app.ingressHost" .Values.app.ingressHost | quote }}
   rules:
+    # The API answers on the address of the app.
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /v1
+        - path:
+            type: PathPrefix
+            value: /auth
+      backendRefs:
+        - name: {{ include "inbox-agent.componentName" (dict "root" . "component" "api") }}
+          port: {{ .Values.api.servicePort }}
     - matches:
         - path:
             type: PathPrefix

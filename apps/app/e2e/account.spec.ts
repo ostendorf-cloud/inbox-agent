@@ -1,26 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { apiOrigin, expect, expectAccessible, signIn, test } from './fixtures.ts'
-
-for (const [locale, title, button, imprint] of [
-  ['en-US', 'Sign in', 'Sign in', /Imprint/],
-  ['de-DE', 'Anmelden', 'Anmelden', /Impressum/],
-] as const) {
-  test(`a person without a session signs in, in ${locale}`, async ({ page }) => {
-    await page.goto(`/${locale}`)
-    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in$`))
-    await expect(page).toHaveTitle(/Inbox Agent/)
-    await expect(page.getByText('Inbox Agent', { exact: true })).toBeVisible()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
-    await expect(page.getByRole('link', { name: imprint })).toHaveAttribute(
-      'href',
-      'https://example.com/imprint',
-    )
-    await expectAccessible(page)
-    await page.getByRole('link', { name: button, exact: true }).click()
-    await expect(page).toHaveURL(new RegExp(`/${locale}/days/`))
-  })
-}
+import { apiOrigin, expect, expectAccessible, provider, signIn, test } from './fixtures.ts'
 
 test.describe('signed in', () => {
   test.beforeEach(async ({ context }) => {
@@ -104,27 +84,12 @@ test.describe('signed in', () => {
       )
       .toEqual([{ time_zone: 'America/New_York' }, { locale: 'de-DE' }])
   })
-
-  test('sign out ends the session', async ({ page }) => {
-    await page.goto('/en-US/settings')
-    await page.getByRole('button', { name: /Alex Example/ }).click()
-    await page.getByRole('menuitem', { name: 'Sign out' }).click()
-    await expect(page).toHaveURL(/\/en-US\/sign-in$/)
-  })
-
-  test('deleting the account asks first and leads to the sign-in', async ({ page, request }) => {
-    await page.goto('/en-US/settings')
-    await page.getByRole('button', { name: 'Delete account' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete account' }).click()
-    await expect(page).toHaveURL(/\/en-US\/sign-in$/)
-    const sent = (await (await request.get(`${apiOrigin}/__mock/calls`)).json()) as { method: string }[]
-    expect(sent.map((call) => call.method)).toEqual(['DELETE'])
-  })
 })
 
 for (const locale of ['en-US', 'de-DE']) {
   for (const links of ['both', 'one', 'none']) {
-    test(`@footer ${locale} legal links (${links})`, async ({ page }) => {
+    test(`@footer ${locale} legal links (${links})`, async ({ page, context }) => {
+      await provider(context)
       const german = locale === 'de-DE'
       const release = page.getByRole('link', {
         name: german ? 'Versionshinweise für Inbox Agent v1.2.3' : 'Release notes for Inbox Agent v1.2.3',
@@ -153,7 +118,6 @@ for (const locale of ['en-US', 'de-DE']) {
       await page.route('**/config.json', (route) =>
         route.fulfill({
           json: {
-            api_url: apiOrigin,
             imprint_url: links === 'none' ? null : 'https://example.com/imprint',
             privacy_url: links === 'both' ? 'https://example.com/privacy' : null,
           },
@@ -162,7 +126,13 @@ for (const locale of ['en-US', 'de-DE']) {
       await page.goto(`/${locale}`)
       await expect(page).toHaveURL(/sign-in$/)
       await checkFooter()
-      await page.getByRole('link', { name: german ? 'Anmelden' : 'Sign in', exact: true }).click()
+      await page
+        .getByRole('button', { name: german ? 'Anmelden mit Example ID' : 'Sign in with Example ID' })
+        .click()
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: german ? 'Anmelden mit' : 'Sign in with' })
+        .click()
       await expect(page).toHaveURL(/days\//)
       await checkFooter()
     })

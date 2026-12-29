@@ -467,7 +467,7 @@ func TestNotificationsAfterTheSignInAndTheAllowList(t *testing.T) {
 	e.sync()
 	e.expect("Sender Person / Release v2")
 
-	if _, err := e.admin.Exec(t.Context(), "UPDATE users SET email = 'gone@example.com'"); err != nil {
+	if _, err := e.admin.Exec(t.Context(), "UPDATE accounts_go.accounts SET email = 'gone@example.com', email_key = 'gone@example.com'"); err != nil {
 		t.Fatal(err)
 	}
 	e.deliver("2", "Release v3", "x")
@@ -573,7 +573,7 @@ func TestPushSubscriptions(t *testing.T) {
 		}
 	}
 
-	c.call(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	c.deleteAccount()
 	// Only the one of the other person is left.
 	if n := e.count("SELECT count(*) FROM push_subscriptions"); n != 1 {
 		t.Errorf("%d rows after the account was deleted", n)

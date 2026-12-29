@@ -101,7 +101,7 @@ test('signing out removes the entry of this browser before the logout', async ({
   const made = (await calls(request)).map((call) => `${call.method} ${call.path}`)
   const deleted = made.findIndex((call) => call.startsWith('DELETE /v1/push-subscriptions/'))
   expect(deleted).toBeGreaterThan(-1)
-  expect(made.indexOf('POST /v1/auth/logout')).toBeGreaterThan(deleted)
+  expect(made.indexOf('DELETE /auth/v1/sessions/current')).toBeGreaterThan(deleted)
   expect(await subscribed(page)).toBeNull()
 })
 
@@ -137,7 +137,7 @@ test('the rule dialog offers the switch only for keep', async ({ page, request }
 test('without a key there is no card and no switch', async ({ page, request }) => {
   await request.post(`${apiOrigin}/__mock/reset`)
   await page.goto('/en-US/settings')
-  await expect(page.getByRole('heading', { name: 'Delete account' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Notifications' })).toHaveCount(0)
   await page.goto('/en-US/rules')
   await page.getByRole('button', { name: 'New rule' }).click()

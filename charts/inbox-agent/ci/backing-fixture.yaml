@@ -70,7 +70,7 @@ spec:
         - name: STUB_BROWSER_URL
           value: http://oidc-stub.inbox-agent-backing:8090
         - name: STUB_REDIRECT_URLS
-          value: http://localhost:8080/v1/auth/callback
+          value: http://localhost:3000/auth/v1/oidc/openid/callback
       ports:
         - containerPort: 8090
       readinessProbe:

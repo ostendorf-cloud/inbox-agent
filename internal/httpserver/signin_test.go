@@ -3,92 +3,91 @@
 package httpserver_test
 
 import (
-	"maps"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 )
 
-// start begins a sign-in and goes to the provider. It returns the address of the callback and the
-// cookies of the browser.
-func (e *env) start() (string, []*http.Cookie) {
-	e.t.Helper()
-	start := e.do(httptest.NewRequestWithContext(e.t.Context(), http.MethodGet, apiURL+"/v1/auth/login", nil))
-	request, err := http.NewRequestWithContext(e.t.Context(), http.MethodGet, start.Header().Get("Location"), nil)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	answer, err := noFollow.Do(request)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	_ = answer.Body.Close()
-	return answer.Header.Get("Location"), start.Result().Cookies()
-}
+const loginPath = "/sessions/oidc/start"
 
-func (e *env) callback(address string, cookies []*http.Cookie) *httptest.ResponseRecorder {
-	r := httptest.NewRequestWithContext(e.t.Context(), http.MethodGet, address, nil)
-	for _, c := range cookies {
-		r.AddCookie(c)
-	}
-	return e.do(r)
+// code reads the stable name of an error.
+func code(w *httptest.ResponseRecorder) string {
+	var out struct{ Code string }
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return out.Code
 }
 
 func TestSignInRefusals(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
-	good := map[string]any{"sub": "s", "email": ada, "email_verified": true}
-	with := func(key string, value any) map[string]any {
-		out := maps.Clone(good)
-		out[key] = value
-		return out
-	}
 	for _, tc := range []struct {
 		name   string
-		claims map[string]any
-		tamper func(string, []*http.Cookie) (string, []*http.Cookie)
+		change map[string]any
+		tamper func(*browser, string) string
+		status int
 		want   string
 	}{
-		{"an address off the list", with("email", "mallory@example.com"), nil, "not_allowed"},
-		{"an unverified address", with("email_verified", false), nil, "not_allowed"},
-		{"a wrong nonce", with("nonce", "another"), nil, "failed"},
-		{"a blank subject", with("sub", " \t"), nil, "failed"},
-		{"a wrong state", good, func(address string, cookies []*http.Cookie) (string, []*http.Cookie) {
+		{"an address off the list", map[string]any{"email": "mallory@example.com"}, nil, 403, "oidc_refused"},
+		{"an unverified address", map[string]any{"email_verified": false}, nil, 403, "oidc_refused"},
+		{"no word about the address", map[string]any{"email_verified": nil}, nil, 403, "oidc_refused"},
+		{"a wrong nonce", map[string]any{"nonce": "another"}, nil, 502, "oidc_failed"},
+		{"another audience", map[string]any{"aud": "another"}, nil, 502, "oidc_failed"},
+		{"another issuer", map[string]any{"iss": "https://evil.example.net"}, nil, 502, "oidc_failed"},
+		{"another authorized party", map[string]any{"azp": "another"}, nil, 502, "oidc_failed"},
+		{"an old token", map[string]any{"exp": 1}, nil, 502, "oidc_failed"},
+		{"a blank subject", map[string]any{"sub": " \t"}, nil, 502, "oidc_failed"},
+		{"a refusal at the provider", nil, func(_ *browser, address string) string {
 			u, _ := url.Parse(address)
-			q := u.Query()
-			q.Set("state", "another")
-			u.RawQuery = q.Encode()
-			return u.String(), cookies
-		}, "failed"},
-		{"another browser", good, func(address string, _ []*http.Cookie) (string, []*http.Cookie) { return address, nil }, "failed"},
+			return appURL + u.Path + "?" + url.Values{"state": {u.Query().Get("state")}, "error": {"access_denied"}}.Encode()
+		}, 403, "oidc_refused"},
+		{"a wrong state", nil, func(_ *browser, address string) string {
+			return strings.Replace(address, "state=", "state=x", 1)
+		}, 410, "oidc_stale"},
+		{"another browser", nil, func(c *browser, address string) string { c.cookies = nil; return address }, 410, "oidc_stale"},
 	} {
-		e.oidc.SetClaims(tc.claims)
-		address, cookies := e.start()
+		claims := e.claims(ada)
+		for k, v := range tc.change {
+			claims[k] = v
+		}
+		e.oidc.SetClaims(claims)
+		c := e.newBrowser()
+		attempt, address := c.begin(loginPath, nil)
 		if tc.tamper != nil {
-			address, cookies = tc.tamper(address, cookies)
+			address = tc.tamper(c, address)
 		}
-		w := e.callback(address, cookies)
-		if got := w.Header().Get("Location"); got != appURL+"/en-US/sign-in?error="+tc.want {
-			t.Errorf("%s: redirect %q", tc.name, got)
+		c.callback(address)
+		w := c.redeem(attempt)
+		if w.Code != tc.status || code(w) != tc.want {
+			t.Errorf("%s: %d %s", tc.name, w.Code, w.Body)
 		}
-		for _, c := range w.Result().Cookies() {
-			if c.MaxAge > 0 {
-				t.Errorf("%s: the cookie %s is set", tc.name, c.Name)
-			}
+		if c.cookie("_session") != "" {
+			t.Errorf("%s: a session is set", tc.name)
 		}
 	}
-	if n := e.count("SELECT (SELECT count(*) FROM web_sessions) + (SELECT count(*) FROM users)"); n != 0 {
+	if n := e.count("SELECT (SELECT count(*) FROM accounts_go.sessions) + (SELECT count(*) FROM accounts_go.accounts) + (SELECT count(*) FROM users)"); n != 0 {
 		t.Errorf("%d rows after refused sign-ins", n)
 	}
-	// A callback works once.
-	e.oidc.SetClaims(good)
-	address, cookies := e.start()
-	e.callback(address, cookies)
-	if got := e.callback(address, cookies).Header().Get("Location"); !strings.HasSuffix(got, "error=failed") {
-		t.Errorf("a second callback: %q", got)
+	// A result works once.
+	e.oidc.SetClaims(e.claims(ada))
+	c := e.newBrowser()
+	attempt, address := c.begin(loginPath, nil)
+	c.callback(address)
+	if w := c.redeem(attempt); w.Code != http.StatusOK {
+		t.Fatalf("sign-in: %d %s", w.Code, w.Body)
+	}
+	c.callback(address)
+	if w := c.redeem(attempt); w.Code != http.StatusGone {
+		t.Errorf("a second result: %d", w.Code)
+	}
+	for _, private := range []string{ada, "mallory@example.com", "sub-", attempt, c.cookie("_session")} {
+		if strings.Contains(e.logs.String(), private) {
+			t.Errorf("the log holds %q", private)
+		}
 	}
 }
 
@@ -96,21 +95,50 @@ func TestSessionCookieAndSignOut(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, options{})
 	c := e.signIn(ada)
+	if len(c.cookies) != 2 {
+		t.Fatalf("cookies: %v", c.cookies)
+	}
 	for _, cookie := range c.cookies {
-		if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || !strings.HasPrefix(cookie.Name, "__Host-") {
+		if cookie.HttpOnly != strings.HasSuffix(cookie.Name, "_session") || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || !strings.HasPrefix(cookie.Name, "__Host-") {
 			t.Errorf("cookie = %+v", cookie)
 		}
 	}
-	if n := e.count("SELECT count(*) FROM web_sessions WHERE token_hash::text LIKE '%' || $1 || '%'", c.cookies[0].Value); n != 0 {
+	if n := e.count("SELECT count(*) FROM accounts_go.sessions s WHERE s::text LIKE '%' || $1 || '%'", c.cookie("_session")); n != 0 {
 		t.Error("the database holds the token of the session")
 	}
-	c.call(http.MethodPost, "/v1/auth/logout", nil, http.StatusNoContent, nil)
-	c.call(http.MethodGet, "/v1/me", nil, http.StatusUnauthorized, nil)
+	stolen := *c
+	c.call(http.MethodDelete, "/auth/v1/sessions/current", nil, http.StatusNoContent, nil)
+	stolen.call(http.MethodGet, "/v1/me", nil, http.StatusUnauthorized, nil)
+	stolen.call(http.MethodGet, "/auth/v1/accounts/current/profile", nil, http.StatusUnauthorized, nil)
+}
+
+func TestWritesNeedTheCSRFToken(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c, other := e.signIn(ada), e.signIn(grace)
+	c.noCSRF = true
+	for method, path := range map[string]string{
+		http.MethodPatch: "/v1/me", http.MethodPost: "/v1/mailboxes", http.MethodDelete: "/auth/v1/sessions/current",
+	} {
+		if w := c.request(method, path, map[string]any{}); w.Code != http.StatusForbidden {
+			t.Errorf("%s %s: %d", method, path, w.Code)
+		}
+	}
+	c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
+	// The token belongs to one session.
+	c.noCSRF = false
+	for _, cookie := range c.cookies {
+		if strings.HasSuffix(cookie.Name, "_csrf") {
+			cookie.Value = other.cookie("_csrf") //nolint:gosec // The cookie of the server, with another value.
+		}
+	}
+	c.call(http.MethodPatch, "/v1/me", map[string]any{"locale": "en-US"}, http.StatusForbidden, nil)
 }
 
 func TestHostHeadersAndLimits(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t, options{})
+	left := 3
+	e := newEnv(t, options{limitAccounts: func(string) bool { left--; return left >= 0 }})
 	get := func(address string, header ...string) *httptest.ResponseRecorder {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, address, nil)
 		for i := 0; i+1 < len(header); i += 2 {
@@ -124,29 +152,118 @@ func TestHostHeadersAndLimits(t *testing.T) {
 			t.Errorf("%s: %d", path, w.Code)
 		}
 	}
-	if w := get("https://evil.example.net/v1/me"); w.Code != http.StatusMisdirectedRequest {
-		t.Errorf("another host: %d", w.Code)
-	}
-	w := get(apiURL + "/v1/me?secret=Zebrafant")
-	for name, value := range map[string]string{"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"} {
-		if got := w.Header().Get(name); got != value {
-			t.Errorf("%s = %q, want %q", name, got, value)
+	for _, path := range []string{"/v1/me", "/auth/v1/sign-in-methods"} {
+		if w := get("https://evil.example.net" + path); w.Code != http.StatusMisdirectedRequest {
+			t.Errorf("another host: %d", w.Code)
 		}
-	}
-	if w.Header().Get("Content-Security-Policy") == "" || w.Header().Get("X-Request-ID") == "" {
-		t.Errorf("headers: %v", w.Header())
-	}
-	if got := get(apiURL+"/v1/me", "Origin", "https://evil.example.net").Header().Get("Access-Control-Allow-Origin"); got != "" {
-		t.Errorf("a foreign origin got CORS: %q", got)
+		w := get(appURL + path + "?secret=Zebrafant")
+		for name, value := range map[string]string{"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"} {
+			if got := w.Header().Get(name); got != value {
+				t.Errorf("%s: %s = %q, want %q", path, name, got, value)
+			}
+		}
+		if w.Header().Get("Content-Security-Policy") == "" || w.Header().Get("X-Request-ID") == "" {
+			t.Errorf("headers: %v", w.Header())
+		}
+		if got := get(appURL+path, "Origin", appURL).Header().Get("Access-Control-Allow-Origin"); got != "" {
+			t.Errorf("CORS on one origin: %q", got)
+		}
 	}
 	if strings.Contains(e.logs.String(), "Zebrafant") {
 		t.Error("the log holds the query")
 	}
-	last := 0
-	for range 21 {
-		last = get(apiURL + "/v1/auth/login").Code
+	if e.signIn(ada) == nil {
+		t.Fatal("a sign-in takes more than three attempts")
 	}
-	if last != http.StatusTooManyRequests {
-		t.Errorf("sign-in without end: %d", last)
+	c := e.newBrowser()
+	for path, body := range map[string]map[string]any{
+		"/sessions/oidc/start": {"provider": "openid", "redirect": true},
+		"/sessions":            {"email": ada, "password": "a long enough passphrase"},
+	} {
+		if w := c.request(http.MethodPost, "/auth/v1"+path, body); w.Code != http.StatusTooManyRequests {
+			t.Errorf("%s without end: %d %s", path, w.Code, w.Body)
+		}
+	}
+}
+
+// The address of a person changes at the provider. The identity finds the account, never the address.
+func TestAddressChangesAtTheProvider(t *testing.T) {
+	t.Parallel()
+	const renamed = "ada.new@example.com"
+	e := newEnv(t, options{allowed: []string{ada, grace, renamed}})
+	c := e.signIn(ada)
+	var first, me gen.Me
+	c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, &first)
+
+	// An attempt that verified the old address and ends after the change.
+	late := e.newBrowser()
+	lateAttempt, address := late.begin(loginPath, nil)
+	late.callback(address)
+	e.clock.Advance(1e9)
+
+	claims := e.claims(ada)
+	claims["email"] = renamed
+	e.oidc.SetClaims(claims)
+	again := e.newBrowser()
+	if w := again.atProvider(loginPath, nil); w.Code != http.StatusOK {
+		t.Fatalf("after the change: %d %s", w.Code, w.Body)
+	}
+	again.call(http.MethodGet, "/v1/me", nil, http.StatusOK, &me)
+	if me.Id != first.Id || me.Email != renamed {
+		t.Errorf("%+v", me)
+	}
+	if w := late.redeem(lateAttempt); w.Code != http.StatusForbidden {
+		t.Errorf("an old address came back: %d", w.Code)
+	}
+
+	// The address of another account is refused, and so is one that is not on the list any more.
+	if e.signIn(grace) == nil {
+		t.Fatal("no second person")
+	}
+	for _, email := range []string{grace, "gone@example.com"} {
+		claims["email"] = email
+		e.oidc.SetClaims(claims)
+		if w := e.newBrowser().atProvider(loginPath, nil); w.Code != http.StatusForbidden {
+			t.Errorf("%s: %d", email, w.Code)
+		}
+	}
+	// A new identity with the address of an account does not get that account.
+	claims = e.claims(grace)
+	claims["sub"] = "a stranger"
+	e.oidc.SetClaims(claims)
+	if w := e.newBrowser().atProvider(loginPath, nil); w.Code != http.StatusForbidden || code(w) != "oidc_refused" {
+		t.Errorf("a new identity with a known address: %d %s", w.Code, w.Body)
+	}
+	if n := e.count("SELECT count(*) FROM users"); n != 2 {
+		t.Errorf("%d people", n)
+	}
+}
+
+func TestFirstSignInsAtOnce(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	e.oidc.SetClaims(e.claims(ada))
+	const n = 6
+	browsers, attempts := make([]*browser, n), make([]string, n)
+	for i := range n {
+		browsers[i] = e.newBrowser()
+		var address string
+		attempts[i], address = browsers[i].begin(loginPath, nil)
+		browsers[i].callback(address)
+	}
+	results := make(chan int, n)
+	for i := range n {
+		go func() { results <- browsers[i].redeem(attempts[i]).Code }()
+	}
+	for range n {
+		if got := <-results; got != http.StatusOK {
+			t.Errorf("status %d", got)
+		}
+	}
+	if got := e.count("SELECT count(*) * 10 + (SELECT count(*) FROM accounts_go.accounts a JOIN users u ON u.id = a.id AND u.email = a.email) FROM users"); got != 11 {
+		t.Errorf("people and accounts: %d", got)
+	}
+	for _, c := range browsers {
+		c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
 	}
 }

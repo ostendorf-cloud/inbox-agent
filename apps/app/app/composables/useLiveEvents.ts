@@ -21,7 +21,7 @@ const collectFor = 1000
  * stream has no replay.
  */
 export function useLiveEvents() {
-  const { $api, $settings } = useNuxtApp()
+  const { $api } = useNuxtApp()
   const session = useSessionStore()
   const cache = useQueryCache()
   let stream: EventSource | null = null
@@ -49,7 +49,7 @@ export function useLiveEvents() {
 
   function open() {
     close()
-    stream = new EventSource(`${$settings.api_url}/v1/events`, { withCredentials: true })
+    stream = new EventSource('/v1/events')
     stream.addEventListener('messages', () => refresh('messages'))
     stream.addEventListener('mailboxes', () => refresh('mailboxes'))
     stream.addEventListener('cleanup', () => refresh('cleanup'))

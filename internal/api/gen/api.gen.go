@@ -707,6 +707,48 @@ func (e UndoState) Valid() bool {
 	}
 }
 
+// AccountExport The account and settings of one person.
+type AccountExport struct {
+	// ApiKeys The API keys, without the keys themselves.
+	ApiKeys []ExportedKey `json:"api_keys"`
+
+	// DisplayName The display name. Left out without one.
+	//
+	// Example: Alex
+	DisplayName *string `json:"display_name,omitempty"`
+
+	// Email The address of the account.
+	//
+	// Example: user@example.com
+	Email string `json:"email"`
+
+	// Id The id.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+	Id openapi_types.UUID `json:"id"`
+
+	// Identities The linked accounts at the provider.
+	Identities []ExportedIdentity `json:"identities"`
+
+	// Locale A language of Inbox Agent.
+	//
+	// Example: de-DE
+	Locale Locale `json:"locale"`
+
+	// PictureJpeg The profile picture as a JPEG in Base64. Left out without one.
+	//
+	// Example: /9j/2w==
+	PictureJpeg *[]byte `json:"picture_jpeg,omitempty"`
+
+	// SignIn The ways to sign in, without a secret.
+	SignIn ExportedSignIn `json:"sign_in"`
+
+	// TimeZone An IANA time zone.
+	//
+	// Example: Europe/Berlin
+	TimeZone string `json:"time_zone"`
+}
+
 // Action An action on a message.
 type Action struct {
 	// AlsoMarkRead The mail is also marked as read. Left out means no.
@@ -1142,6 +1184,73 @@ type DraftCreate struct {
 	Text string `json:"text"`
 }
 
+// ExportedIdentity A linked account at the provider.
+type ExportedIdentity struct {
+	// Email The address at the provider.
+	//
+	// Example: user@example.com
+	Email *string `json:"email,omitempty"`
+
+	// Issuer The provider.
+	//
+	// Example: https://id.example.com
+	Issuer string `json:"issuer"`
+
+	// LinkedAt When it was linked.
+	//
+	// Example: 2026-12-28T10:00:00Z
+	LinkedAt time.Time `json:"linked_at"`
+
+	// Subject The id of the person at the provider.
+	//
+	// Example: 8f0c
+	Subject string `json:"subject"`
+}
+
+// ExportedKey What an API key is called and may do.
+type ExportedKey struct {
+	// CreatedAt When it was made.
+	//
+	// Example: 2026-12-28T10:00:00Z
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt When it ends.
+	//
+	// Example: 2027-12-28T10:00:00Z
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// LastUsedAt When it was last used.
+	//
+	// Example: 2026-12-28T10:00:00Z
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Name The name.
+	//
+	// Example: Home server
+	Name string `json:"name"`
+
+	// Scope read or write.
+	//
+	// Example: read
+	Scope string `json:"scope"`
+}
+
+// ExportedSignIn The ways to sign in, without a secret.
+type ExportedSignIn struct {
+	// Passkeys When each passkey was added.
+	Passkeys []time.Time `json:"passkeys"`
+
+	// PasswordSet Whether the account has a password.
+	//
+	// Example: false
+	PasswordSet bool `json:"password_set"`
+
+	// TotpEnabled Whether a second factor is on.
+	//
+	// Example: true
+	TotpEnabled bool `json:"totp_enabled"`
+}
+
 // Finished A completed Done action.
 type Finished struct {
 	// Folder Destination.
@@ -1398,7 +1507,7 @@ type MailboxUpdate struct {
 
 // Me The signed-in person.
 type Me struct {
-	// Email The verified address.
+	// Email The address the provider verified.
 	//
 	// Example: user@example.com
 	Email string `json:"email"`
@@ -1423,10 +1532,15 @@ type Me struct {
 	// Example: true
 	ModelConfigured bool `json:"model_configured"`
 
-	// Name The name of the provider.
+	// Name The display name. Empty without one.
 	//
 	// Example: Alex
 	Name string `json:"name"`
+
+	// PictureVersion The version of the profile picture, for /auth/v1/accounts/{id}/pictures/{picture_version}. Left out without a picture.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e70
+	PictureVersion *openapi_types.UUID `json:"picture_version,omitempty"`
 
 	// PushPublicKey The key a browser subscribes with. Left out when notifications are off.
 	//
@@ -2677,15 +2791,15 @@ type ServerInterface interface {
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
-	// DeleteMe Delete the account
-	// (DELETE /v1/me)
-	DeleteMe(w http.ResponseWriter, r *http.Request)
 	// GetMe The signed-in person
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
 	// UpdateMe Change the settings
 	// (PATCH /v1/me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// ExportMe Download the account and settings
+	// (GET /v1/me/export)
+	ExportMe(w http.ResponseWriter, r *http.Request)
 	// RemoveModel Clear the personal model, key and approval
 	// (DELETE /v1/me/model)
 	RemoveModel(w http.ResponseWriter, r *http.Request)
@@ -3331,20 +3445,6 @@ func (siw *ServerInterfaceWrapper) SyncMailbox(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
-// DeleteMe operation middleware
-func (siw *ServerInterfaceWrapper) DeleteMe(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.DeleteMe(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -3364,6 +3464,20 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportMe operation middleware
+func (siw *ServerInterfaceWrapper) ExportMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportMe(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4338,9 +4452,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/model/test", wrapper.TestModel)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/model/approval", wrapper.DisableModel)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/me/model/approval", wrapper.ApproveModel)
-	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me", wrapper.DeleteMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/me", wrapper.UpdateMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/export", wrapper.ExportMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes", wrapper.ListMailboxes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes", wrapper.CreateMailbox)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}", wrapper.DeleteMailbox)
@@ -5236,38 +5350,6 @@ func (response SyncMailboxdefaultApplicationProblemPlusJSONResponse) VisitSyncMa
 	return err
 }
 
-type DeleteMeRequestObject struct {
-}
-
-type DeleteMeResponseObject interface {
-	VisitDeleteMeResponse(w http.ResponseWriter) error
-}
-
-type DeleteMe204Response struct {
-}
-
-func (response DeleteMe204Response) VisitDeleteMeResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type DeleteMedefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response DeleteMedefaultApplicationProblemPlusJSONResponse) VisitDeleteMeResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetMeRequestObject struct {
 }
 
@@ -5334,6 +5416,60 @@ type UpdateMedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateMedefaultApplicationProblemPlusJSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMeRequestObject struct {
+}
+
+type ExportMeResponseObject interface {
+	VisitExportMeResponse(w http.ResponseWriter) error
+}
+
+type ExportMe200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportMe200JSONResponse struct {
+	Body    AccountExport
+	Headers ExportMe200ResponseHeaders
+}
+
+func (response ExportMe200JSONResponse) VisitExportMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ExportMedefaultApplicationProblemPlusJSONResponse) VisitExportMeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6753,15 +6889,15 @@ type StrictServerInterface interface {
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(ctx context.Context, request SyncMailboxRequestObject) (SyncMailboxResponseObject, error)
-	// DeleteMe Delete the account
-	// (DELETE /v1/me)
-	DeleteMe(ctx context.Context, request DeleteMeRequestObject) (DeleteMeResponseObject, error)
 	// GetMe The signed-in person
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 	// UpdateMe Change the settings
 	// (PATCH /v1/me)
 	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
+	// ExportMe Download the account and settings
+	// (GET /v1/me/export)
+	ExportMe(ctx context.Context, request ExportMeRequestObject) (ExportMeResponseObject, error)
 	// RemoveModel Clear the personal model, key and approval
 	// (DELETE /v1/me/model)
 	RemoveModel(ctx context.Context, request RemoveModelRequestObject) (RemoveModelResponseObject, error)
@@ -7535,30 +7671,6 @@ func (sh *strictHandler) SyncMailbox(w http.ResponseWriter, r *http.Request, mai
 	}
 }
 
-// DeleteMe operation middleware
-func (sh *strictHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
-	var request DeleteMeRequestObject
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-		return sh.ssi.DeleteMe(ctx, request.(DeleteMeRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "DeleteMe")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(DeleteMeResponseObject); ok {
-		if err := validResponse.VisitDeleteMeResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -7607,6 +7719,30 @@ func (sh *strictHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateMeResponseObject); ok {
 		if err := validResponse.VisitUpdateMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportMe operation middleware
+func (sh *strictHandler) ExportMe(w http.ResponseWriter, r *http.Request) {
+	var request ExportMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportMe(ctx, request.(ExportMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportMeResponseObject); ok {
+		if err := validResponse.VisitExportMeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

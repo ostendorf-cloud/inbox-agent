@@ -36,9 +36,15 @@ export default defineNuxtConfig({
 
   // static-server compresses nothing when a request arrives. The build writes .gz and .br files
   // next to its text files, and the server serves them to a client that accepts them.
-  nitro: { compressPublicAssets: true },
+  nitro: {
+    compressPublicAssets: true,
+    // The API answers on the address of the app, in development too.
+    devProxy: Object.fromEntries(
+      ['/v1', '/auth'].map((path) => [path, { target: `http://127.0.0.1:8080${path}`, xfwd: true }]),
+    ),
+  },
 
-  // The API address is not part of the build. The app loads /config.json at start.
+  // The addresses of the legal pages are not part of the build. The app loads /config.json at start.
   app: {
     head: {
       htmlAttrs: { lang: 'en-US' },
@@ -59,15 +65,7 @@ export default defineNuxtConfig({
       { code: 'en-US', language: 'en-US', name: 'English', file: 'en-US.json' },
       { code: 'de-DE', language: 'de-DE', name: 'Deutsch', file: 'de-DE.json' },
     ],
-    // First visit: the path, then the stored choice, then the browser, then the default.
-    detectBrowserLanguage: {
-      useCookie: true,
-      cookieKey: 'inbox-agent_locale',
-      // Secure outside development. The development server runs on plain http.
-      cookieSecure: !import.meta.dev,
-      redirectOn: 'root',
-      alwaysRedirect: false,
-      fallbackLocale: 'en-US',
-    },
+    // The middleware of the session picks the language of `/`: the stored choice, then the browser.
+    detectBrowserLanguage: false,
   },
 })

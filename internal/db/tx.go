@@ -68,7 +68,7 @@ func CheckRole(ctx context.Context, pool *pgxpool.Pool) error {
 	var unbound bool
 	err := pool.QueryRow(ctx, `
 		SELECT rolsuper OR rolbypassrls OR EXISTS (
-			SELECT FROM pg_class c WHERE c.relkind IN ('r', 'p') AND c.relnamespace = 'public'::regnamespace
+			SELECT FROM pg_class c WHERE c.relkind IN ('r', 'p') AND c.relnamespace IN (SELECT oid FROM pg_namespace WHERE nspname IN ('public', 'accounts_go'))
 			   AND pg_has_role(current_user, c.relowner, 'USAGE'))
 		FROM pg_roles WHERE rolname = current_user`).Scan(&unbound)
 	if err != nil {
@@ -82,6 +82,15 @@ func CheckRole(ctx context.Context, pool *pgxpool.Pool) error {
 
 // IsNoRows reports whether a query found no row.
 func IsNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+
+// sqlState is the code of an error of PostgreSQL, or "unknown". Unlike the text it quotes no row.
+func sqlState(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code
+	}
+	return "unknown"
+}
 
 // IsUniqueViolation reports whether err breaks a unique constraint.
 func IsUniqueViolation(err error) bool {

@@ -370,8 +370,8 @@ func TestRetentionAndRemoval(t *testing.T) {
 	e.deliver("2", "Two", "2")
 	c.connectMailbox()
 	e.drain()
-	c.call(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
-	if n := e.count(rows + " + (SELECT count(*) FROM users) + (SELECT count(*) FROM web_sessions)"); n != 0 {
+	c.deleteAccount()
+	if n := e.count(rows + " + (SELECT count(*) FROM users) + (SELECT count(*) FROM accounts_go.accounts) + (SELECT count(*) FROM accounts_go.sessions)"); n != 0 {
 		t.Fatalf("%d rows after deleting the account", n)
 	}
 }
@@ -388,7 +388,7 @@ func TestNoMailDataAtRestOrInLogs(t *testing.T) {
 	e.drain()
 	c.confirm(c.messages()["Secret-Subject"].Action.Id)
 	e.drain()
-	for _, table := range []string{"users", "mailboxes", "messages", "actions", "web_sessions"} {
+	for _, table := range []string{"users", "mailboxes", "messages", "actions", "accounts_go.accounts", "accounts_go.sessions", "accounts_go.oidc_returns"} {
 		for _, secret := range []string{"Zebrafant", mailPass} {
 			if e.count("SELECT count(*) FROM "+table+" t WHERE t::text LIKE '%' || $1 || '%'", secret) != 0 {
 				t.Errorf("%s holds %q", table, secret)
@@ -470,32 +470,37 @@ func TestSessionOriginAndAllowList(t *testing.T) {
 	}
 	c := e.signIn(ada)
 	id := uuid.NewString()
-	routes := []struct{ method, path string }{
-		{http.MethodGet, "/v1/me"},
-		{http.MethodPatch, "/v1/me"},
-		{http.MethodDelete, "/v1/me"},
-		{http.MethodGet, "/v1/mailboxes"},
-		{http.MethodPost, "/v1/mailboxes"},
-		{http.MethodGet, "/v1/mailboxes/" + id},
-		{http.MethodPatch, "/v1/mailboxes/" + id},
-		{http.MethodDelete, "/v1/mailboxes/" + id},
-		{http.MethodPost, "/v1/mailboxes/" + id + "/sync"},
-		{http.MethodGet, "/v1/mailboxes/" + id + "/folders"},
-		{http.MethodGet, "/v1/days/2026-12-25"},
-		{http.MethodGet, "/v1/messages?date=2026-12-25"},
-		{http.MethodGet, "/v1/messages/" + id},
-		{http.MethodPost, "/v1/messages/" + id + "/retry-summary"},
-		{http.MethodGet, "/v1/messages/" + id + "/content"},
-		{http.MethodPost, "/v1/messages/" + id + "/actions"},
-		{http.MethodPost, "/v1/actions"},
-		{http.MethodPost, "/v1/actions/confirm"},
-		{http.MethodPost, "/v1/actions/dismiss"},
-		{http.MethodPost, "/v1/auth/logout"},
-		{http.MethodGet, "/v1/events"},
+	routes := []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodGet, "/v1/me", nil},
+		{http.MethodPatch, "/v1/me", nil},
+		{http.MethodGet, "/v1/me/export", nil},
+		{http.MethodGet, "/v1/mailboxes", nil},
+		{http.MethodPost, "/v1/mailboxes", nil},
+		{http.MethodGet, "/v1/mailboxes/" + id, nil},
+		{http.MethodPatch, "/v1/mailboxes/" + id, nil},
+		{http.MethodDelete, "/v1/mailboxes/" + id, nil},
+		{http.MethodPost, "/v1/mailboxes/" + id + "/sync", nil},
+		{http.MethodGet, "/v1/mailboxes/" + id + "/folders", nil},
+		{http.MethodGet, "/v1/days/2026-12-25", nil},
+		{http.MethodGet, "/v1/messages?date=2026-12-25", nil},
+		{http.MethodGet, "/v1/messages/" + id, nil},
+		{http.MethodPost, "/v1/messages/" + id + "/retry-summary", nil},
+		{http.MethodGet, "/v1/messages/" + id + "/content", nil},
+		{http.MethodPost, "/v1/messages/" + id + "/actions", nil},
+		{http.MethodPost, "/v1/actions", nil},
+		{http.MethodPost, "/v1/actions/confirm", nil},
+		{http.MethodPost, "/v1/actions/dismiss", nil},
+		{http.MethodDelete, "/auth/v1/sessions/current", nil},
+		{http.MethodPut, "/auth/v1/accounts/current/profile", map[string]any{"display_name": nil}},
+		{http.MethodPost, "/auth/v1/accounts/current/deletion", map[string]any{"current_password": "x"}},
+		{http.MethodGet, "/v1/events", nil},
 	}
 	for _, r := range routes {
 		anonymous := &browser{e: e, origin: appURL}
-		if w := anonymous.request(r.method, r.path, nil); w.Code != http.StatusUnauthorized {
+		if w := anonymous.request(r.method, r.path, r.body); w.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s without a session: %d", r.method, r.path, w.Code)
 		}
 		if r.method == http.MethodGet {
@@ -517,7 +522,7 @@ func TestSessionOriginAndAllowList(t *testing.T) {
 	c.call(http.MethodPatch, "/v1/me", map[string]any{"time_zone": "Asia/Tokyo", "locale": "en-US"}, http.StatusOK, &me)
 
 	// An address that is not on the list loses access with the next request of its session.
-	if _, err := e.admin.Exec(t.Context(), "UPDATE users SET email = 'gone@example.com'"); err != nil {
+	if _, err := e.admin.Exec(t.Context(), "UPDATE accounts_go.accounts SET email = 'gone@example.com', email_key = 'gone@example.com'"); err != nil {
 		t.Fatal(err)
 	}
 	if w := c.request(http.MethodGet, "/v1/me", nil); w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden {

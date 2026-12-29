@@ -69,7 +69,7 @@ Kubernetes: `>=1.30.0-0`
 | api.aiReasoningEffort | string | `""` | Reasoning effort for summaries (INBOX_AGENT_AI_REASONING_EFFORT). Empty omits the field. Set low or none only on supported models. |
 | api.aiReplyTimeout | string | `""` | How long a proposed reply waits for the model (`INBOX_AGENT_AI_REPLY_TIMEOUT`), `1s` to `90s`. Summaries are not affected. Empty uses the default of the server. |
 | api.allowedEmails | list | `[]` | E-mail addresses that may sign in (`INBOX_AGENT_ALLOWED_EMAILS`). Required. |
-| api.allowedHosts | list | `[]` | Host names the API answers to besides the one of `publicUrl` (`INBOX_AGENT_ALLOWED_HOSTS`). |
+| api.allowedHosts | list | `[]` | Host names the API answers to besides the one of `appUrl` (`INBOX_AGENT_ALLOWED_HOSTS`). |
 | api.databaseUrlSecretKey | string | `"url"` | Key in that Secret. |
 | api.databaseUrlSecretName | string | `""` | Name of the existing Secret with the PostgreSQL connection string of the role `inbox_agent_app` (`INBOX_AGENT_DATABASE_URL`). Required. |
 | api.databaseWait | string | `""` | How long the start waits for the database (`INBOX_AGENT_DB_WAIT`), for example `30s`. Empty uses the default of the server. |
@@ -79,27 +79,19 @@ Kubernetes: `>=1.30.0-0`
 | api.extraVolumeMounts | list | `[]` | More volume mounts of the container, in the form of a container `volumeMounts` list. |
 | api.extraVolumes | list | `[]` | More volumes of the pod, in the form of a pod `volumes` list. |
 | api.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
-| api.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
-| api.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `api.ingressHost`. |
-| api.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
 | api.imageDigest | string | `""` | Digest of the API image, for example `sha256:...`. It replaces the tag. |
 | api.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the API image. |
 | api.imageRepository | string | `"ghcr.io/ostendorf-cloud/inbox-agent-api"` | Repository of the API image. |
 | api.imageTag | string | `""` | Tag of the API image. Empty means the `appVersion` of the chart. |
-| api.ingressAnnotations | object | `{}` | Annotations of the Ingress, for example the ones of the certificate issuer. |
-| api.ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
-| api.ingressEnabled | bool | `false` | Create an Ingress. It needs `api.ingressHost`. |
-| api.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
-| api.ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. |
-| api.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
 | api.logLevel | string | `"info"` | Log level of the server and the migration: `debug`, `info`, `warn` or `error` (`INBOX_AGENT_LOG_LEVEL`). |
 | api.mailCaConfigMapKey | string | `"ca.crt"` | Key in that ConfigMap. |
 | api.mailCaConfigMapName | string | `""` | Name of an existing ConfigMap with one more certificate authority for mail servers, in PEM form (`INBOX_AGENT_MAIL_CA_FILE`). Empty uses the system ones only. |
 | api.nodeSelector | object | `{}` | Node selector of the pod. |
-| api.oidcClientId | string | `""` | Client ID at the provider (`INBOX_AGENT_OIDC_CLIENT_ID`). Required. Its redirect URI is `publicUrl` plus `/v1/auth/callback`. |
+| api.oidcClientId | string | `""` | Client ID at the provider (`INBOX_AGENT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/auth/v1/oidc/openid/callback`. |
 | api.oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.oidcClientSecretName | string | `""` | Name of the existing Secret with the client secret of the provider (`INBOX_AGENT_OIDC_CLIENT_SECRET`). Required. |
 | api.oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`INBOX_AGENT_OIDC_ISSUER`). Required. |
+| api.oidcName | string | `""` | Name of the provider on the sign-in page, for example `Example ID` (`INBOX_AGENT_OIDC_NAME`). Empty shows `OpenID Connect`. |
 | api.podAnnotations | object | `{}` | Annotations of the pod. |
 | api.podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
 | api.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |
@@ -131,15 +123,15 @@ Kubernetes: `>=1.30.0-0`
 | app.extraVolumes | list | `[]` | More volumes of the pod, in the form of a pod `volumes` list. |
 | app.hardeningEnabled | bool | `true` | Hardening of the pod and the container: non-root user 65532, read-only root file system, no capabilities, no privilege escalation and the seccomp profile `RuntimeDefault`. With `false` the chart uses `podSecurityContext` and `securityContext` as they are. |
 | app.httpRouteAnnotations | object | `{}` | Annotations of the HTTPRoute. |
-| app.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It needs `app.ingressHost`. |
+| app.httpRouteEnabled | bool | `false` | Create a Gateway API HTTPRoute. The chart does not create the Gateway. It sends `/v1` and `/auth` to the API and needs `app.ingressHost`. |
 | app.httpRouteParentRefs | list | `[]` | Parent references of the HTTPRoute, for example `[{name: gateway, namespace: infra}]`. |
 | app.imageDigest | string | `""` | Digest of the web app image, for example `sha256:...`. It replaces the tag. |
 | app.imagePullPolicy | string | `"IfNotPresent"` | Pull policy of the web app image. |
 | app.imageRepository | string | `"ghcr.io/ostendorf-cloud/inbox-agent-web"` | Repository of the web app image. |
 | app.imageTag | string | `""` | Tag of the web app image. Empty means the `appVersion` of the chart. |
-| app.ingressAnnotations | object | `{}` | Annotations of the Ingress, for example the ones of the certificate issuer. |
+| app.ingressAnnotations | object | `{}` | Annotations of the Ingress, for example the ones of the certificate issuer. A profile picture has up to 5 MiB: ingress-nginx needs `nginx.ingress.kubernetes.io/proxy-body-size: 6m`. |
 | app.ingressClassName | string | `""` | Class of the Ingress. Empty uses the default class of the cluster. |
-| app.ingressEnabled | bool | `false` | Create an Ingress. It needs `app.ingressHost`. |
+| app.ingressEnabled | bool | `false` | Create an Ingress. It sends `/v1` and `/auth` to the API and needs `app.ingressHost`. |
 | app.ingressHost | string | `""` | Host name of the Ingress and the HTTPRoute. |
 | app.ingressPath | string | `"/"` | Path of the Ingress and the HTTPRoute. |
 | app.ingressTlsSecret | string | `""` | Name of the Secret with the TLS certificate. Empty creates no TLS section. |
@@ -159,7 +151,7 @@ Kubernetes: `>=1.30.0-0`
 | app.serviceType | string | `"ClusterIP"` | Type of the Service. |
 | app.tolerations | list | `[]` | Tolerations of the pod. |
 | app.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
-| appUrl | string | `""` | Address of the web app (`INBOX_AGENT_APP_URL`), with `https`. Empty means `https://` plus `app.ingressHost`. |
+| appUrl | string | `""` | Address of the web app (`INBOX_AGENT_APP_URL`), with `https`. Empty means `https://` plus `app.ingressHost`. The API answers below `/v1` and `/auth` of the same address. |
 | docs.affinity | object | `{}` | Affinity of the pod. |
 | docs.behindTlsProxy | bool | `true` | A proxy in front of the documentation site ends TLS (`STATIC_SERVER_BEHIND_TLS_PROXY`). |
 | docs.enabled | bool | `false` | Install the documentation site. |
@@ -278,4 +270,3 @@ Kubernetes: `>=1.30.0-0`
 | privacyHetznerMail | bool | `false` | The privacy page says that your mail server runs on a server rented from Hetzner Online GmbH. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
 | privacySelfHosting | bool | `false` | The privacy page of the landing page says that you host on own hardware in Germany. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
 | privacyUrl | string | `""` | Address of the privacy policy. Empty means the page of the landing page, under the same condition as `imprintUrl`. |
-| publicUrl | string | `""` | Address of the API as browsers reach it (`INBOX_AGENT_PUBLIC_URL`), with `https`. Empty means `https://` plus `api.ingressHost`. |

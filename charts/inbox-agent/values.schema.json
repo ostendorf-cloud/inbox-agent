@@ -386,6 +386,10 @@
           "type": "string",
           "pattern": "^(https?://.+)?$"
         },
+        "oidcName": {
+          "type": "string",
+          "maxLength": 60
+        },
         "oidcClientId": {
           "type": "string"
         },

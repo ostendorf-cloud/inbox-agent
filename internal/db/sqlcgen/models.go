@@ -11,6 +11,90 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AccountsGoAccount struct {
+	ID        uuid.UUID
+	Email     string
+	EmailKey  string
+	DeletedAt *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AccountsGoAccountImport struct {
+	ID        uuid.UUID
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AccountsGoAccountProfile struct {
+	ID             uuid.UUID
+	AccountID      uuid.UUID
+	DisplayName    *string
+	PictureVersion *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type AccountsGoCredentialAuthorization struct {
+	SessionID        uuid.UUID
+	Stage            string
+	KeyVersion       *string
+	SecretCiphertext []byte
+	CredentialDigest []byte
+	Verified         *bool
+	FailedAttempts   int32
+	LockedUntil      *time.Time
+	UpdatedAt        time.Time
+	ExpiresAt        time.Time
+}
+
+type AccountsGoDeletionChallenge struct {
+	SessionID uuid.UUID
+	ExpiresAt time.Time
+}
+
+type AccountsGoOidcAttempt struct {
+	SessionID *uuid.UUID
+	ExpiresAt time.Time
+}
+
+type AccountsGoOidcIdentity struct {
+	Issuer    string
+	Subject   string
+	AccountID uuid.UUID
+	CreatedAt time.Time
+}
+
+type AccountsGoOidcIdentityEmail struct {
+	ID        uuid.UUID
+	Issuer    string
+	Subject   string
+	Email     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AccountsGoPasskeyCeremony struct {
+	SessionID *uuid.UUID
+	ExpiresAt time.Time
+}
+
+type AccountsGoSession struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+type AccountsGoTotpEnrollment struct {
+	SessionID        *uuid.UUID
+	PendingExpiresAt time.Time
+	ConfirmedAt      *time.Time
+	RetiredAt        *time.Time
+	FailedAttempts   int32
+	LockedUntil      *time.Time
+	UpdatedAt        time.Time
+}
+
 type Action struct {
 	ID                 uuid.UUID
 	UserID             uuid.UUID

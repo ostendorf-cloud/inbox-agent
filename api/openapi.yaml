@@ -4,8 +4,28 @@ info:
   title: Inbox Agent
   version: "1"
   description: >-
-    The API of Inbox Agent, an inbox with AI. The web app signs in through OpenID Connect and
-    calls the API with its session cookie.
+    The API of Inbox Agent, an inbox with AI. The web app, this API under /v1 and the accounts under
+    /auth share one origin.
+
+
+    Sign-in, sessions, the profile, sign-in methods, API keys and the deletion of an account are the
+    API of accounts-go 0.4.0, mounted at /auth. Its contract is
+    https://github.com/ostendorf-cloud/accounts-go/blob/v0.4.0/api/openapi.yaml, so its
+    POST /v1/sessions/oidc/start is POST /auth/v1/sessions/oidc/start here. The provider has the id
+    openid and returns to GET /auth/v1/oidc/openid/callback. Registration with a password,
+    invitations and every operation that sends mail are off. An answer 202 of a sign-in or of a
+    provider result holds a challenge, which the next request of the same step carries.
+
+
+    A browser sends the session cookie, which is HttpOnly. A request that writes also needs the
+    Origin of the app and the header X-CSRF-Token with the value of the cookie
+    __Host-inbox_agent_csrf. On a loopback address with plain HTTP the names have no __Host- prefix.
+
+
+    A program sends an API key as a bearer token. The scope read allows the operations that read,
+    write allows all operations that name apiKey. What only a click may start, such as a draft, a
+    cleanup or a rule, and what holds a credential names session alone. It refuses
+    a key with 403. A request with an Authorization header is never judged by its cookies.
   license:
     name: Elastic License 2.0
     url: https://www.elastic.co/licensing/elastic-license
@@ -13,10 +33,11 @@ info:
     name: Inbox Agent
     url: https://github.com/ostendorf-cloud/inbox-agent
 servers:
-  - url: http://localhost:8080
+  - url: http://localhost:3000
     description: A local installation.
 security:
   - session: []
+  - apiKey: []
 tags:
   - name: me
     description: The signed-in person.
@@ -34,8 +55,6 @@ tags:
       switched that on for it.
   - name: push
     description: The browsers that get a notification by web push.
-  - name: auth
-    description: Sign-in with redirects and cookies.
   - name: events
     description: What changed.
 paths:
@@ -57,6 +76,8 @@ paths:
       operationId: saveModel
       summary: Save a personal model without enabling it
       description: Save a personal model without enabling it for the signed-in person.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -74,6 +95,8 @@ paths:
       operationId: removeModel
       summary: Clear the personal model, key and approval
       description: Clear the personal model, key and approval for the signed-in person.
+      security:
+        - session: []
       responses:
         "200":
           description: The current settings without credentials.
@@ -87,6 +110,8 @@ paths:
       operationId: testModel
       summary: Test a selection or draft with invented data and possible charges
       description: Test a selection or draft with invented data and possible charges for the signed-in person.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -105,6 +130,8 @@ paths:
       operationId: approveModel
       summary: Enable mail processing for the displayed selection
       description: Enable mail processing for the displayed selection for the signed-in person.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -122,6 +149,8 @@ paths:
       operationId: disableModel
       summary: Stop new mail requests
       description: Stop new mail requests for the signed-in person.
+      security:
+        - session: []
       responses:
         "200":
           description: The current settings without credentials.
@@ -147,6 +176,8 @@ paths:
       operationId: updateMe
       summary: Change the settings
       description: Changes the language and the time zone. A field that is left out stays.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -159,16 +190,26 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
         default: { $ref: "#/components/responses/Problem" }
-    delete:
+  /v1/me/export:
+    get:
       tags: [me]
-      operationId: deleteMe
-      summary: Delete the account
+      operationId: exportMe
+      summary: Download the account and settings
       description: >-
-        Deletes the person, the mailboxes, everything stored about them, also the rules and refused
-        suggestions, the browsers that get notifications, and every session. Nothing changes in a mailbox.
+        Returns what the account itself holds, for a browser session only. It has no password, key,
+        recovery code or other secret, and nothing about mailboxes, mails, rules or activity.
+      security:
+        - session: []
       responses:
-        "204":
-          description: Everything is deleted.
+        "200":
+          description: The account and settings. The answer is not cached.
+          headers:
+            Content-Disposition:
+              description: Names the file.
+              schema: { type: string, example: "attachment; filename=\"inbox-agent-account.json\"" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccountExport" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/mailboxes:
     get:
@@ -190,6 +231,8 @@ paths:
       description: >-
         Signs in by IMAP and opens the inbox before anything is stored. At most 5 tries in 10
         minutes for one person.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -224,6 +267,8 @@ paths:
       description: >-
         A new password is tried at the server first. A field that is left out stays. An empty
         archive folder, drafts folder or sender address forgets the choice.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -243,6 +288,8 @@ paths:
       description: >-
         Deletes what is stored about it, with the rules and refused suggestions of this mailbox.
         Nothing changes in the mailbox.
+      security:
+        - session: []
       responses:
         "204":
           description: Removed.
@@ -445,6 +492,8 @@ paths:
       summary: Start a cleanup
       description: >-
         Starts a preview. A cleanup in any other state is returned unchanged.
+      security:
+        - session: []
       responses:
         "200":
           description: The cleanup.
@@ -629,6 +678,8 @@ paths:
         Writes a draft with the text into the drafts folder of the mailbox. The recipient, the
         subject and every header are read from the mail. Nothing is sent. After 502
         draft_unconfirmed the draft may or may not be in the folder.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -759,6 +810,8 @@ paths:
       description: >-
         The rule also applies to the mail of the last 7 days that is still in the inbox and that you
         have not decided about. The trash is refused as the folder of a move.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -872,6 +925,8 @@ paths:
         From now on the rule archives, moves or marks as read the mail that is stored afterwards,
         without a click. Refused for keep, and with folder_not_allowed when the target is marked as
         the trash or for junk.
+      security:
+        - session: []
       responses:
         "200":
           description: The rule.
@@ -973,6 +1028,8 @@ paths:
       description: >-
         Acts on exactly the counted mails. A run in any other state than preview is returned
         unchanged.
+      security:
+        - session: []
       responses:
         "200":
           description: The run.
@@ -1055,6 +1112,8 @@ paths:
       description: >-
         A person has at most 10, so the list has no pages. The address at the push service and the
         keys are never returned.
+      security:
+        - session: []
       responses:
         "200":
           description: The browsers, the oldest first.
@@ -1070,6 +1129,8 @@ paths:
         Stores the push subscription of a browser. The same endpoint of the same person again
         replaces the keys and the label and keeps the id. Answers push_off when the server has no
         key and push_subscription_limit for an 11th browser.
+      security:
+        - session: []
       requestBody:
         required: true
         content:
@@ -1095,57 +1156,11 @@ paths:
       operationId: deletePushSubscription
       summary: Stop notifying a browser
       description: Deletes the entry. The browser gets no notification any more.
+      security:
+        - session: []
       responses:
         "204":
           description: Deleted.
-        default: { $ref: "#/components/responses/Problem" }
-  /v1/auth/login:
-    get:
-      tags: [auth]
-      operationId: startSignIn
-      summary: Start the sign-in
-      description: Sends the browser to the OpenID Connect provider.
-      security: []
-      parameters:
-        - name: locale
-          in: query
-          description: The language of the sign-in.
-          schema: { $ref: "#/components/schemas/Locale" }
-      responses:
-        "302":
-          description: To the provider.
-        default: { $ref: "#/components/responses/Problem" }
-  /v1/auth/callback:
-    get:
-      tags: [auth]
-      operationId: finishSignIn
-      summary: End the sign-in
-      description: The redirect address at the provider.
-      security: []
-      parameters:
-        - name: state
-          in: query
-          description: The state of the sign-in.
-          schema: { type: string }
-          example: 8f0c
-        - name: code
-          in: query
-          description: The code of the provider.
-          schema: { type: string }
-          example: 4a1b
-      responses:
-        "302":
-          description: To the web app.
-        default: { $ref: "#/components/responses/Problem" }
-  /v1/auth/logout:
-    post:
-      tags: [auth]
-      operationId: signOut
-      summary: Sign out
-      description: Deletes the session and the cookie.
-      responses:
-        "204":
-          description: Signed out.
         default: { $ref: "#/components/responses/Problem" }
   /v1/events:
     get:
@@ -1168,7 +1183,13 @@ components:
       type: apiKey
       in: cookie
       name: __Host-inbox_agent_session
-      description: The session of the web app.
+      description: >-
+        The session of the web app. A request that writes also needs the Origin of the app and the
+        header X-CSRF-Token.
+    apiKey:
+      type: http
+      scheme: bearer
+      description: An API key that a person made in the settings, with the scope read or write.
   parameters:
     MailboxID:
       name: mailbox_id
@@ -1317,8 +1338,13 @@ components:
       properties:
         mark_read_on_done: { type: boolean, description: Mark mail read on Done., example: true }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
-        email: { type: string, description: The verified address., example: user@example.com }
-        name: { type: string, description: The name of the provider., example: Alex }
+        email: { type: string, description: The address the provider verified., example: user@example.com }
+        name: { type: string, description: The display name. Empty without one., example: Alex }
+        picture_version:
+          type: string
+          format: uuid
+          description: "The version of the profile picture, for /auth/v1/accounts/{id}/pictures/{picture_version}. Left out without a picture."
+          example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e70
         locale: { $ref: "#/components/schemas/Locale" }
         time_zone: { type: string, description: An IANA time zone., example: Europe/Berlin }
         model_configured: { type: boolean, description: "Whether the current choice is approved and available for replies.", example: true }
@@ -1326,6 +1352,56 @@ components:
           type: string
           description: The key a browser subscribes with. Left out when notifications are off.
           example: BNJxwH7YbXZ5ZbVv2yUEs4JOk7Lq3bX3nqXGxAQx6e3qYb0p9C4mY2lqkXw0m0J3x6Uu0m8x4yqWm1a2b3c4d5E
+    AccountExport:
+      type: object
+      description: The account and settings of one person.
+      required: [id, email, locale, time_zone, sign_in, identities, api_keys]
+      properties:
+        id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
+        email: { type: string, description: The address of the account., example: user@example.com }
+        display_name: { type: string, description: The display name. Left out without one., example: Alex }
+        picture_jpeg: { type: string, format: byte, description: The profile picture as a JPEG in Base64. Left out without one., example: /9j/2w== }
+        locale: { $ref: "#/components/schemas/Locale" }
+        time_zone: { type: string, description: An IANA time zone., example: Europe/Berlin }
+        sign_in: { $ref: "#/components/schemas/ExportedSignIn" }
+        identities:
+          type: array
+          description: The linked accounts at the provider.
+          items: { $ref: "#/components/schemas/ExportedIdentity" }
+        api_keys:
+          type: array
+          description: The API keys, without the keys themselves.
+          items: { $ref: "#/components/schemas/ExportedKey" }
+    ExportedSignIn:
+      type: object
+      description: The ways to sign in, without a secret.
+      required: [password_set, totp_enabled, passkeys]
+      properties:
+        password_set: { type: boolean, description: Whether the account has a password., example: false }
+        totp_enabled: { type: boolean, description: Whether a second factor is on., example: true }
+        passkeys:
+          type: array
+          description: When each passkey was added.
+          items: { type: string, format: date-time, example: "2026-12-28T10:00:00Z" }
+    ExportedIdentity:
+      type: object
+      description: A linked account at the provider.
+      required: [issuer, subject, linked_at]
+      properties:
+        issuer: { type: string, description: The provider., example: https://id.example.com }
+        subject: { type: string, description: The id of the person at the provider., example: 8f0c }
+        email: { type: string, description: The address at the provider., example: user@example.com }
+        linked_at: { type: string, format: date-time, description: When it was linked., example: "2026-12-28T10:00:00Z" }
+    ExportedKey:
+      type: object
+      description: What an API key is called and may do.
+      required: [name, scope, created_at]
+      properties:
+        name: { type: string, description: The name., example: Home server }
+        scope: { type: string, description: read or write., example: read }
+        created_at: { type: string, format: date-time, description: When it was made., example: "2026-12-28T10:00:00Z" }
+        last_used_at: { type: string, format: date-time, description: When it was last used., example: "2026-12-28T10:00:00Z" }
+        expires_at: { type: string, format: date-time, description: When it ends., example: "2027-12-28T10:00:00Z" }
     MeUpdate:
       type: object
       description: The settings to change.

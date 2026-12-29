@@ -102,7 +102,7 @@ func seed(t *testing.T, p *pgxpool.Pool, name string) person {
 	t.Helper()
 	ids := person{uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()}
 	insert(t, p, []statement{
-		{`INSERT INTO users (id, issuer, subject, email) VALUES ($1, 'i', $2, $2)`, []any{ids.user, name}},
+		{`INSERT INTO users (id, issuer, subject, email) VALUES ($1, 'i', $2, $3)`, []any{ids.user, name, strings.ReplaceAll(name, " ", "-") + "@example.com"}},
 		{`INSERT INTO mailboxes (id, user_id, name, host, port, security, username, password, key_id)
 			VALUES ($1, $2, 'm', 'h', 993, 'tls', 'u', 'x', 'k')`, []any{ids.mailbox, ids.user}},
 		{`INSERT INTO messages (id, user_id, mailbox_id, uid_validity, uid, message_id_hash, received_at)
@@ -329,12 +329,14 @@ func TestBackgroundFunctions(t *testing.T) {
 func snapshot(t *testing.T, p *pgxpool.Pool) []string {
 	t.Helper()
 	return column(t, p, `
-		SELECT 'column ' || table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '')
-		  FROM information_schema.columns WHERE table_schema = 'public' AND table_name <> 'goose_db_version'
-		UNION ALL SELECT 'index ' || indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename <> 'goose_db_version'
+		SELECT 'column ' || table_schema || '.' || table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' ' || coalesce(column_default, '')
+		  FROM information_schema.columns WHERE table_schema IN ('public', 'accounts_go') AND table_name <> 'goose_db_version'
+		UNION ALL SELECT 'index ' || indexdef FROM pg_indexes WHERE schemaname IN ('public', 'accounts_go') AND tablename <> 'goose_db_version'
 		UNION ALL SELECT 'constraint ' || conrelid::regclass::text || ' ' || pg_get_constraintdef(oid)
-		  FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND conrelid::regclass::text <> 'goose_db_version'
+		  FROM pg_constraint WHERE connamespace IN ('public'::regnamespace, 'accounts_go'::regnamespace) AND conrelid::regclass::text <> 'goose_db_version'
 		UNION ALL SELECT 'function ' || proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+		UNION ALL SELECT 'grant ' || table_name || ' ' || privilege_type FROM information_schema.role_table_grants
+		 WHERE table_schema = 'accounts_go' AND grantee <> 'inbox_agent_owner'
 		ORDER BY 1`)
 }
 
@@ -352,7 +354,7 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ai.Migrate(t.Context(), p); err != nil {
+	if err := errors.Join(ai.Migrate(t.Context(), p), db.AccountStorage.Migrate(t.Context(), p)); err != nil {
 		t.Fatal(err)
 	}
 	for i, source := range provider.ListSources() {

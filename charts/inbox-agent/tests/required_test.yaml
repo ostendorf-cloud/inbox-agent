@@ -9,24 +9,9 @@ chart:
   version: 9.9.9
   appVersion: 9.9.9
 tests:
-  - it: fails without publicUrl
-    template: templates/deployment-api.yaml
-    set:
-      appUrl: https://app.example.com
-      api.oidcIssuer: https://id.example.com
-      api.oidcClientId: inbox-agent
-      api.allowedEmails: [user@example.com]
-      api.databaseUrlSecretName: database
-      api.oidcClientSecretName: oidc
-      api.encryptionKeySecretName: key
-      migrate.databaseUrlSecretName: owner
-    asserts:
-      - failedTemplate: { errorMessage: "set publicUrl or api.ingressHost" }
-
   - it: fails without appUrl
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: inbox-agent
       api.allowedEmails: [user@example.com]
@@ -40,7 +25,6 @@ tests:
   - it: fails without api.oidcIssuer
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcClientId: inbox-agent
       api.allowedEmails: [user@example.com]
@@ -54,7 +38,6 @@ tests:
   - it: fails without api.oidcClientId
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.allowedEmails: [user@example.com]
@@ -68,7 +51,6 @@ tests:
   - it: fails without api.allowedEmails
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: inbox-agent
@@ -82,7 +64,6 @@ tests:
   - it: fails without api.databaseUrlSecretName
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: inbox-agent
@@ -96,7 +77,6 @@ tests:
   - it: fails without api.oidcClientSecretName
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: inbox-agent
@@ -110,7 +90,6 @@ tests:
   - it: fails without api.encryptionKeySecretName
     template: templates/deployment-api.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: inbox-agent
@@ -124,7 +103,6 @@ tests:
   - it: fails without migrate.databaseUrlSecretName
     template: templates/job-migrate.yaml
     set:
-      publicUrl: https://api.example.com
       appUrl: https://app.example.com
       api.oidcIssuer: https://id.example.com
       api.oidcClientId: inbox-agent

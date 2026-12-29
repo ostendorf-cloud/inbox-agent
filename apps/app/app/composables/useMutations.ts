@@ -18,12 +18,6 @@ export function useMutations() {
     onSettled: () => refresh('messages'),
   })
 
-  const deleteMe = useMutation({
-    mutation: async () => {
-      await $api.DELETE('/v1/me')
-    },
-  })
-
   const createMailbox = useMutation({
     mutation: async (input: Schemas['MailboxCreate']) =>
       body(await $api.POST('/v1/mailboxes', { body: input })),
@@ -275,7 +269,6 @@ export function useMutations() {
     undoActions,
     createFolder,
     updateMe,
-    deleteMe,
     createMailbox,
     updateMailbox,
     deleteMailbox,

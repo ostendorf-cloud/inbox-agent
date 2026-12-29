@@ -2,7 +2,10 @@
 version: "2"
 sql:
   - engine: postgresql
-    schema: internal/db/migrations
+    schema:
+      # First the tables of accounts-go, which our migrations and queries name.
+      - internal/db/accounts/columns.sql
+      - internal/db/migrations
     queries: internal/db/queries
     gen:
       go:

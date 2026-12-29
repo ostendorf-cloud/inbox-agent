@@ -115,7 +115,6 @@ class InstallArgumentsTest(unittest.TestCase):
     def test_switches_on_what_production_has(self) -> None:
         values = set_values(chart_install.install_arguments())
         self.assertEqual(values["networkPolicyEnabled"], "true")
-        self.assertEqual(values["api.ingressEnabled"], "true")
         for component in ("app", "landing", "docs"):
             self.assertEqual(values[f"{component}.ingressEnabled"], "true")
 
@@ -331,8 +330,12 @@ class RealUseTest(unittest.TestCase):
 
     def test_sends_the_host_and_origin_that_the_server_answers_to(self) -> None:
         values = set_values(chart_install.install_arguments())
-        self.assertIn(f"api={values['publicUrl']}\n", chart_install.REAL_USE)
+        self.assertIn(f"api={values['appUrl']}\n", chart_install.REAL_USE)
         self.assertIn(f"Origin: {values['appUrl']}", chart_install.REAL_USE)
+
+    def test_the_stub_sends_the_browser_back_to_the_api(self) -> None:
+        fixture = (ROOT / "charts" / "inbox-agent" / "ci" / "backing-fixture.yaml").read_text()
+        self.assertIn(f"{chart_install.APP_URL}/auth/v1/oidc/openid/callback", fixture)
 
     def test_approves_the_stub_before_connecting(self) -> None:
         flow = chart_install.REAL_USE
