@@ -59,11 +59,15 @@ function policy(html: string): string {
 }
 
 createServer(async (request, response) => {
-  const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
+  if (!request.url || !/^\/(?![/\\])/.test(request.url)) {
+    response.writeHead(400).end()
+    return
+  }
+  const url = new URL(request.url, `http://127.0.0.1:${port}`)
   if (/^\/(v1|auth|__mock)\//.test(url.pathname)) {
     const upstream = call(
-      new URL(request.url!, apiUrl),
-      { method: request.method, headers: request.headers },
+      apiUrl,
+      { path: url.pathname + url.search, method: request.method, headers: request.headers },
       (answer) => {
         response.writeHead(answer.statusCode!, answer.headers)
         answer.pipe(response)
