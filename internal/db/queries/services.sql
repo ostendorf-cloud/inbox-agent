@@ -63,10 +63,6 @@ WHERE s.user_id = @user_id AND s.mailbox_id = @mailbox_id AND s.service_id = @so
     AND s.sender = ANY(@senders::text[])
     AND EXISTS (SELECT FROM services g WHERE g.user_id = s.user_id AND g.mailbox_id = s.mailbox_id AND g.id = @destination);
 
--- name: PinService :exec
-UPDATE services SET manual = true, updated_at = now()
-WHERE user_id = @user_id AND mailbox_id = @mailbox_id AND id = ANY(@ids::uuid[]);
-
 -- name: KnownServiceKeys :many
 SELECT group_key FROM services WHERE user_id = @user_id AND mailbox_id = @mailbox_id
     AND group_key = ANY(@keys::text[]) ORDER BY group_key LIMIT 20;

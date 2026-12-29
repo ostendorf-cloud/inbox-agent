@@ -160,7 +160,7 @@ func (a *api) RegroupSenders(ctx context.Context, r gen.RegroupSendersRequestObj
 		if n != int64(len(b.Senders)) {
 			return errNotFound
 		}
-		return q.PinService(ctx, sqlcgen.PinServiceParams{UserID: user, MailboxID: r.MailboxId, Ids: []uuid.UUID{dest, r.ServiceId}})
+		return nil
 	})
 	if err != nil {
 		return nil, err

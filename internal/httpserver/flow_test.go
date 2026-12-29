@@ -1183,6 +1183,7 @@ func TestConflictingServiceDestinations(t *testing.T) {
 					t.Fatal(err)
 				}
 				want = 0
+				e.old("extra@"+domain, 1, 0)
 			} else {
 				domain = "example.org"
 				e.old("news@example.net", 1, 0)
@@ -1202,8 +1203,16 @@ func TestConflictingServiceDestinations(t *testing.T) {
 			if len(page.Items) != 1 || page.Items[0].Folder != "" || page.Items[0].Create {
 				t.Fatalf("conflicting preview %+v", page)
 			}
-			if e.mail.Count(folder) != want || e.mail.Count(mailstub.Inbox) != e.count("SELECT count(*) FROM services") {
+			if e.mail.Count(folder) != want || e.mail.Count(mailstub.Inbox) != 2 {
 				t.Fatal("mail or folder changed")
+			}
+			if existing {
+				c.call(http.MethodPost, path+"/services/"+page.Items[0].Id.String()+"/regroup", map[string]any{"name": "Separate", "senders": []string{"extra@" + domain}}, http.StatusNoContent, nil)
+				domain = "news@" + domain
+				c.call(http.MethodPost, path+"/services/preview", map[string]any{"minimum": 1, "search": domain}, http.StatusOK, &page)
+				if len(page.Items) != 1 || page.Items[0].Folder != "" || page.Items[0].Create {
+					t.Fatalf("split approved conflicting destination %+v", page)
+				}
 			}
 			c.call(http.MethodPatch, path+"/services/"+page.Items[0].Id.String(), map[string]any{"kind": "service", "name": "Chosen"}, http.StatusNoContent, nil)
 			c.call(http.MethodPost, path+"/services/preview", map[string]any{"minimum": 1, "search": domain}, http.StatusOK, &page)

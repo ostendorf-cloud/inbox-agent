@@ -281,22 +281,6 @@ func (q *Queries) ObserveService(ctx context.Context, arg ObserveServiceParams) 
 	return result.RowsAffected(), nil
 }
 
-const pinService = `-- name: PinService :exec
-UPDATE services SET manual = true, updated_at = now()
-WHERE user_id = $1 AND mailbox_id = $2 AND id = ANY($3::uuid[])
-`
-
-type PinServiceParams struct {
-	UserID    uuid.UUID
-	MailboxID uuid.UUID
-	Ids       []uuid.UUID
-}
-
-func (q *Queries) PinService(ctx context.Context, arg PinServiceParams) error {
-	_, err := q.db.Exec(ctx, pinService, arg.UserID, arg.MailboxID, arg.Ids)
-	return err
-}
-
 const splitService = `-- name: SplitService :exec
 INSERT INTO services(id,user_id,mailbox_id,group_key,display_name,manual,kind)
 VALUES ($1,$2,$3,$4,$5,true,'service')
