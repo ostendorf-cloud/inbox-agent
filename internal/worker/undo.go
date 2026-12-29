@@ -37,11 +37,24 @@ type returning struct {
 	// from is the folder the mails went to, nil when they stayed in the inbox.
 	from *string
 	left []back
-	// A service run cannot attribute a copy found in both folders to its MOVE.
+	// A service undo cannot attribute a copy found in both folders to its MOVE.
 	inbox map[string]bool
 	// done stores a part, renew keeps the lease for the rest.
 	done  func(ids []uuid.UUID) error
 	renew func(left []back) error
+}
+
+func (r *returning) checkInbox(session *mailbox.Session, hashes [][]byte) error {
+	if _, err := session.SelectInbox(true); err != nil {
+		return err
+	}
+	r.inbox = map[string]bool{}
+	return session.Find(hashes, func(found []mailbox.Found) error {
+		for _, f := range found {
+			r.inbox[string(f.Hash)] = true
+		}
+		return nil
+	})
 }
 
 // put puts the mails back that are in the open folder: unread again when the rule made them read, and
@@ -190,8 +203,12 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 		return err
 	}
 	work := &returning{from: rows[0].MovedTo}
+	var serviceHashes [][]byte
 	var attempts int32
 	for _, r := range rows {
+		if r.ServiceRoute && r.MovedTo != nil {
+			serviceHashes = append(serviceHashes, r.MessageIDHash)
+		}
 		// Unread again only when the rule made it read.
 		marked := r.Kind == rules.MarkRead || r.AlsoMarkRead
 		work.left = append(work.left, back{id: r.ID, unique: r.IsDoneAction || r.ServiceRoute, hash: r.MessageIDHash, wasUnread: marked && r.WasUnread != nil && *r.WasUnread})
@@ -208,7 +225,12 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 	session, err := w.signIn(ctx, box)
 	if err == nil {
 		defer session.Close()
-		err = work.run(session)
+		if len(serviceHashes) > 0 {
+			err = work.checkInbox(session, serviceHashes)
+		}
+		if err == nil {
+			err = work.run(session)
+		}
 	}
 	if err == nil {
 		if len(work.left) > 0 {

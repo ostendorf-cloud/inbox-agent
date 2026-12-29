@@ -877,3 +877,71 @@ func TestAutomaticArchiveServiceThreshold(t *testing.T) {
 		t.Fatal("expected ambiguous undo")
 	}
 }
+
+func TestServiceArchiveInterruptedBeforeStart(t *testing.T) {
+	t.Parallel()
+	a := newAutomated(t, options{})
+	e, c := a.e, a.c
+	c.call(http.MethodPatch, "/v1/mailboxes/"+a.box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+	c.switchOn(c.rule(map[string]any{"subject": "Notice", "category": "automated", "action": "archive"}).Id)
+	target := mailstub.Archive
+	if _, err := e.mail.Append(target, []byte("From: Sender Person <sender@example.net>\nSubject: Notice\nMessage-ID: <one@example.net>\n\nBody"), e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	uid := e.deliver("one", "Notice", "Body")
+	e.look()
+	now := e.clock.Now()
+	rows, err := sqlcgen.New(e.app).ClaimAction(t.Context(), sqlcgen.ClaimActionParams{Now: now, LeaseUntil: now.Add(time.Minute)})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("claim: %d, %v", len(rows), err)
+	}
+	n, err := sqlcgen.New(e.admin).FreezeAutomaticRoute(t.Context(), sqlcgen.FreezeAutomaticRouteParams{UserID: rows[0].UserID, ID: rows[0].ID, MovedTo: &target})
+	if err != nil || n != 1 {
+		t.Fatalf("freeze: %d, %v", n, err)
+	}
+	session := e.session()
+	if _, err := session.SelectInbox(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Move([]uint32{uid}, mailstub.Invoices); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(2 * time.Minute)
+	e.drain()
+	e.mails(map[string]int{mailstub.Inbox: 0, target: 1, mailstub.Invoices: 1})
+	if e.count("SELECT count(*) FROM actions WHERE state='obsolete' AND error_code='message_gone' AND was_unread IS NULL") != 1 {
+		t.Fatal("expected obsolete action before start")
+	}
+}
+
+func TestServiceUndoAcrossFolders(t *testing.T) {
+	t.Parallel()
+	a := newAutomated(t, options{})
+	e, c := a.e, a.c
+	c.call(http.MethodPatch, "/v1/mailboxes/"+a.box.Id.String(), map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+	c.switchOn(c.rule(map[string]any{"subject": "Notice", "category": "automated", "action": "archive", "also_mark_read": true}).Id)
+	e.deliver("one", "Notice", "Body")
+	e.sync()
+	const target = "Archive/example.net"
+	e.mails(map[string]int{target: 1, mailstub.Inbox: 0})
+	id := c.messages()["Notice"].Action.Id
+	if _, err := e.mail.Append(target, []byte("From: Sender Person <sender@example.net>\nSubject: Notice\nMessage-ID: <one@example.net>\n\nBody"), e.clock.Now(), imap.FlagSeen); err != nil {
+		t.Fatal(err)
+	}
+	session := e.session()
+	if _, err := session.SelectFolder(target, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Move([]uint32{1}, mailstub.Inbox); err != nil {
+		t.Fatal(err)
+	}
+	c.undo(gen.ResultResultUndoRequested, id)
+	e.drain()
+	e.mails(map[string]int{target: 1, mailstub.Inbox: 1})
+	if e.mail.Unseen(target) != 0 || e.mail.Unseen(mailstub.Inbox) != 0 {
+		t.Fatal("undo changed read flags")
+	}
+	if e.count("SELECT count(*) FROM actions WHERE undo_state='failed' AND undo_error_code='ambiguous_message'") != 1 {
+		t.Fatal("expected ambiguous undo")
+	}
+}

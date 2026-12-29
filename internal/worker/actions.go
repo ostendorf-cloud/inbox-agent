@@ -320,9 +320,11 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 		}
 		return q.SetMessageMoved(ctx, sqlcgen.SetMessageMovedParams{UserID: c.UserID, ID: message.ID})
 	}
-	// An earlier attempt got as far as the move: the connection ended after the server did it.
 	gone := func() error {
-		if (action.IsDoneAction || action.ServiceRoute) && action.MovedTo != nil {
+		if action.WasUnread == nil || action.MovedTo == nil {
+			return w.finish(ctx, c, "obsolete", "message_gone", nil)
+		}
+		if action.IsDoneAction || action.ServiceRoute {
 			if _, err := session.SelectFolder(*action.MovedTo, true); err != nil {
 				return w.give(ctx, c, err)
 			}
@@ -336,7 +338,7 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 			}
 			return w.finish(ctx, c, "failed", "message_gone", nil)
 		}
-		if action.Automatic && action.MovedTo != nil {
+		if action.Automatic {
 			return w.finish(ctx, c, "done", "", done)
 		}
 		return w.finish(ctx, c, "obsolete", "message_gone", nil)

@@ -555,20 +555,11 @@ func (w *Worker) returnRun(ctx context.Context, j job, box sqlcgen.Mailbox, run 
 		}
 		defer session.Close()
 		if run.SortByService {
-			if _, err := session.SelectInbox(true); err != nil {
-				return err
-			}
 			var hashes [][]byte
 			for _, m := range mails {
 				hashes = append(hashes, m.MessageIDHash)
 			}
-			work.inbox = map[string]bool{}
-			if err := session.Find(hashes, func(found []mailbox.Found) error {
-				for _, f := range found {
-					work.inbox[string(f.Hash)] = true
-				}
-				return nil
-			}); err != nil {
+			if err := work.checkInbox(session, hashes); err != nil {
 				return err
 			}
 		}
