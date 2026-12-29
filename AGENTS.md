@@ -21,7 +21,7 @@ A change to a feature touches each that applies: `api/openapi.yaml`, `internal/`
 ## Constraints
 
 - No body of a mail is stored or logged. No log, metric or error holds an address, subject, summary, folder name, push subscription address or secret.
-- Model output is only a proposal.
+- Model output only proposes. Opted-in sorting may use validated service names.
 - A rule acts alone only once switched on, never by category, never into `\Trash` or `\Junk`. A suggestion becomes a rule only after a click.
 - Every table with `user_id` needs a row-level security policy. Only `web_sessions` and the schema `accounts_go` are global: sign-in reads them first.
 - Call MOVE only when the server has the capability. Without it the library copies and expunges, which can remove other mail.
@@ -31,7 +31,7 @@ A change to a feature touches each that applies: `api/openapi.yaml`, `internal/`
 ## Rules
 
 - `.claude/settings.json` enables two plugins: `ostendorf-cloud-skills` holds the general rules, `skills-ostendorf-cloud` the rules that need the owner's own tools and files.
-- The repository was made from the template `scaffold`.
+- Repository template `scaffold`.
 - Every script is Python, standard library only, with a test in `tests/`.
 - CI runs one job per check on `ubuntu-latest`. A new check is a task, a job and an entry in `.github/affected-checks.json`.
 - No `CHANGELOG.md`: release-me writes it.

@@ -2,11 +2,11 @@
 
 ## Purpose
 
-A full inbox hides the few mails that need an answer among many that do not. Inbox Agent shows each day of a mailbox as one page: what needs the reader, what is good to know, and what can go away.
+Inbox Agent shows a day of mail on one page so the reader can find what needs an answer.
 
 ## Users
 
-People who get many mails, much of it from programs, and who run the service themselves or have someone run it for them.
+People with busy inboxes who use a self-hosted service.
 
 ## What it does
 
@@ -15,7 +15,7 @@ People who get many mails, much of it from programs, and who run the service the
 - Shows one page per day with summaries for eligible mail after approval, sorted into "Needs you", "Good to know", "Newsletters and advertising" and "Automatic messages".
 - Shows the mail of one mailing list as one group.
 - Proposes to archive a mail, to move it into a folder the person chose, or to mark it as read. The action runs after a click, or by a rule the person switched on.
-- Archives or marks a whole group at once.
+- Archives or marks a whole group at once. Separately previews, sorts and undoes filing by service in the archive.
 - Shows where Done will move a mail. The person can choose another folder, remember it for a sender or list, and undo the move.
 - Shows the text of a mail, read from the mail server at that moment.
 - Reads the whole inbox after a click and shows which senders fill it, with the address to unsubscribe where a mail names one.
@@ -30,23 +30,23 @@ People who get many mails, much of it from programs, and who run the service the
 
 ## What it does not do
 
-- It is no mail client: no sending from your mailbox, no search, no folder view. The only writing is a draft that answers a mail.
+- It does not send mail from your mailbox or offer full-text search.
 - It does not administer domains or mailboxes. That belongs to the mail provider.
 - It keeps no copy of the mail. A second copy would need protection too.
 - Only the operator’s SMTP server sends account mail. It can verify the address for deletion, send the deletion link and report completion. A mail in your name is sent from a mail client, also a saved draft.
 - It never expunges. It deletes only by moving mail to the trash of the mailbox, after a click on a shown number, so that no proposal of a model and no rule can lose a mail.
-- It sends no request to unsubscribe itself. The request would show the sender the address of the server and confirm the recipient, so it only shows the link.
+- It shows unsubscribe links without contacting the sender.
 - It has no open registration. An account starts only with a listed address that the provider verified.
 
 ## Basics
 
-- The mail server stays the only home of the mail. What is stored is derived data, for 90 days. [Why](decisions/0001-keep-derived-data-only.md).
-- Remembered folders apply only to Done and stay until replaced or the mailbox is removed.
+- Only derived mail data stays for 90 days. [Why](decisions/0001-keep-derived-data-only.md).
+- Remembered folders apply to Done and service sorting. Manual choices stay until changed or the mailbox is removed.
 - Rules stay until they are deleted, because the person wrote them.
 - Suggestions are counted by code, not by the model, and apply only after a click.
 - Mail processing starts off for everyone. Each person approves the disclosed model for summaries and replies. A personal model takes priority where allowed. A new destination needs fresh approval. Tests use invented data.
 - The operator can restrict the shared model by account and set a daily token allowance per person. A personal provider can process abroad under the person’s contract.
-- A model reads mail written by strangers. Its answer is checked and only ever becomes a proposal.
+- Model answers are proposals. Opting into service sorting authorizes validated folder names for future archive actions, including enabled rules.
 - Nothing in a mailbox changes without a click of its owner, except by a rule that its owner switched on. Deleting always needs a click. [Why](decisions/0002-let-a-rule-act-after-a-switch.md).
 - Mail of people goes before mail of programs.
 - Every row of mail data belongs to one person, and the database itself keeps people apart.

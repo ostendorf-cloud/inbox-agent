@@ -82,13 +82,13 @@
     },
     "decide": {
       "title": "Mail erledigen",
-      "text": "„Erledigt“ zeigt dir den Zielordner. Du kannst einen anderen wählen und ihn für den Absender oder die Liste speichern. Auf der Tagesseite kannst du das Verschieben rückgängig machen."
+      "text": "„Erledigt“ zeigt dir den Zielordner. Auf Wunsch legt Inbox Agent im Archiv für jeden Dienst einen Ordner an. Du kannst einen anderen wählen und ihn für den Absender oder die Liste speichern. Auf der Tagesseite kannst du das Verschieben rückgängig machen."
     }
   },
   "hosting": {
     "eyebrow": "Selbst betreiben",
     "title": "Du betreibst es selbst",
-    "intro": "Deine Mail bleibt auf deinem Mailserver, und @:app.name speichert keinen Mailtext. Absender, Empfänger, Betreff und Zusammenfassung stehen 90 Tage in deiner Datenbank, Regeln so lange, bis du sie löschst. Wenn du ein Modell einstellst, bekommt es den Text der Mail, die es zusammenfasst oder beantwortet.",
+    "intro": "Deine Mail bleibt auf deinem Mailserver, und @:app.name speichert keinen Mailtext. Absender, Empfänger, Betreff und Zusammenfassung stehen 90 Tage in deiner Datenbank, Regeln so lange, bis du sie löschst. Beim Sortieren nach Dienst kann ein freigegebenes Modell aus Domains und Anzeigenamen Ordnernamen vorschlagen. Wenn du ein Modell einstellst, bekommt es den Text der Mail, die es zusammenfasst oder beantwortet.",
     "security": "Anmelden können sich nur die E-Mail-Adressen, die du einträgst, und zwar über deinen OpenID-Connect-Anbieter. Die Passwörter der Postfächer sind verschlüsselt, und die Datenbank trennt die Daten der einzelnen Personen.",
     "license": "Der Quellcode ist unter der Elastic License 2.0 verfügbar"
   },
