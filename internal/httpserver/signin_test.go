@@ -198,6 +198,9 @@ func TestAddressChangesAtTheProvider(t *testing.T) {
 	var first, me gen.Me
 	c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, &first)
 
+	if _, err := e.admin.Exec(t.Context(), "UPDATE accounts_go.accounts SET email_verified_at=now() WHERE id=$1", first.Id); err != nil {
+		t.Fatal(err)
+	}
 	// An attempt that verified the old address and ends after the change.
 	late := e.newBrowser()
 	lateAttempt, address := late.begin(loginPath, nil)
@@ -212,6 +215,9 @@ func TestAddressChangesAtTheProvider(t *testing.T) {
 		t.Fatalf("after the change: %d %s", w.Code, w.Body)
 	}
 	again.call(http.MethodGet, "/v1/me", nil, http.StatusOK, &me)
+	if e.count("SELECT count(*) FROM accounts_go.accounts WHERE id=$1 AND email_verified_at IS NOT NULL", first.Id) != 0 {
+		t.Fatal("new address inherited verification")
+	}
 	if me.Id != first.Id || me.Email != renamed {
 		t.Errorf("%+v", me)
 	}

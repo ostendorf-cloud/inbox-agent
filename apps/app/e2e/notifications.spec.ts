@@ -203,3 +203,13 @@ test.describe('a subscription saved before the app opens', () => {
     await expect.poll(() => subscribed(page)).toBeNull()
   })
 })
+
+test.describe('on an iPhone outside the home screen', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' })
+
+  test('General explains how to install the app before enabling notifications', async ({ page }) => {
+    await page.goto('/en-US/settings')
+    await expect(page.getByText(/Not on the home screen/)).toBeVisible()
+    await expect(page.getByRole('switch', { name: 'Notifications in this browser' })).toBeDisabled()
+  })
+})

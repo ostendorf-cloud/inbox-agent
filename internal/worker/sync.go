@@ -48,7 +48,7 @@ func (w *Worker) keepLease(ctx context.Context, userID, mailboxID uuid.UUID) fun
 				return
 			case <-ticker.C:
 				until := w.Now().Add(mailboxLease)
-				err := db.InUserTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
+				err := db.InActiveTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
 					return q.RenewMailboxLease(ctx, sqlcgen.RenewMailboxLeaseParams{UserID: userID, ID: mailboxID, LeaseExpiresAt: &until})
 				})
 				if err != nil && ctx.Err() == nil {
@@ -86,7 +86,7 @@ func (w *Worker) run(ctx context.Context, userID, mailboxID uuid.UUID) error {
 		// Also after the shutdown began, so the mailbox is free for the next process.
 		release, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		err := db.InUserTx(release, w.Pool, userID, func(q *sqlcgen.Queries) error {
+		err := db.InActiveTx(release, w.Pool, userID, func(q *sqlcgen.Queries) error {
 			return q.ReleaseMailbox(release, sqlcgen.ReleaseMailboxParams{
 				UserID: userID, ID: mailboxID, RunStarted: started, NextSyncAt: next, ErrorCode: errorCode,
 			})
@@ -230,7 +230,7 @@ func (w *Worker) read(ctx context.Context, session *mailbox.Session, box sqlcgen
 		}
 	}
 	now := w.Now()
-	return found, db.InUserTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
+	return found, db.InActiveTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
 		// A change of the rules waits, so nothing is confirmed by rules that are gone.
 		if err := q.LockUser(ctx, box.UserID); err != nil {
 			return err
@@ -341,7 +341,7 @@ func apply(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, validit
 func (w *Worker) store(ctx context.Context, box sqlcgen.Mailbox, validity int64, headers []mailbox.Header, changed bool) ([]push.Mail, error) {
 	added := 0
 	var found []push.Mail
-	err := db.InUserTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
 		added, found = 0, nil
 		// A change of the rules waits, so a mail is never stored by rules that are gone.
 		if err := q.LockUser(ctx, box.UserID); err != nil {

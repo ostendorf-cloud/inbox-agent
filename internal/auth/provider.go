@@ -74,7 +74,11 @@ func (p *provider) label() map[string]string {
 	if name == "" {
 		name = "OpenID Connect"
 	}
-	return map[string]string{"id": ProviderID, "display_name": name}
+	kind := p.o.ProviderKind
+	if kind == "" {
+		kind = "oidc"
+	}
+	return map[string]string{"id": ProviderID, "display_name": name, "kind": kind}
 }
 
 func respond(w http.ResponseWriter, status int, v any) {

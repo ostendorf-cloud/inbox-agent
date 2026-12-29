@@ -179,7 +179,7 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 		}
 		ctx, cancel := detached(ctx)
 		defer cancel()
-		err := db.InUserTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
+		err := db.InActiveTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
 			return q.FinishUndo(ctx, sqlcgen.FinishUndoParams{UserID: userID, Ids: ids, State: state, ErrorCode: errorCode, Now: w.Now()})
 		})
 		w.publish(ctx, userID, events.Messages)
@@ -195,7 +195,7 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 	}
 	work.done = func(ids []uuid.UUID) error { return finish(ctx, ids, undoDone, "") }
 	work.renew = func(left []back) error {
-		return db.InUserTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
+		return db.InActiveTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
 			return q.LeaseUndo(ctx, sqlcgen.LeaseUndoParams{UserID: userID, Ids: leftIDs(left), Until: w.Now().Add(mailboxLease)})
 		})
 	}
@@ -213,7 +213,7 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 		// The mails are in the inbox again: the next look lists them there.
 		release, done := detached(ctx)
 		defer done()
-		return true, errors.Join(err, db.InUserTx(release, w.Pool, userID, func(q *sqlcgen.Queries) error {
+		return true, errors.Join(err, db.InActiveTx(release, w.Pool, userID, func(q *sqlcgen.Queries) error {
 			_, err := q.SyncMailboxNow(release, sqlcgen.SyncMailboxNowParams{UserID: userID, ID: mailboxID, Now: w.Now()})
 			return err
 		}))
@@ -227,7 +227,7 @@ func (w *Worker) UndoNext(ctx context.Context) (bool, error) {
 	if code == "" {
 		release, done := detached(ctx)
 		defer done()
-		return true, db.InUserTx(release, w.Pool, userID, func(q *sqlcgen.Queries) error {
+		return true, db.InActiveTx(release, w.Pool, userID, func(q *sqlcgen.Queries) error {
 			return q.LeaseUndo(release, sqlcgen.LeaseUndoParams{UserID: userID, Ids: leftIDs(work.left), Until: next, Attempts: &failures})
 		})
 	}

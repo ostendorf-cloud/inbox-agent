@@ -42,6 +42,7 @@ export interface State {
     name: string
     locale: 'en-US' | 'de-DE'
     time_zone: string
+    smtp_enabled: boolean
     model_configured: boolean
     push_public_key?: string
     picture_version?: string
@@ -174,6 +175,7 @@ export function seed(): State {
       name: 'Alex Example',
       locale: 'en-US',
       time_zone: timeZone,
+      smtp_enabled: false,
       model_configured: true,
     },
     browsers: [],

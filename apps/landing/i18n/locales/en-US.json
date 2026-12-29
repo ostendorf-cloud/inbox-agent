@@ -61,7 +61,7 @@
     },
     "replies": {
       "title": "Replies",
-      "text": "The model proposes a reply when you ask. You edit it and save it as a draft in your mailbox. @:app.name sends no mail."
+      "text": "The model proposes a reply when you ask. You edit it and save it as a draft in your mailbox. Send the draft from your mail app."
     },
     "model": {
       "title": "Your model",

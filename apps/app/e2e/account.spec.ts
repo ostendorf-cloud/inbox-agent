@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { apiOrigin, expect, expectAccessible, provider, signIn, test } from './fixtures.ts'
+import {
+  apiOrigin,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  provider,
+  signIn,
+  test,
+} from './fixtures.ts'
 
 test.describe('signed in', () => {
   test.beforeEach(async ({ context }) => {
@@ -72,11 +80,14 @@ test.describe('signed in', () => {
     await page.goto('/en-US/settings')
     await expect(page.getByRole('main')).toContainText('alex@example.com')
     await expectAccessible(page)
+    await page.getByRole('link', { name: 'Day and mail', exact: true }).click()
     await page.getByRole('combobox', { name: 'Time zone' }).selectOption('America/New_York')
     await page.getByRole('button', { name: 'Save time zone' }).click()
     await expect(page.getByText('The time zone is saved.')).toBeVisible()
-    await page.getByRole('radio', { name: 'Deutsch' }).click()
-    await expect(page).toHaveURL(/\/de-DE\/settings$/)
+    await page.getByRole('link', { name: 'General', exact: true }).click()
+    await page.getByRole('main').getByTitle('Language', { exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+    await expect(page).toHaveURL(/\/de-DE\/settings\?tab=general$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen')
     await expect
       .poll(async () =>
@@ -138,3 +149,108 @@ for (const locale of ['en-US', 'de-DE']) {
     })
   }
 }
+
+test('the menu changes the theme before settings open', async ({ page, context }) => {
+  await signIn(context)
+  await page.goto('/en-US')
+  const trigger = page.getByRole('button', { name: /Open your menu/ })
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('menuitem', { name: 'Color mode' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await page.getByRole('menuitemradio', { name: 'Dark' }).press('Enter')
+  await trigger.click()
+  await page.getByRole('menuitem', { name: 'Settings' }).click()
+  await expect(page.getByTitle('Theme')).toContainText('Dark')
+  await page.reload()
+  await expect(page.getByTitle('Theme')).toContainText('Dark')
+})
+
+test('the sign-in logo loads in both color modes', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.goto('/en-US/sign-in')
+    const image = page.getByRole('button', { name: 'Sign in with Example ID' }).locator('img:visible')
+    await expect(image).toBeVisible()
+    await expect
+      .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0)
+  }
+})
+
+test('the phone menu keeps the language after a reload', async ({ page, context, request }) => {
+  await signIn(context)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: 'Toggle the sidebar' }).first().click()
+  await page.getByRole('button', { name: /Open your menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Language' }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+  await expect(page).toHaveURL('/de-DE/settings')
+  await expect
+    .poll(async () =>
+      (await (await request.get(apiOrigin + '/__mock/calls')).json()).map((c: { body: unknown }) => c.body),
+    )
+    .toEqual([{ locale: 'de-DE' }])
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen')
+  await expectNoSidewaysScroll(page)
+})
+
+for (const locale of ['en-US', 'de-DE']) {
+  test('two links for account deletion in ' + locale, async ({ page, context, request, allowStatuses }) => {
+    allowStatuses.push(400) // Preview of the withdrawn link.
+    const de = locale === 'de-DE'
+    await page.setViewportSize({ width: de ? 360 : 1280, height: 840 })
+    await provider(context)
+    await signIn(context)
+    await request.post(apiOrigin + '/__mock/smtp')
+    await page.goto('/' + locale + '/settings')
+    const remove = de ? 'Konto löschen' : 'Delete account'
+    await page
+      .getByRole('button', { name: de ? 'Link zur Bestätigung senden' : 'Send verification link' })
+      .click()
+    await expect(page.getByRole('button', { name: remove })).toHaveCount(0)
+    await expectNoSidewaysScroll(page)
+    await page.goto('/account/verify#' + 'v'.repeat(43))
+    await expect(page).toHaveURL(/\/account\/verify$/)
+    await page.getByRole('button', { name: /Verify email address|E-Mail-Adresse bestätigen/ }).click()
+    await expect(page.getByRole('status').filter({ hasText: /still active|weiterhin aktiv/ })).toBeVisible()
+    await page.goto('/' + locale + '/settings')
+    await page.getByRole('button', { name: remove }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.locator('a[download]')).toBeVisible()
+    const send = dialog.getByRole('button', { name: /Send link|Link senden/ })
+    await send.click()
+    await expect(page).toHaveURL(/\/account\/return$/)
+    await send.click()
+    const withdraw = page.getByRole('button', { name: /Withdraw request|Anfrage zurückziehen/ })
+    await expect(withdraw).toBeVisible()
+    await page.goto('/' + locale + '/settings')
+    await withdraw.click()
+    await expect(page.getByRole('button', { name: remove })).toBeVisible()
+    const url = '/account/delete#' + 'd'.repeat(43)
+    await page.goto(url)
+    await expect(page.getByText(/no longer works|nicht mehr/)).toBeVisible()
+    await request.post(apiOrigin + '/__mock/accounts', { data: { pending: true } })
+    await page.reload()
+    await page.goto(url)
+    await expect(page).toHaveURL(/\/account\/delete$/)
+    await expect(page.getByText('alex@example.com')).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await page.getByRole('button', { name: /Delete account for good|Konto endgültig löschen/ }).click()
+    await expect(page.getByText(/account is locked|Konto ist gesperrt/)).toBeVisible()
+  })
+}
+
+test('verification can retry after a temporary outage', async ({ page, request, allowStatuses }) => {
+  await request.post(apiOrigin + '/__mock/accounts', { data: { verification: true } })
+  allowStatuses.push(503)
+  await page.route('**/email-confirmations/confirm', (route) => route.fulfill({ status: 503, json: {} }), {
+    times: 1,
+  })
+  await page.goto('/account/verify#' + 'v'.repeat(43))
+  await page.getByRole('button', { name: 'Verify email address' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /still active/ })).toBeVisible()
+})

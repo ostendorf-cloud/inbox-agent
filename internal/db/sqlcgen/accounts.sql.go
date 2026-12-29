@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const accountMailLocale = `-- name: AccountMailLocale :one
+SELECT u.locale FROM users u JOIN accounts_go.accounts a ON a.id = u.id
+WHERE a.email = $1 AND a.deleted_at IS NULL
+`
+
+func (q *Queries) AccountMailLocale(ctx context.Context, email string) (string, error) {
+	row := q.db.QueryRow(ctx, accountMailLocale, email)
+	var locale string
+	err := row.Scan(&locale)
+	return locale, err
+}
+
 const currentAddress = `-- name: CurrentAddress :one
 SELECT EXISTS (
     SELECT FROM accounts_go.accounts a
@@ -85,6 +97,15 @@ func (q *Queries) EnsureUser(ctx context.Context, arg EnsureUserParams) error {
 	return err
 }
 
+const forgetDeletionProofs = `-- name: ForgetDeletionProofs :exec
+DELETE FROM accounts_go.deletion_challenges WHERE account_id = $1
+`
+
+func (q *Queries) ForgetDeletionProofs(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetDeletionProofs, id)
+	return err
+}
+
 const getUser = `-- name: GetUser :one
 SELECT u.id, a.email, coalesce(p.display_name, '')::text AS name, u.locale, u.time_zone, u.mark_read_on_done, p.picture_version
 FROM users u
@@ -155,6 +176,17 @@ func (q *Queries) IdentityAddress(ctx context.Context, arg IdentityAddressParams
 		&i.PrimaryIdentity,
 	)
 	return i, err
+}
+
+const lockActiveAccount = `-- name: LockActiveAccount :one
+SELECT id FROM accounts_go.accounts WHERE id = $1 AND deleted_at IS NULL FOR SHARE
+`
+
+func (q *Queries) LockActiveAccount(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockActiveAccount, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockIdentityAccount = `-- name: LockIdentityAccount :one
@@ -245,8 +277,29 @@ func (q *Queries) SaveIdentityAddress(ctx context.Context, arg SaveIdentityAddre
 	return err
 }
 
+const stopAccountJobs = `-- name: StopAccountJobs :exec
+WITH boxes AS (
+    UPDATE mailboxes SET lease_expires_at = 'infinity' WHERE user_id = $1
+), scans AS (
+    UPDATE inbox_scans SET lease_expires_at = 'infinity' WHERE user_id = $1 AND state = 'running'
+), cleaning AS (
+    UPDATE cleanups SET lease_expires_at = 'infinity' WHERE user_id = $1 AND state = 'running'
+), runs AS (
+    UPDATE rule_runs SET lease_expires_at = 'infinity' WHERE user_id = $1
+    AND (state IN ('counting', 'running') OR undo_state = 'running')
+)
+UPDATE actions SET lease_expires_at = 'infinity', undo_lease_expires_at = 'infinity'
+WHERE actions.user_id = $1 AND (actions.state = 'confirmed' OR actions.undo_state = 'requested')
+`
+
+// Keep the existing claim functions from leasing work while erasure waits for a retry.
+func (q *Queries) StopAccountJobs(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, stopAccountJobs, id)
+	return err
+}
+
 const updateAccountAddress = `-- name: UpdateAccountAddress :exec
-UPDATE accounts_go.accounts SET email = $1, email_key = $2, updated_at = now() WHERE id = $3
+UPDATE accounts_go.accounts SET email_verified_at = CASE WHEN email = $1 THEN email_verified_at END, email = $1, email_key = $2, updated_at = now() WHERE id = $3
 `
 
 type UpdateAccountAddressParams struct {
@@ -282,4 +335,16 @@ func (q *Queries) UpdateUserSettings(ctx context.Context, arg UpdateUserSettings
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const verifiedForDeletion = `-- name: VerifiedForDeletion :one
+SELECT (email_verified_at IS NOT NULL)::boolean FROM accounts_go.accounts
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) VerifiedForDeletion(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, verifiedForDeletion, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

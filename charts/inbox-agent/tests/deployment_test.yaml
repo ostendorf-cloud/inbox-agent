@@ -56,6 +56,8 @@ tests:
 
   - it: sets nothing that is empty by default
     asserts:
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_OIDC_NAME }, any: true }
+      - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_OIDC_ICON }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_DB_WAIT }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_ALLOWED_HOSTS }, any: true }
       - notContains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_SESSION_TTL }, any: true }
@@ -148,8 +150,9 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_APP_URL, value: "https://app.example.com" } }
 
   - it: names the provider of the sign-in
-    set: { api.oidcName: Example ID }
+    set: { api.oidcName: Example ID, api.oidcIcon: keycloak }
     asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_OIDC_ICON, value: keycloak } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_OIDC_NAME, value: Example ID } }
 
   - it: accepts the old address of the API when it is the one of the app
@@ -195,3 +198,21 @@ tests:
     set: { api.aiDailyTokens: 1000000 }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "1000000" } }
+  - it: reads the password for account mail from an existing Secret
+    set:
+      api.smtpHost: smtp.example.org
+      api.smtpFrom: Inbox Agent <accounts@example.org>
+      api.smtpUser: service
+      api.smtpPasswordSecretName: mail
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INBOX_AGENT_SMTP_PASSWORD
+            valueFrom:
+              secretKeyRef: { name: mail, key: password }
+
+  - it: rejects an unknown provider icon
+    set: { api.oidcIcon: unknown }
+    asserts:
+      - failedTemplate: { errorPattern: "oidcIcon" }

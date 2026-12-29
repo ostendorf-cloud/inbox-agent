@@ -75,6 +75,25 @@ spec:
             - name: INBOX_AGENT_ALLOWED_HOSTS
               value: {{ join "," . | quote }}
             {{- end }}
+            {{- if .Values.api.smtpHost }}
+            - name: INBOX_AGENT_SMTP_HOST
+              value: {{ .Values.api.smtpHost | quote }}
+            - name: INBOX_AGENT_SMTP_PORT
+              value: {{ .Values.api.smtpPort | quote }}
+            - name: INBOX_AGENT_SMTP_TLS
+              value: {{ .Values.api.smtpTls | quote }}
+            - name: INBOX_AGENT_SMTP_FROM
+              value: {{ required "set api.smtpFrom" .Values.api.smtpFrom | quote }}
+            {{- if or .Values.api.smtpUser .Values.api.smtpPasswordSecretName }}
+            - name: INBOX_AGENT_SMTP_USER
+              value: {{ required "set api.smtpUser" .Values.api.smtpUser | quote }}
+            - name: INBOX_AGENT_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set api.smtpPasswordSecretName" .Values.api.smtpPasswordSecretName | quote }}
+                  key: {{ .Values.api.smtpPasswordSecretKey | quote }}
+            {{- end }}
+            {{- end }}
             - name: INBOX_AGENT_OIDC_ISSUER
               value: {{ required "set api.oidcIssuer" .Values.api.oidcIssuer | quote }}
             - name: INBOX_AGENT_OIDC_CLIENT_ID
@@ -86,6 +105,10 @@ spec:
                   key: {{ .Values.api.oidcClientSecretKey | quote }}
             {{- with .Values.api.oidcName }}
             - name: INBOX_AGENT_OIDC_NAME
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.api.oidcIcon }}
+            - name: INBOX_AGENT_OIDC_ICON
               value: {{ . | quote }}
             {{- end }}
             - name: INBOX_AGENT_ALLOWED_EMAILS

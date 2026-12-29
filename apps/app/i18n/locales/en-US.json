@@ -26,8 +26,7 @@
   "preferences": {
     "language": "Language",
     "languageNow": "Language: {name}",
-    "theme": "Color mode",
-    "colorModeNow": "Color mode: {mode}. Switch to {next}"
+    "theme": "Color mode"
   },
   "theme": {
     "light": "Light",
@@ -382,10 +381,6 @@
       "save": "Save time zone",
       "done": "The time zone is saved."
     },
-    "appearance": {
-      "title": "Language and appearance",
-      "text": "Choose the language of your account and the color mode of this browser. System follows the setting of your device."
-    },
     "notifications": {
       "title": "Notifications",
       "text": "Choose the browsers that get a notification with sender and subject when a new mail matches a rule with “Notify me”. A mail is noticed at the next look for new mail.",
@@ -413,6 +408,11 @@
         "text": "That browser gets no notification any more. To get them again, switch them on in that browser.",
         "done": "The browser is removed."
       }
+    },
+    "mail": "Day and mail",
+    "done": {
+      "title": "Done",
+      "text": "Choose what happens to a mail when you mark it as done."
     }
   },
   "errors": {
@@ -809,7 +809,7 @@
     "account": "Account",
     "security": "Security",
     "apiKeys": "API keys",
-    "warning": "@:app.name deletes your account, your mailboxes, your rules, the stored messages, the browsers that get notifications, your API keys and every session. The mail at your provider stays as it is.",
+    "warning": "Inbox Agent deletes your account, mailbox connections, stored mail data, rules, model settings, keys and sessions. Your mail, folders, drafts and sign-in account stay with your providers.",
     "language": "Account language",
     "secret": "Save this key now. You cannot see it again.",
     "codes": "Save these recovery codes now.",
@@ -831,6 +831,12 @@
       "forbidden": "The server refused this. Reload the page and try again.",
       "conflict": "This would leave you without a way to sign in, or it was already changed. Reload the page.",
       "limited": "Too many tries. Wait a minute and try again."
-    }
+    },
+    "verifyFirst": "Verify your email address first, even if you use OpenID. Then sign in again to request a separate deletion link. Only confirming on the second page deletes your account.",
+    "sendVerification": "Send verification link",
+    "sentVerification": "Check your inbox. If no email arrives, try again.",
+    "verifyAddress": "Verify email address",
+    "verifiedAddress": "Your address is verified. Your account is still active.",
+    "backSettings": "Back to settings"
   }
 }

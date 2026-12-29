@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/ostendorf-cloud/accounts-go"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	ai "github.com/ostendorf-cloud/ai-go"
@@ -201,13 +202,15 @@ type env struct {
 }
 
 type options struct {
-	limitAccounts func(string) bool
-	policy        *config.AI
-	daily         int
-	allowed       []string
-	mail          mailstub.Options
-	noModel       bool
-	noPush        bool
+	providerName, providerKind string
+	delivery                   *accounts.MailConfig
+	limitAccounts              func(string) bool
+	policy                     *config.AI
+	daily                      int
+	allowed                    []string
+	mail                       mailstub.Options
+	noModel                    bool
+	noPush                     bool
 	// limit is the most mails a rule changes by itself per look.
 	limit       int
 	imapTimeout time.Duration
@@ -284,6 +287,8 @@ func newEnv(t *testing.T, o options) *env {
 	}
 	e.bus = events.NewBus(e.app, logger)
 	e.auth, err = auth.New(auth.Options{
+		Mail:         o.delivery,
+		ProviderName: o.providerName, ProviderKind: o.providerKind,
 		Pool: e.app, Logger: logger, EncryptionKey: make([]byte, seal.KeySize), Limit: o.limitAccounts, Issuer: issuer.URL, ClientID: "inbox-agent", ClientSecret: "browser-secret",
 		AllowedEmails: o.allowed, AppURL: appURL, SessionTTL: 10000 * time.Hour, Now: e.clock.Now,
 	})

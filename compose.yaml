@@ -27,6 +27,7 @@ x-mail-stub: &mail-stub
     dockerfile: build/mail-stub/Containerfile
   environment:
     STUB_CA_FILE: /certs/ca.pem
+    STUB_CAPTURE: "${CAPTURE_MAIL:-}"
   # Port 993 without a capability.
   sysctls:
     net.ipv4.ip_unprivileged_port_start: "0"
@@ -91,6 +92,8 @@ services:
 
   # The mail server and the model of `task up`. Only the API reaches it.
   mail-stub:
+    ports:
+      - "127.0.0.1:${CAPTURE_MAIL:+${CAPTURE_PORT:-8092}}:8092"
     <<: *mail-stub
     profiles: [app]
     volumes:
@@ -120,6 +123,7 @@ services:
       INBOX_AGENT_APP_URL: http://localhost:${WEB_PORT:-3000}
       INBOX_AGENT_ALLOWED_HOSTS: 127.0.0.1
       # The server reads this address, the browser is sent to STUB_BROWSER_URL.
+      INBOX_AGENT_OIDC_NAME: Example ID
       INBOX_AGENT_OIDC_ISSUER: http://oidc-stub:8090
       INBOX_AGENT_OIDC_CLIENT_ID: inbox-agent-local
       INBOX_AGENT_OIDC_CLIENT_SECRET: inbox-agent-local-secret
@@ -131,6 +135,9 @@ services:
       INBOX_AGENT_VAPID_PRIVATE_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE=
       INBOX_AGENT_VAPID_SUBJECT: mailto:user@example.com
       INBOX_AGENT_MAIL_CA_FILE: /certs/ca.pem
+      INBOX_AGENT_SMTP_HOST: ${CAPTURE_MAIL:+mail-stub}
+      INBOX_AGENT_SMTP_PORT: "2587"
+      INBOX_AGENT_SMTP_FROM: Inbox Agent <accounts@example.com>
       # The stub answers like a model. Set the first three in your shell to try a real one.
       INBOX_AGENT_AI_BASE_URL: ${INBOX_AGENT_AI_BASE_URL-http://mail-stub:8091/v1}
       INBOX_AGENT_AI_REASONING_EFFORT: ${INBOX_AGENT_AI_REASONING_EFFORT:-}

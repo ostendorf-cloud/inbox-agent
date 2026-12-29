@@ -56,6 +56,15 @@ spec:
       to:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+    {{- if .Values.api.smtpHost }}
+    - ports:
+        - port: {{ .Values.api.smtpPort }}
+          protocol: TCP
+      {{- with .Values.networkPolicySmtpTo }}
+      to:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
     # The sign-in provider.
     - ports:
         - port: {{ include "inbox-agent.urlPort" (required "set api.oidcIssuer" .Values.api.oidcIssuer) }}

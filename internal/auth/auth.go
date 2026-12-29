@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
 
@@ -66,6 +67,7 @@ var (
 
 // Options are the inputs of a Service.
 type Options struct {
+	Mail         *accounts.MailConfig
 	Pool         *pgxpool.Pool
 	Logger       *slog.Logger
 	Issuer       string
@@ -73,6 +75,7 @@ type Options struct {
 	ClientSecret secret.String
 	// ProviderName is on the button of the sign-in page. Empty shows a general text.
 	ProviderName string
+	ProviderKind string
 	// AllowedEmails are the verified addresses that may use the service.
 	AllowedEmails []string
 	// AppURL is the origin of the app, which also serves /v1 and /auth. Plain HTTP is for a loopback
@@ -97,6 +100,7 @@ type storage interface {
 	accounts.APIKeyStore
 	accounts.OIDCReturnStore
 	accounts.DeletionStore
+	accounts.MailStore
 	accounts.PasskeyStore
 	accounts.ProfileStore
 	accounts.ProfileIdentityStore
@@ -105,12 +109,34 @@ type storage interface {
 // store knows the provider, which accounts-go does not see: the last passkey may go when the
 // person can still sign in there.
 type store struct {
+	queries *sqlcgen.Queries
 	storage
 	factors accounts.FirstFactors
 }
 
 func (s store) RemovePasskey(ctx context.Context, c accounts.Credential, h [32]byte, clock accounts.Clock, id []byte, _ accounts.FirstFactors, a accounts.Authorization) error {
 	return s.storage.RemovePasskey(ctx, c, h, clock, id, s.factors, a)
+}
+
+// RedeemMail discards earlier provider and passkey proofs before the address
+// becomes eligible for deletion. The library has already checked the token.
+func (s store) RedeemMail(ctx context.Context, c accounts.Credential, h [32]byte, purpose accounts.MailPurpose, hash string, clock accounts.Clock) error {
+	if purpose == accounts.Confirmation {
+		if err := s.queries.ForgetDeletionProofs(ctx, c.ID); err != nil {
+			return err
+		}
+	}
+	return s.storage.RedeemMail(ctx, c, h, purpose, hash, clock)
+}
+
+// ConfirmDeletion stops jobs only when spending the link. A pending request stays usable.
+func (s store) ConfirmDeletion(ctx context.Context, c accounts.Credential, h [32]byte, clock accounts.Clock, check accounts.DeletionCheck) error {
+	return s.storage.ConfirmDeletion(ctx, c, h, clock, func(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+		if err := check(ctx, tx, id); err != nil {
+			return err
+		}
+		return db.StopJobs(ctx, tx, id)
+	})
 }
 
 // Service holds the accounts, their sessions and their keys.
@@ -164,7 +190,7 @@ func New(o Options) (*Service, error) {
 	if !ok {
 		return nil, errors.New("the account storage misses an operation")
 	}
-	s.store = store{full, accounts.FirstFactors{
+	s.store = store{sqlcgen.New(o.Pool), full, accounts.FirstFactors{
 		Password: true, Passkey: s.secure, Issuers: func(time.Time) []string { return []string{o.Issuer} },
 	}}
 	s.config = accounts.Config{
@@ -237,8 +263,27 @@ func (s *Service) build(host string) (*accounts.Service, error) {
 	}); err != nil {
 		return nil, err
 	}
-	return svc.WithDeletion(accounts.DeletionConfig{Cleanup: s.cleanup})
+	deletion := accounts.DeletionConfig{Cleanup: s.cleanup, Check: db.StopJobs}
+	if s.o.Mail != nil {
+		if svc, err = svc.WithMail(*s.o.Mail); err != nil {
+			return nil, err
+		}
+		deletion.Check = func(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+			verified, err := sqlcgen.New(tx).VerifiedForDeletion(ctx, id)
+			if err != nil {
+				return err
+			}
+			if !verified {
+				return accounts.DeletionRefusal("email_verification_required")
+			}
+			return nil
+		}
+	}
+	return svc.WithDeletion(deletion)
 }
+
+// MailEnabled reports whether deletion requires a link.
+func (s *Service) MailEnabled() bool { return s.o.Mail != nil }
 
 // Allowed reports whether an address is on the list.
 func (s *Service) Allowed(email string) bool {
@@ -301,7 +346,7 @@ func (s *Service) CSRFCookieName() string { return s.cookieName("csrf") }
 // ServeHTTP answers the routes below Mount for one client.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request, client string) {
 	http.StripPrefix(Mount, s.handler).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientKey{}, client)))
-	if r.Method == http.MethodPost && r.URL.Path == Mount+"/v1/accounts/current/deletion" {
+	if r.Method == http.MethodPost && (r.URL.Path == Mount+"/v1/accounts/current/deletion" || r.URL.Path == Mount+"/v1/account-deletions/confirm") {
 		select {
 		case s.wake <- struct{}{}:
 		default:

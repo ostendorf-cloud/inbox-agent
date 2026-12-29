@@ -56,7 +56,8 @@ type Server struct {
 	// Addr is where the server listens.
 	Addr string
 	// CA is the certificate of the server in PEM form. It is its own authority.
-	CA []byte
+	CA             []byte
+	TLSCertificate tls.Certificate
 	// Logins counts the sign-ins that were tried.
 	Logins atomic.Int64
 
@@ -69,6 +70,7 @@ type Server struct {
 	folders   []string
 	refusal   imap.ResponseCode
 	onLogin   func()
+	onMove    func()
 	afterMove atomic.Bool
 	moves     int // Moves left before the connection drops, 0 for no drop.
 	fetches   int // The same for fetches.
@@ -112,6 +114,13 @@ func (s *Server) OnLogin(f func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.onLogin = f
+}
+
+// OnMove runs f after the next move and before the server acknowledges it.
+func (s *Server) OnMove(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onMove = f
 }
 
 // DropAtMove cuts the connection instead of the n-th MOVE from now, once.
@@ -209,7 +218,7 @@ func Start(o Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("make the certificate: %w", err)
 	}
-	s := &Server{CA: ca, user: imapmemserver.NewUser(o.Username, o.Password), options: o}
+	s := &Server{CA: ca, TLSCertificate: cert, user: imapmemserver.NewUser(o.Username, o.Password), options: o}
 	s.password.Store(o.Password)
 	folders := []string{Inbox, Archive, Invoices}
 	if !o.NoTrash {
@@ -340,6 +349,13 @@ func (s *session) Move(w *imapserver.MoveWriter, numSet imap.NumSet, dest string
 		return &imap.Error{Type: imap.StatusResponseTypeNo, Text: "moves are refused"}
 	}
 	err := s.UserSession.Move(w, numSet, dest)
+	s.stub.mu.Lock()
+	hook := s.stub.onMove
+	s.stub.onMove = nil
+	s.stub.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	if err == nil && s.stub.afterMove.Swap(false) {
 		return s.conn.NetConn().Close()
 	}

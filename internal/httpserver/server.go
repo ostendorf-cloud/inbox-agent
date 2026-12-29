@@ -18,6 +18,7 @@ import (
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/auth"
+	"github.com/ostendorf-cloud/inbox-agent/internal/db"
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/metrics"
@@ -55,9 +56,10 @@ type Options struct {
 	// NewID makes a request ID. The default is 16 random bytes in hex.
 	NewID func() string
 
-	Pool   *pgxpool.Pool
-	Auth   *auth.Service
-	Cipher *seal.Cipher
+	Pool       *pgxpool.Pool
+	MailWrites *db.MailWrites
+	Auth       *auth.Service
+	Cipher     *seal.Cipher
 	// Dialer connects to the mailbox for what a request reads live.
 	Dialer *mailbox.Dialer
 	// Events feeds the event stream.
@@ -108,6 +110,9 @@ func New(opts Options) http.Handler {
 	}
 	if opts.ReplyDeadline == 0 {
 		opts.ReplyDeadline = replyDeadline
+	}
+	if opts.MailWrites == nil && opts.Pool != nil {
+		opts.MailWrites = db.NewMailWrites(opts.Pool)
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now

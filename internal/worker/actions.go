@@ -130,7 +130,7 @@ func (w *Worker) give(ctx context.Context, c claim, cause error) error {
 		return err
 	}
 	var attempts int32
-	err := db.InUserTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
 		if err := q.ReleaseAction(ctx, sqlcgen.ReleaseActionParams{UserID: c.UserID, ID: c.ID}); err != nil {
 			return err
 		}
@@ -149,7 +149,7 @@ func (w *Worker) give(ctx context.Context, c claim, cause error) error {
 
 // pause sets until when the mailbox of the action waits. Nil marks it as working again.
 func (w *Worker) pause(ctx context.Context, c claim, until *time.Time) error {
-	return db.InUserTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+	return db.InActiveTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
 		return q.PauseMailboxActions(ctx, sqlcgen.PauseMailboxActionsParams{UserID: c.UserID, ID: c.MailboxID, Until: until})
 	})
 }
@@ -194,7 +194,7 @@ func (w *Worker) restoreUnread(ctx context.Context, c claim) error {
 			return err
 		}
 	}
-	return db.InUserTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+	return db.InActiveTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
 		return q.SetMessagesSeen(ctx, sqlcgen.SetMessagesSeenParams{UserID: c.UserID, Ids: []uuid.UUID{m.ID}, Seen: false})
 	})
 }
@@ -214,7 +214,7 @@ func (w *Worker) finish(ctx context.Context, c claim, state, code string, extra 
 		errorCode = &code
 	}
 	now := w.Now()
-	err := db.InUserTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
 		if _, err := q.FinishAction(ctx, sqlcgen.FinishActionParams{UserID: c.UserID, ID: c.ID, State: state, ErrorCode: errorCode, Now: &now}); err != nil {
 			return err
 		}
@@ -239,7 +239,7 @@ func (w *Worker) act(ctx context.Context, session *mailbox.Session, inbox mailbo
 	var message sqlcgen.GetMessageRow
 	switchedOff := false
 	changed := false
-	err := db.InUserTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
 		var err error
 		if action, err = q.GetAction(ctx, sqlcgen.GetActionParams{UserID: c.UserID, ID: c.ID}); err != nil {
 			return err
@@ -368,7 +368,7 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 		// Before the mail is marked as read.
 		return w.give(ctx, c, mailbox.ErrMoveMissing)
 	}
-	if err := db.InUserTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+	if err := db.InActiveTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
 		return q.StartChange(ctx, sqlcgen.StartChangeParams{UserID: c.UserID, ID: c.ID, WasUnread: !seen, MovedTo: target})
 	}); err != nil {
 		return err

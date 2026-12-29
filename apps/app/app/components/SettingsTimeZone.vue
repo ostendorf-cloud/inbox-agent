@@ -21,20 +21,14 @@ async function save() {
 </script>
 
 <template>
-  <UiCard>
-    <UiCardHeader>
-      <h2 class="leading-none font-semibold">{{ t('settings.timeZone.title') }}</h2>
-      <UiCardDescription>{{ t('settings.timeZone.text') }}</UiCardDescription>
-    </UiCardHeader>
-    <UiCardContent>
-      <form class="flex flex-wrap items-end gap-2" @submit.prevent="save">
-        <div class="min-w-0 flex-1 basis-56">
-          <SelectField v-model="zone" :label="t('settings.timeZone.field')" :options="options" />
-        </div>
-        <UiButton type="submit" class="max-md:h-11" :disabled="updateMe.isLoading.value">
-          {{ t('settings.timeZone.save') }}
-        </UiButton>
-      </form>
-    </UiCardContent>
-  </UiCard>
+  <CustomSettingsCard :title="t('settings.timeZone.title')" :description="t('settings.timeZone.text')">
+    <form class="flex flex-wrap items-end gap-2" @submit.prevent="save">
+      <div class="min-w-0 flex-1 basis-56">
+        <SelectField v-model="zone" :label="t('settings.timeZone.field')" :options="options" />
+      </div>
+      <UiButton type="submit" class="max-md:h-11" :disabled="updateMe.isLoading.value">
+        {{ t('settings.timeZone.save') }}
+      </UiButton>
+    </form>
+  </CustomSettingsCard>
 </template>

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { AccountLabels } from '#ui/accounts'
+import { accountDeletionLabels, type AccountLabels, type AccountDeletionLabels } from '#ui/accounts'
 
 /** The words of the shared account view in the active language. */
 export function useAccountLabels() {
-  const { t } = useI18n()
-  return computed<AccountLabels>(() => ({
+  const { t, locale } = useI18n()
+  return computed<AccountLabels & { accountDeletion: AccountDeletionLabels }>(() => ({
+    accountDeletion: accountDeletionLabels[locale.value],
     login: t('accounts.login'),
     signup: t('accounts.signup'),
     resetRequest: t('accounts.resetRequest'),
@@ -81,6 +82,7 @@ export function useAccountLabels() {
     emptyPasskeys: t('accounts.emptyPasskeys'),
     signedOut: t('accounts.signedOut'),
     problems: {
+      email_verification_required: t('accounts.verifyFirst'),
       oidc_stale: t('accounts.problems.oidc_stale'),
       oidc_failed: t('accounts.problems.oidc_failed'),
       unauthorized: t('accounts.problems.unauthorized'),

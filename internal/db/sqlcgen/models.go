@@ -12,12 +12,13 @@ import (
 )
 
 type AccountsGoAccount struct {
-	ID        uuid.UUID
-	Email     string
-	EmailKey  string
-	DeletedAt *time.Time
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID              uuid.UUID
+	Email           string
+	EmailKey        string
+	EmailVerifiedAt *time.Time
+	DeletedAt       *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type AccountsGoAccountImport struct {
@@ -50,6 +51,7 @@ type AccountsGoCredentialAuthorization struct {
 }
 
 type AccountsGoDeletionChallenge struct {
+	AccountID uuid.UUID
 	SessionID uuid.UUID
 	ExpiresAt time.Time
 }

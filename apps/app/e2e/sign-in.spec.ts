@@ -30,7 +30,7 @@ const words = {
     close: 'Close',
     verify: 'Verify your identity',
     delete: 'Delete account',
-    warning: 'deletes your account, your mailboxes',
+    warning: 'deletes your account, mailbox connections',
     download: 'Download account data',
   },
   'de-DE': {
@@ -47,7 +47,7 @@ const words = {
     close: 'Schließen',
     verify: 'Identität bestätigen',
     delete: 'Konto löschen',
-    warning: 'löscht dein Konto, deine Postfächer',
+    warning: 'löscht dein Konto, Postfachverbindungen',
     download: 'Kontodaten herunterladen',
   },
 } as const
@@ -166,7 +166,7 @@ for (const locale of ['en-US', 'de-DE'] as const) {
 
   test(`the account data downloads as a file, in ${locale}`, async ({ page, context }) => {
     await signIn(context)
-    await page.goto(`/${locale}/settings`)
+    await page.goto(`/${locale}/settings?tab=data`)
     const waiting = page.waitForEvent('download')
     await page.getByRole('link', { name: t.download }).click()
     expect((await waiting).suggestedFilename()).toBe('inbox-agent-account.json')
@@ -203,7 +203,7 @@ test('a name and a picture show in the menu and stay removed', async ({ page, co
   await expectAccessible(page)
   await account.getByRole('textbox', { name: 'Display name' }).fill('Robin Example')
   await account.getByRole('button', { name: 'Save name' }).click()
-  await expect(page.getByRole('button', { name: /Robin Example Open your menu/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Open your menu Robin Example/ })).toBeVisible()
   // A picture of 1 by 1 pixel.
   const png =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -219,7 +219,7 @@ test('a name and a picture show in the menu and stay removed', async ({ page, co
   await account.getByRole('button', { name: 'Remove picture' }).click()
   await expect(page.locator('[data-slot=sidebar] img')).toHaveCount(0)
   await account.getByRole('button', { name: 'Clear name' }).click()
-  await expect(page.getByRole('button', { name: /alex@example.com Open your menu/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Open your menu alex@example.com/ })).toBeVisible()
 })
 
 test('an API key shows once and can be revoked', async ({ page, context }) => {
@@ -256,7 +256,7 @@ test.describe('changes that need a proof', () => {
     await dialog.getByRole('textbox', { name: /New password/ }).fill('a long enough passphrase')
     await dialog.getByRole('button', { name: 'Change password' }).click()
     await expect(dialog).toContainText('Verify your identity again.')
-    await dialog.getByRole('textbox', { name: /New password/ }).fill('a long enough passphrase')
+    await expect(dialog.getByRole('textbox', { name: /New password/ })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Change password' }).click()
     await expect(page).toHaveURL(/\/account\/return$/)
     const resumed = page.getByRole('dialog', { name: 'Change password' })
@@ -363,4 +363,73 @@ test('the account view fits a phone', async ({ page, context }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await settings(page, context)
   await expectNoSidewaysScroll(page)
+})
+
+for (const kind of ['oidc', 'unknown']) {
+  test('the neutral provider key for ' + kind, async ({ page }) => {
+    await page.route('**/auth/v1/sign-in-methods', async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.providers[0].kind = kind
+      await route.fulfill({ response, json })
+    })
+    await page.goto('/en-US/sign-in')
+    await expect(
+      page.getByRole('button', { name: words['en-US'].via }).locator('.lucide-key-round'),
+    ).toBeVisible()
+  })
+}
+
+test('returning to settings preserves drafts and one-time keys', async ({ page, context, request }) => {
+  await request.post(apiOrigin + '/__mock/smtp')
+  const account = await settings(page, context)
+  const name = account.getByRole('textbox', { name: 'Display name' })
+  const revisit = async () => {
+    const read = page.waitForResponse((r) => r.url().endsWith('/accounts/current/deletion'))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await read
+  }
+  await name.fill('Draft')
+  await revisit()
+  await expect(name).toHaveValue('Draft')
+  await page.route('**/accounts/current/deletion', (route) => route.fulfill({ json: {} }), { times: 1 })
+  await revisit()
+  const error = page.getByText('The request failed', { exact: false })
+  await expect(error).toBeVisible()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(error).toBeHidden()
+  await expect(name).toHaveValue('Draft')
+  await account.getByRole('button', { name: 'Create API key' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: 'Key name' }).fill('Calendar')
+  await dialog.getByRole('textbox', { name: 'Scope: read or write' }).fill('read')
+  const refresh = page.waitForResponse((r) => r.url().endsWith('/accounts/current/deletion'))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await dialog.getByRole('button', { name: 'Create API key' }).click()
+  const key = 'ia_' + 'k'.repeat(43)
+  await expect(dialog).toContainText(key)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(dialog).toContainText(key)
+  await dialog.getByRole('button', { name: 'Close' }).last().click()
+  await refresh
+})
+
+test('cancel and back close deletion without a request', async ({ page, context }) => {
+  await signIn(context)
+  await page.goto('/en-US/settings?tab=data')
+  await page.getByRole('link', { name: 'General', exact: true }).click()
+  const writes: string[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' && r.url().includes('/deletion')) writes.push(r.method())
+  })
+  const open = page.getByRole('button', { name: 'Delete account' })
+  const dialog = page.getByRole('dialog')
+  await open.click()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await open.click()
+  await expect(dialog).toBeVisible()
+  await page.goBack()
+  await expect(dialog).toBeHidden()
+  expect(writes).toEqual([])
 })

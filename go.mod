@@ -12,7 +12,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/oapi-codegen/runtime v1.10.1
-	github.com/ostendorf-cloud/accounts-go v0.4.0
+	github.com/ostendorf-cloud/accounts-go v0.6.0
 	github.com/ostendorf-cloud/ai-go v0.2.0
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/prometheus/client_golang v1.25.0

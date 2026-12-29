@@ -37,7 +37,7 @@ func (q *Queries) DisableModel(ctx context.Context, userID uuid.UUID) error {
 
 const lockModelUser = `-- name: LockModelUser :one
 SELECT a.email FROM users u JOIN accounts_go.accounts a ON a.id = u.id AND a.deleted_at IS NULL
-WHERE u.id = $1 FOR UPDATE OF u
+WHERE u.id = $1 FOR SHARE OF a FOR UPDATE OF u
 `
 
 // SPDX-License-Identifier: Elastic-2.0

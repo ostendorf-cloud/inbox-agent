@@ -17,6 +17,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net"
 	"slices"
@@ -75,6 +76,7 @@ const (
 
 // Login is how to reach one mailbox.
 type Login struct {
+	Dispatch func(func() error) error
 	Host     string
 	Port     int
 	Security string
@@ -173,6 +175,9 @@ func (d *Dialer) Connect(ctx context.Context, l Login) (*Session, error) {
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
+	}
+	if l.Dispatch != nil {
+		secure = guardedConn{secure, l.Dispatch}
 	}
 	limit := &meter{Conn: secure, left: controlBytes}
 	client := imapclient.New(limit, &imapclient.Options{WordDecoder: &mime.WordDecoder{CharsetReader: charset.Reader}})
@@ -790,4 +795,39 @@ func clean(s string, limit int) string {
 // CanFile checks the selectable folders returned by LIST.
 func CanFile(folders []Folder, name string) bool {
 	return strings.TrimSpace(name) != "" && !strings.EqualFold(name, "INBOX") && !TrashOrJunk(folders, name) && slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == name })
+}
+
+type guardedConn struct {
+	net.Conn
+	dispatch func(func() error) error
+}
+
+// Limit each account lock to one TLS record and a short local write.
+// A partial draft cannot be retried safely on the same IMAP stream.
+func (c guardedConn) Write(p []byte) (int, error) {
+	const chunkSize = 16 << 10
+	total := 0
+	for len(p) > 0 {
+		chunk := p[:min(len(p), chunkSize)]
+		err := c.dispatch(func() error {
+			if err := c.SetWriteDeadline(time.Now().Add(500 * time.Millisecond)); err != nil {
+				return err
+			}
+			n, err := c.Conn.Write(chunk)
+			total += n
+			if err != nil {
+				return err
+			}
+			if n != len(chunk) {
+				return io.ErrShortWrite
+			}
+			return nil
+		})
+		if err != nil {
+			_ = c.Close()
+			return total, err
+		}
+		p = p[len(chunk):]
+	}
+	return total, nil
 }

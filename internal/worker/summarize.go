@@ -39,7 +39,7 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 	since := dayStart(w.Now(), location(user.TimeZone))
 	var pending []sqlcgen.ListPendingMessagesRow
 	var total, automated int
-	err = db.InUserTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
+	err = db.InActiveTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
 		asked, err := q.CountAsked(ctx, sqlcgen.CountAskedParams{UserID: box.UserID, Since: &since})
 		if err != nil {
 			return err
@@ -120,7 +120,7 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 			w.Metrics.Summary(ctx, "provider_error")
 			w.Logger.WarnContext(ctx, "asking the model failed")
 			at := w.Now().Add(retryPause(int(m.ProviderErrors)))
-			err := db.InUserTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
+			err := db.InActiveTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
 				return q.SaveProviderError(ctx, sqlcgen.SaveProviderErrorParams{UserID: box.UserID, ID: m.ID, RetryAt: &at})
 			})
 			return false, &at, err
@@ -145,7 +145,7 @@ func (w *Worker) summarize(ctx context.Context, session *mailbox.Session, box sq
 func (w *Worker) unusable(ctx context.Context, userID, id uuid.UUID, truncated bool) error {
 	now := w.Now()
 	failed := false
-	err := db.InUserTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
 		if truncated {
 			n, err := q.FailCutOffSummary(ctx, sqlcgen.FailCutOffSummaryParams{UserID: userID, ID: id, Now: &now})
 			failed = n == 1
@@ -165,7 +165,7 @@ func (w *Worker) unusable(ctx context.Context, userID, id uuid.UUID, truncated b
 // returns confirms it. Of a mail that a rule decided, only the summary is stored.
 func (w *Worker) save(ctx context.Context, box sqlcgen.Mailbox, id uuid.UUID, v triage.Verdict) error {
 	now := w.Now()
-	return db.InUserTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
+	return db.InActiveTx(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) error {
 		// A change of the rules that runs now is done first, so the model never wins over it.
 		if err := q.LockUser(ctx, box.UserID); err != nil {
 			return err

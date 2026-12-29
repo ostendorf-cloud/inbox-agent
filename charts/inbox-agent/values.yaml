@@ -54,6 +54,8 @@ networkPolicyPushTo:
         - 224.0.0.0/4
   - ipBlock:
       cidr: 2000::/3
+# -- Peers of the SMTP server. The rule exists only with api.smtpHost. Empty allows every destination on api.smtpPort.
+networkPolicySmtpTo: []
 # -- Peers of the sign-in provider on the port of `api.oidcIssuer`. Empty allows every destination.
 networkPolicyOidcTo: []
 # -- Peers of the model on the port of `api.aiBaseUrl`. Used only with that address. Empty allows every destination.
@@ -178,10 +180,26 @@ api:
   shutdownDrainSeconds: 5
   # -- Host names the API answers to besides the one of `appUrl` (`INBOX_AGENT_ALLOWED_HOSTS`).
   allowedHosts: []
+  # -- SMTP host for account deletion only. Empty turns off mail.
+  smtpHost: ""
+  # -- Port of the SMTP server.
+  smtpPort: 587
+  # -- Require STARTTLS (starttls) or use TLS from the start (implicit).
+  smtpTls: starttls
+  # -- Sender, for example Inbox Agent <accounts@example.org>. Required with smtpHost.
+  smtpFrom: ""
+  # -- Optional SMTP user. Set smtpPasswordSecretName with it.
+  smtpUser: ""
+  # -- Name of the existing Secret with the SMTP password.
+  smtpPasswordSecretName: ""
+  # -- Key in the password Secret.
+  smtpPasswordSecretKey: password
   # -- Issuer of the OpenID Connect provider, with `https` (`INBOX_AGENT_OIDC_ISSUER`). Required.
   oidcIssuer: ""
-  # -- Name of the provider on the sign-in page, for example `Example ID` (`INBOX_AGENT_OIDC_NAME`). Empty shows `OpenID Connect`.
+  # -- Name of the provider on the sign-in page, for example `Example ID` (`INBOX_AGENT_OIDC_NAME`). Empty shows the issuer host.
   oidcName: ""
+  # -- Set `keycloak` to show its logo (`INBOX_AGENT_OIDC_ICON`). Google and Microsoft are recognized by issuer.
+  oidcIcon: ""
   # -- Client ID at the provider (`INBOX_AGENT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/auth/v1/oidc/openid/callback`.
   oidcClientId: ""
   # -- E-mail addresses that may sign in (`INBOX_AGENT_ALLOWED_EMAILS`). Required.

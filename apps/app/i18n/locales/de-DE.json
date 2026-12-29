@@ -26,8 +26,7 @@
   "preferences": {
     "language": "Sprache",
     "languageNow": "Sprache: {name}",
-    "theme": "Farbmodus",
-    "colorModeNow": "Farbmodus: {mode}. Zu {next} wechseln"
+    "theme": "Farbmodus"
   },
   "theme": {
     "light": "Hell",
@@ -382,10 +381,6 @@
       "save": "Zeitzone speichern",
       "done": "Die Zeitzone ist gespeichert."
     },
-    "appearance": {
-      "title": "Sprache und Darstellung",
-      "text": "Wähle die Sprache deines Kontos und den Farbmodus dieses Browsers. System folgt der Einstellung deines Geräts."
-    },
     "notifications": {
       "title": "Benachrichtigungen",
       "text": "Wähle die Browser, die Absender und Betreff als Benachrichtigung bekommen, wenn eine neue Mail zu einer Regel mit „Benachrichtige mich“ passt. Eine Mail fällt beim nächsten Abruf neuer Mails auf.",
@@ -413,6 +408,11 @@
         "text": "Dieser Browser bekommt keine Benachrichtigung mehr. Um sie wieder zu bekommen, schalte sie in dem Browser ein.",
         "done": "Der Browser ist entfernt."
       }
+    },
+    "mail": "Tag und Mail",
+    "done": {
+      "title": "Erledigt",
+      "text": "Lege fest, was mit einer Mail passiert, wenn du sie als erledigt markierst."
     }
   },
   "errors": {
@@ -809,7 +809,7 @@
     "account": "Konto",
     "security": "Sicherheit",
     "apiKeys": "API-Schlüssel",
-    "warning": "@:app.name löscht dein Konto, deine Postfächer, deine Regeln, die gespeicherten Nachrichten, die Browser mit Benachrichtigungen, deine API-Schlüssel und jede Sitzung. Die Mail bei deinem Anbieter bleibt, wie sie ist.",
+    "warning": "Inbox Agent löscht dein Konto, Postfachverbindungen, gespeicherte Maildaten, Regeln, Modelleinstellungen, Schlüssel und Sitzungen. Mails, Ordner, Entwürfe und das Konto zur Anmeldung bleiben bei deinen Anbietern.",
     "language": "Kontosprache",
     "secret": "Speichere den Schlüssel jetzt. Du siehst ihn nur einmal.",
     "codes": "Speichere die Ersatzcodes jetzt.",
@@ -831,6 +831,12 @@
       "forbidden": "Der Server hat das abgelehnt. Lade die Seite neu und versuche es erneut.",
       "conflict": "Danach könntest du dich nicht mehr anmelden, oder es wurde schon geändert. Lade die Seite neu.",
       "limited": "Zu viele Versuche. Warte eine Minute und versuche es erneut."
-    }
+    },
+    "verifyFirst": "Bestätige zuerst deine E-Mail-Adresse, auch bei OpenID. Melde dich danach erneut an, um einen eigenen Link zum Löschen anzufordern. Erst deine Bestätigung auf der zweiten Seite löscht dein Konto.",
+    "sendVerification": "Link zur Bestätigung senden",
+    "sentVerification": "Sieh in dein Postfach. Falls keine E-Mail ankommt, versuche es erneut.",
+    "verifyAddress": "E-Mail-Adresse bestätigen",
+    "verifiedAddress": "Deine Adresse ist bestätigt. Dein Konto ist weiterhin aktiv.",
+    "backSettings": "Zurück zu den Einstellungen"
   }
 }

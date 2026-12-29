@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/ostendorf-cloud/inbox-agent/internal/db"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailstub"
 )
 
@@ -272,5 +273,52 @@ func TestHeadersTooLargeDoNotStopTheMailbox(t *testing.T) {
 	}
 	if n := e.count("SELECT count(*) FROM mailboxes WHERE error_code IS NULL AND last_uid = 2"); n != 1 {
 		t.Errorf("the position is not saved: %s", e.logs)
+	}
+}
+
+func TestDeletionDuringActionBatch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{allowed: []string{ada, grace}})
+	c, other := e.signIn(ada), e.signIn(grace)
+	e.deliver("1", "One", "1")
+	e.deliver("2", "Two", "2")
+	c.connectMailbox()
+	box := other.connectMailbox()
+	e.drain()
+	c.confirmAll()
+	first, release := make(chan struct{}), make(chan struct{})
+	e.mail.OnMove(func() {
+		close(first)
+		select {
+		case <-release:
+		case <-time.After(10 * time.Second):
+			t.Error("account deletion waited for an IMAP reply")
+		}
+	})
+	done := make(chan error, 1)
+	go func() { _, err := e.worker.ActNext(t.Context()); done <- err }()
+	select {
+	case <-first:
+	case err := <-done:
+		t.Fatalf("action ended before the move: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("no move")
+	}
+	c.requestDeletion()
+	close(release)
+	if err := <-done; err != nil && !db.IsNoRows(err) {
+		t.Fatal(err)
+	}
+	e.clock.Advance(time.Hour)
+	e.act()
+	if e.mail.Count(mailstub.Inbox) != 1 || e.count("SELECT count(*) FROM actions WHERE state='done'") != 0 {
+		t.Fatal("more work after deletion")
+	}
+	if err := e.auth.Clean(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	other.call("GET", "/v1/me", nil, 200, nil)
+	if e.count("SELECT count(*) FROM mailboxes WHERE id=$1 AND password IS NOT NULL", box.Id) != 1 || e.mail.Count(mailstub.Inbox) != 1 {
+		t.Fatal("erasure changed the other mailbox")
 	}
 }

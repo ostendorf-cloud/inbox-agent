@@ -6,6 +6,23 @@ const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
 
+const { languages, language } = useAppearance()
+const session = useSessionStore()
+const notify = useNotify()
+const name = computed(() => session.me?.name || session.me?.email || '')
+const picture = computed(() => {
+  const me = session.me
+  return me?.picture_version ? `/auth/v1/accounts/${me.id}/pictures/${me.picture_version}` : undefined
+})
+
+async function signOut() {
+  try {
+    await session.signOut()
+    await navigateTo(localePath('/sign-in'))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
 const items = [
   { to: '/', icon: CalendarDays, labelKey: 'nav.today' },
   { to: '/cleanup', icon: BrushCleaning, labelKey: 'nav.cleanup' },
@@ -53,7 +70,26 @@ function active(path: string): boolean {
       <div class="px-2">
         <LegalLinks />
       </div>
-      <UserMenu />
+      <CustomUserMenu
+        v-if="session.me"
+        v-model="language"
+        :locales="languages"
+        :settings-to="localePath('/settings')"
+        :account-id="session.me.id"
+        :name="name"
+        :picture-url="picture"
+        :labels="{
+          menu: t('userMenu.label'),
+          language: t('preferences.language'),
+          theme: t('preferences.theme'),
+          light: t('theme.light'),
+          dark: t('theme.dark'),
+          system: t('theme.system'),
+          settings: t('nav.settings'),
+          signOut: t('userMenu.signOut'),
+        }"
+        @sign-out="signOut"
+      />
     </UiSidebarFooter>
     <CustomSidebarRail :label="t('nav.toggle')" />
   </UiSidebar>

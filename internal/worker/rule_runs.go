@@ -88,12 +88,12 @@ func (w *Worker) RunNext(ctx context.Context) (bool, error) {
 	var storeErr error
 	switch {
 	case code == "":
-		storeErr = db.InUserTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		storeErr = db.InActiveTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 			return q.DeferRun(release, sqlcgen.DeferRunParams{UserID: j.userID, ID: j.id, NextRunAt: next, Attempts: failures})
 		})
 		w.publish(release, j.userID, events.Cleanup)
 	case undo:
-		storeErr = db.InUserTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		storeErr = db.InActiveTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 			return q.FinishRunUndo(release, sqlcgen.FinishRunUndoParams{UserID: j.userID, ID: j.id, State: undoFailed, ErrorCode: &code})
 		})
 		w.publish(release, j.userID, events.Cleanup)
@@ -123,7 +123,7 @@ func (w *Worker) endRun(ctx context.Context, j job, run sqlcgen.GetRunRow, state
 	}
 	confirmed := run.ConfirmedAt != nil
 	var ended int64
-	err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		var err error
 		ended, err = q.FinishRun(ctx, sqlcgen.FinishRunParams{UserID: j.userID, ID: j.id, State: state, ErrorCode: errorCode, Now: w.Now()})
 		if err != nil {
@@ -150,7 +150,7 @@ func (w *Worker) endRun(ctx context.Context, j job, run sqlcgen.GetRunRow, state
 func (w *Worker) deferRun(ctx context.Context, j job) error {
 	ctx, cancel := detached(ctx)
 	defer cancel()
-	return db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	return db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		return q.DeferRun(ctx, sqlcgen.DeferRunParams{UserID: j.userID, ID: j.id, NextRunAt: w.Now()})
 	})
 }
@@ -166,7 +166,7 @@ func (w *Worker) count(ctx context.Context, j job, box sqlcgen.Mailbox, run sqlc
 	validity := int64(inbox.UIDValidity)
 	switch run.UidValidity {
 	case 0:
-		if err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		if err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 			return q.SetRunValidity(ctx, sqlcgen.SetRunValidityParams{UserID: j.userID, ID: j.id, UidValidity: validity})
 		}); err != nil {
 			return err
@@ -200,7 +200,7 @@ func (w *Worker) count(ctx context.Context, j job, box sqlcgen.Mailbox, run sqlc
 		last = next
 		w.publish(ctx, j.userID, events.Cleanup)
 	}
-	if err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	if err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		_, err := q.FinishCounting(ctx, sqlcgen.FinishCountingParams{UserID: j.userID, ID: j.id, Now: w.Now()})
 		return err
 	}); err != nil {
@@ -217,7 +217,7 @@ func (w *Worker) storeCounted(ctx context.Context, j job, run sqlcgen.GetRunRow,
 	from, to int64, read, total int32,
 ) (bool, error) {
 	stored := false
-	err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		// A change of the rules waits, and deletes the count afterwards.
 		if err := q.LockUser(ctx, j.userID); err != nil {
 			return err
@@ -375,7 +375,7 @@ func (w *Worker) carryOut(ctx context.Context, j job, box sqlcgen.Mailbox, run s
 		if state != "running" {
 			release, done := detached(ctx)
 			defer done()
-			return db.InUserTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+			return db.InActiveTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 				return q.ReleaseRun(release, sqlcgen.ReleaseRunParams{UserID: j.userID, ID: j.id})
 			})
 		}
@@ -391,7 +391,7 @@ func (w *Worker) carryOutBatch(ctx context.Context, j job, session *mailbox.Sess
 		begun.States = append(begun.States, runChanging)
 		begun.WasUnreads = append(begun.WasUnreads, b.states.WasUnreads[i])
 	}
-	if err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	if err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		if _, err := q.LockRunningRun(ctx, sqlcgen.LockRunningRunParams{UserID: j.userID, ID: j.id}); err != nil {
 			return err
 		}
@@ -421,7 +421,7 @@ func (w *Worker) carryOutBatch(ctx context.Context, j job, session *mailbox.Sess
 		changed[i] = int64(u)
 	}
 	var state string
-	err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		if err := q.SetRunMails(ctx, b.states); err != nil {
 			return err
 		}
@@ -484,7 +484,7 @@ func (w *Worker) returnRun(ctx context.Context, j job, box sqlcgen.Mailbox, run 
 	work.done = func(ids []uuid.UUID) error {
 		ctx, cancel := detached(ctx)
 		defer cancel()
-		return db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		return db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 			if err := set(q, ids, runReturned); err != nil {
 				return err
 			}
@@ -495,7 +495,7 @@ func (w *Worker) returnRun(ctx context.Context, j job, box sqlcgen.Mailbox, run 
 	}
 	work.renew = func([]back) error {
 		w.publish(ctx, j.userID, events.Cleanup)
-		return db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		return db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 			return q.RenewRunLease(ctx, sqlcgen.RenewRunLeaseParams{UserID: j.userID, ID: j.id, LeaseExpiresAt: ptr(w.Now().Add(mailboxLease))})
 		})
 	}
@@ -511,7 +511,7 @@ func (w *Worker) returnRun(ctx context.Context, j job, box sqlcgen.Mailbox, run 
 	}
 	release, done := detached(ctx)
 	defer done()
-	err = db.InUserTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	err = db.InActiveTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		if err := set(q, leftIDs(work.left), runLost); err != nil {
 			return err
 		}

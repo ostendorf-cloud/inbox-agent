@@ -198,3 +198,19 @@ tests:
       networkPolicyOwnAiTo: [{ ipBlock: { cidr: 192.0.2.9/32 } }]
     asserts:
       - lengthEqual: { path: spec.egress, count: 4 }
+  - it: allows the chosen SMTP peer and port
+    templates:
+      - templates/networkpolicy-api.yaml
+    set:
+      networkPolicyEnabled: true
+      api.smtpHost: smtp.example.org
+      api.smtpPort: 465
+      networkPolicySmtpTo:
+        - podSelector: { matchLabels: { app: smtp } }
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            ports: [{ port: 465, protocol: TCP }]
+            to:
+              - podSelector: { matchLabels: { app: smtp } }

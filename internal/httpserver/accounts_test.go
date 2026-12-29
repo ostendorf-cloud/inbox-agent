@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 )
@@ -435,6 +436,9 @@ func TestDeletionIsImmediateAndRepeats(t *testing.T) {
 	}
 	// The worker leaves the mailbox of a deleted account alone.
 	e.sync()
+	if e.count("SELECT count(*) FROM mailboxes WHERE lease_expires_at = 'infinity'") != 1 {
+		t.Error("disabled mailbox did not stay out of the queue")
+	}
 	if n := e.count("SELECT count(*) FROM users"); n != 2 {
 		t.Fatalf("%d people", n)
 	}
@@ -501,5 +505,188 @@ func TestRelinkWithChangedAddress(t *testing.T) {
 				t.Error("lost the original account")
 			}
 		})
+	}
+}
+
+type capturedMail []accounts.Message
+
+func (m *capturedMail) Send(_ context.Context, msg accounts.Message) error {
+	if msg.Purpose != accounts.NewSignIn {
+		*m = append(*m, msg)
+	}
+	return nil
+}
+
+func TestDeletionWithMail(t *testing.T) {
+	t.Parallel()
+	var messages capturedMail
+	e := newEnv(t, options{allowed: []string{ada, grace}, delivery: &accounts.MailConfig{Mail: &messages, Submit: func(job func(context.Context)) bool { job(t.Context()); return true }}})
+	c, other, anon := e.signIn(ada), e.signIn(grace), e.newBrowser()
+	const current = "/auth/v1/accounts/current/"
+	const confirm = "/auth/v1/account-deletions/confirm"
+	const verify = "/auth/v1/email-confirmations/confirm"
+	e.oidc.SetClaims(e.claims(ada))
+	proof := challenge(t, c.atProvider("/accounts/current/deletion/oidc/start", nil))
+	c.call(http.MethodPost, current+"deletion", map[string]string{"challenge": proof}, 409, nil)
+	c.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	for _, b := range []*browser{{e: e, origin: "https://other.example.com", cookies: c.cookies}, {e: e, origin: appURL, cookies: c.cookies, noCSRF: true}} {
+		if b.request(http.MethodPost, current+"email-confirmation", nil).Code < 400 {
+			t.Fatal("untrusted request accepted")
+		}
+	}
+	c.call(http.MethodPost, current+"email-confirmation", nil, 202, nil)
+	token := func(i int, purpose accounts.MailPurpose) map[string]string {
+		t.Helper()
+		if len(messages) != i+1 || messages[i].Purpose != purpose || messages[i].Recipient != ada {
+			t.Fatalf("unexpected delivery at %d, count %d", i, len(messages))
+		}
+		return map[string]string{"token": messages[i].Token}
+	}
+	first := token(0, accounts.Confirmation)
+	if anon.request(http.MethodPost, confirm, first).Code < 400 {
+		t.Fatal("verification accepted as deletion")
+	}
+	anon.call(http.MethodPost, verify, first, 204, nil)
+	if anon.request(http.MethodPost, verify, first).Code < 400 {
+		t.Fatal("verification reused")
+	}
+	c.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	if c.request(http.MethodPost, current+"deletion", map[string]string{"challenge": proof}).Code < 400 {
+		t.Fatal("old proof accepted")
+	}
+	c.requestDeletion()
+	old := token(1, accounts.DeletionConfirmation)
+	c.call(http.MethodDelete, current+"deletion", nil, 204, nil)
+	if anon.request(http.MethodPost, confirm, old).Code < 400 {
+		t.Fatal("withdrawn link accepted")
+	}
+	c.requestDeletion()
+	link := token(2, accounts.DeletionConfirmation)
+	anon.call(http.MethodPost, "/auth/v1/account-deletions/preview", link, 200, nil)
+	c.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	other.call(http.MethodPost, confirm, link, 202, nil)
+	if anon.request(http.MethodPost, confirm, link).Code < 400 {
+		t.Fatal("link reused")
+	}
+	c.call(http.MethodGet, "/v1/me", nil, 401, nil)
+	other.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	if len(messages) != 3 {
+		t.Fatal("early notice")
+	}
+	for range 2 {
+		if err := e.auth.Clean(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if token(3, accounts.DeletionCompleted)["token"] != "" {
+		t.Fatal("notice carries a token")
+	}
+}
+
+type unreliableMail struct {
+	capturedMail
+	fail bool
+}
+
+func (m *unreliableMail) Send(ctx context.Context, msg accounts.Message) error {
+	if err := m.capturedMail.Send(ctx, msg); err != nil {
+		return err
+	}
+	if m.fail {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func TestDeletionDeliveryFailure(t *testing.T) {
+	t.Parallel()
+	full := false
+	m := &unreliableMail{fail: true}
+	e := newEnv(t, options{allowed: []string{ada}, delivery: &accounts.MailConfig{Mail: m, Submit: func(work func(context.Context)) bool {
+		if full {
+			return false
+		}
+		work(t.Context())
+		return true
+	}}})
+	c := e.signIn(ada)
+	anon := e.newBrowser()
+	const verify = "/auth/v1/email-confirmations/confirm"
+	const request = "/auth/v1/accounts/current/email-confirmation"
+	const deletion = "/auth/v1/accounts/current/deletion"
+	const confirm = "/auth/v1/account-deletions/confirm"
+	latest := func() map[string]string {
+		t.Helper()
+		if len(m.capturedMail) == 0 {
+			t.Fatal("missing delivery")
+		}
+		return map[string]string{"token": m.capturedMail[len(m.capturedMail)-1].Token}
+	}
+	c.call("POST", request, nil, 202, nil)
+	anon.call("POST", verify, latest(), 400, nil)
+	m.fail = false
+	c.call("POST", request, nil, 202, nil)
+	anon.call("POST", verify, latest(), 204, nil)
+	full = true
+	e.oidc.SetClaims(e.claims(ada))
+	proof := challenge(t, c.atProvider("/accounts/current/deletion/oidc/start", nil))
+	c.call("POST", deletion, map[string]string{"challenge": proof}, 429, nil)
+	full = false
+	m.fail = true
+	c.requestDeletion()
+	anon.call("POST", confirm, latest(), 400, nil)
+	m.fail = false
+	c.requestDeletion()
+	previous := latest()
+	c.requestDeletion()
+	anon.call("POST", confirm, previous, 400, nil)
+	e.clock.Advance(31 * time.Minute)
+	anon.call("POST", confirm, latest(), 400, nil)
+	c.call("GET", "/v1/me", nil, 200, nil)
+	if e.count("SELECT count(*) FROM accounts_go.account_deletions") != 0 {
+		t.Fatal("unexpected deletion")
+	}
+}
+
+func TestVerifiedDeletionConfirmedConcurrently(t *testing.T) {
+	t.Parallel()
+	var messages capturedMail
+	e := newEnv(t, options{delivery: &accounts.MailConfig{Mail: &messages, Submit: func(work func(context.Context)) bool { work(t.Context()); return true }}})
+	c := e.signIn(ada)
+	if _, err := e.admin.Exec(t.Context(), "UPDATE accounts_go.accounts SET email_verified_at=now() WHERE email=$1", ada); err != nil {
+		t.Fatal(err)
+	}
+	c.requestDeletion()
+	if len(messages) != 1 || messages[0].Purpose != accounts.DeletionConfirmation {
+		t.Fatal("expected just the deletion link")
+	}
+	link := map[string]string{"token": messages[0].Token}
+	results := make(chan int, 2)
+	for range 2 {
+		go func() { results <- e.newBrowser().request("POST", "/auth/v1/account-deletions/confirm", link).Code }()
+	}
+	a, b := <-results, <-results
+	if min(a, b) != http.StatusAccepted || max(a, b) != http.StatusBadRequest {
+		t.Fatalf("confirmation statuses %d and %d", a, b)
+	}
+	if err := e.auth.Clean(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 2 || messages[1].Purpose != accounts.DeletionCompleted {
+		t.Fatal("expected one notice")
+	}
+}
+
+func TestPublicProvider(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{providerName: "Example ID", providerKind: "keycloak"})
+	var offered struct{ Providers []map[string]string }
+	e.newBrowser().call(http.MethodGet, "/auth/v1/sign-in-methods", nil, http.StatusOK, &offered)
+	if len(offered.Providers) != 1 {
+		t.Fatal("expected one provider")
+	}
+	p := offered.Providers[0]
+	if len(p) != 3 || p["id"] != "openid" || p["display_name"] != "Example ID" || p["kind"] != "keycloak" {
+		t.Fatal("unexpected public provider fields")
 	}
 }

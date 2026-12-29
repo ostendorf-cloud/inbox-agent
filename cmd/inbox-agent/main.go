@@ -186,8 +186,9 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	}
 	attempts := auth.NewLimiter(accountAttempts, time.Minute, nil)
 	people, err := auth.New(auth.Options{
+		Mail: auth.AccountMail(ctx, service.SMTP, service.AppURL, pool),
 		Pool: pool, Logger: logger, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
-		ProviderName: service.OIDCName, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL,
+		ProviderName: service.OIDCName, ProviderKind: service.OIDCKind, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL,
 		EncryptionKey: service.EncryptionKey, SessionTTL: service.SessionTTL,
 		Limit: func(client string) bool { ok, _ := attempts.Allow(client); return ok },
 	})
@@ -209,8 +210,9 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		}
 		logger.InfoContext(ctx, "notifications by web push are on")
 	}
+	writes := db.NewMailWrites(pool)
 	work := worker.New(worker.Options{
-		Pool: pool, Cipher: cipher, Dialer: dialer, Triage: model, Logger: logger, Metrics: counters,
+		Pool: pool, Cipher: cipher, Dialer: dialer, MailWrites: writes, Triage: model, Logger: logger, Metrics: counters,
 		SyncInterval: service.SyncInterval, DailyMessages: service.AI.DailyMessages,
 		Push: sender, Allowed: people.Admitted,
 	})
@@ -218,7 +220,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: tel.MeterProvider, Lifecycle: lifecycle,
-		Pool: pool, Auth: people, Cipher: cipher, Dialer: dialer, Events: bus,
+		Pool: pool, Auth: people, Cipher: cipher, Dialer: dialer, MailWrites: writes, Events: bus,
 		Triage: model, ReplyTimeout: service.AI.ReplyTimeout, Metrics: counters, Push: sender,
 		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
 	})

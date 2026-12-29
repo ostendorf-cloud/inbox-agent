@@ -7,10 +7,13 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/netip"
+	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/emersion/go-imap/v2"
@@ -315,5 +318,47 @@ func TestTrashOrJunk(t *testing.T) {
 		if got := TrashOrJunk(folders, name); got != want {
 			t.Errorf("%s: %v", name, got)
 		}
+	}
+}
+
+func TestGuardedWriteDeadline(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		writer, reader := net.Pipe()
+		defer func() { _ = reader.Close() }()
+		c := guardedConn{writer, func(write func() error) error { return write() }}
+		start := time.Now()
+		n, err := c.Write([]byte("draft"))
+		if n != 0 || !errors.Is(err, os.ErrDeadlineExceeded) || time.Since(start) > time.Second {
+			t.Fatalf("stalled write returned %d, %v after %v", n, err, time.Since(start))
+		}
+	})
+}
+
+func TestGuardedWriteStopsBetweenChunks(t *testing.T) {
+	t.Parallel()
+	writer, reader := net.Pipe()
+	defer func() { _ = reader.Close() }()
+	deleted := errors.New("account deleted")
+	active := true
+	c := guardedConn{writer, func(write func() error) error {
+		if !active {
+			return deleted
+		}
+		active = false
+		return write()
+	}}
+	received := make(chan int, 1)
+	go func() {
+		n, err := io.Copy(io.Discard, reader)
+		if err != nil {
+			t.Error(err)
+		}
+		received <- int(n)
+	}()
+	n, err := c.Write(make([]byte, 250000))
+	_ = writer.Close()
+	if got := <-received; !errors.Is(err, deleted) || n == 0 || n > 16<<10 || got != n {
+		t.Fatalf("sent %d bytes, received %d, error %v", n, got, err)
 	}
 }

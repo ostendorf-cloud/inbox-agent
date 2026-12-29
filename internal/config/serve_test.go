@@ -262,3 +262,52 @@ func TestModelNameLength(t *testing.T) {
 		t.Fatal("expected a safe model length error")
 	}
 }
+
+func TestProviderPresentation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ issuer, icon, name, kind, label string }{
+		{"https://accounts.google.com", "", "  Example  ", "google", "Example"},
+		{"https://accounts.google.com.example.com", "", "", "oidc", "accounts.google.com.example.com"},
+		{"https://login.microsoftonline.com/org/v2.0", "", "", "microsoft", "login.microsoftonline.com"},
+		{"https://login.microsoftonline.com/org/x/v2.0", "", "", "oidc", "login.microsoftonline.com"},
+		{"https://id.example.com:8443/path", "keycloak", " ", "keycloak", "id.example.com"},
+		{"https://accounts.google.com", "keycloak", "", "", ""},
+		{"https://login.microsoftonline.com/org/v2.0", "keycloak", "", "", ""},
+		{"https://id.example.com", "other", "", "", ""},
+	} {
+		env := complete()
+		env["INBOX_AGENT_OIDC_ISSUER"] = tc.issuer
+		env["INBOX_AGENT_OIDC_ICON"] = tc.icon
+		env["INBOX_AGENT_OIDC_NAME"] = tc.name
+		got, err := load(env)
+		if tc.kind == "" {
+			if err == nil || !strings.Contains(err.Error(), "INBOX_AGENT_OIDC_ICON") {
+				t.Error("expected an icon error")
+			}
+			continue
+		}
+		if err != nil || got.OIDCKind != tc.kind || got.OIDCName != tc.label {
+			t.Errorf("unexpected provider for %s: %v", tc.issuer, err)
+		}
+	}
+}
+
+func TestDeletionSMTP(t *testing.T) {
+	t.Parallel()
+	env := complete()
+	env["INBOX_AGENT_SMTP_HOST"] = "smtp.example.org"
+	env["INBOX_AGENT_SMTP_FROM"] = "service@example.org"
+	s, err := load(env)
+	if err != nil || s.SMTP.From.Name != "Inbox Agent" || s.SMTP.Port != "587" || s.SMTP.Implicit {
+		t.Fatal("SMTP defaults", err)
+	}
+	for key, value := range map[string]string{"USER": "alone", "PASSWORD": "private", "TLS": "off", "PORT": "65536", "HOST": "https://example.org", "FROM": "a@example.org\r\nCc:b@example.org"} {
+		name := "INBOX_AGENT_SMTP_" + key
+		old := env[name]
+		env[name] = value
+		if _, err := load(env); err == nil || strings.Contains(err.Error(), value) {
+			t.Errorf("validation of %s", key)
+		}
+		env[name] = old
+	}
+}

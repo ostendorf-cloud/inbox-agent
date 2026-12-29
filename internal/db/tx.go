@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http/httptrace"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -27,11 +29,76 @@ func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(q *sqlcgen.Queries) e
 // sets it.
 func InUserTx(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, fn func(q *sqlcgen.Queries) error) error {
 	return inTx(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", userID.String()); err != nil {
-			return fmt.Errorf("set the person of the transaction: %w", err)
+		if err := setUser(ctx, tx, userID); err != nil {
+			return err
 		}
 		return fn(sqlcgen.New(tx))
 	})
+}
+
+func setUser(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", userID.String()); err != nil {
+		return fmt.Errorf("set the person of the transaction: %w", err)
+	}
+	return nil
+}
+
+// StopJobs runs in the transaction that disables the account.
+func StopJobs(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	if err := setUser(ctx, tx, id); err != nil {
+		return err
+	}
+	return sqlcgen.New(tx).StopAccountJobs(ctx, id)
+}
+
+// InActiveTx orders a write or dispatch against the account lock held by deletion.
+func InActiveTx(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(*sqlcgen.Queries) error) error {
+	return InUserTx(ctx, pool, id, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockActiveAccount(ctx, id); err != nil {
+			return err
+		}
+		return fn(q)
+	})
+}
+
+// MailWrites shares the pool's write allowance between the API and the worker.
+type MailWrites struct {
+	pool   *pgxpool.Pool
+	slots  chan struct{}
+	active sync.Map // account ID to a channel closed when its write ends
+}
+
+// NewMailWrites reserves at least half the pool for other work when possible.
+func NewMailWrites(pool *pgxpool.Pool) *MailWrites {
+	return &MailWrites{pool: pool, slots: make(chan struct{}, max(1, pool.Stat().MaxConns()/2))}
+}
+
+// Dispatch waits for the account before taking a slot, and for a slot before
+// borrowing a connection. Deletion can take the lock between chunks.
+func (m *MailWrites) Dispatch(ctx context.Context, id uuid.UUID) func(func() error) error {
+	return func(write func() error) error {
+		done := make(chan struct{})
+		for {
+			current, busy := m.active.LoadOrStore(id, done)
+			if !busy {
+				break
+			}
+			select {
+			case <-current.(chan struct{}):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		defer close(done)
+		defer m.active.Delete(id)
+		select {
+		case m.slots <- struct{}{}:
+			defer func() { <-m.slots }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return InActiveTx(ctx, m.pool, id, func(*sqlcgen.Queries) error { return write() })
+	}
 }
 
 // InUser is InUserTx for a function that returns a value.
@@ -96,4 +163,86 @@ func sqlState(err error) string {
 func IsUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// Model preparation can borrow another connection for the budget. Leave
+// room for those queries even with the smallest default pool.
+var modelSlots = make(chan struct{}, 2)
+
+// DispatchHTTP protects model selection and reservation up to the start of
+// the dial. Only read queries use this transaction.
+func DispatchHTTP(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(context.Context, *sqlcgen.Queries) error) error {
+	select {
+	case modelSlots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		<-modelSlots
+		return err
+	}
+	release := sync.OnceFunc(func() {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		<-modelSlots
+	})
+	defer release()
+	if err = setUser(ctx, tx, id); err != nil {
+		return err
+	}
+	q := sqlcgen.New(tx)
+	if _, err = q.LockActiveAccount(ctx, id); err != nil {
+		return err
+	}
+	trace := &httptrace.ClientTrace{GetConn: func(string) { release() }}
+	return WriteHTTP(httptrace.WithClientTrace(ctx, trace), pool, id, func(ctx context.Context) error { return fn(ctx, q) })
+}
+
+// WriteHTTP guards each HTTP/1 request on a dedicated connection. GotConn
+// runs synchronously after TLS and before the transport can write headers.
+// Closing the connection on refusal prevents a write even if cancellation
+// races with the transport. Neither dialing nor waiting for a response
+// needs a database connection.
+func WriteHTTP(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(context.Context) error) error {
+	var mu sync.Mutex
+	var tx pgx.Tx
+	var refused error
+	release := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if tx != nil {
+			_ = tx.Rollback(context.WithoutCancel(ctx))
+			tx = nil
+		}
+	}
+	defer release()
+	trace := &httptrace.ClientTrace{
+		GetConn: func(string) { release() },
+		GotConn: func(info httptrace.GotConnInfo) {
+			mu.Lock()
+			defer mu.Unlock()
+			if refused == nil {
+				tx, refused = pool.Begin(ctx)
+			}
+			if refused == nil {
+				refused = setUser(ctx, tx, id)
+			}
+			if refused == nil {
+				_, refused = sqlcgen.New(tx).LockActiveAccount(ctx, id)
+			}
+			if refused != nil {
+				_ = info.Conn.Close()
+			}
+		},
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				release()
+			}
+		},
+	}
+	err := fn(httptrace.WithClientTrace(ctx, trace))
+	if refused != nil {
+		return refused
+	}
+	return err
 }

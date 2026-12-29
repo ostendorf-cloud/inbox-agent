@@ -1547,6 +1547,11 @@ type Me struct {
 	// Example: BNJxwH7YbXZ5ZbVv2yUEs4JOk7Lq3bX3nqXGxAQx6e3qYb0p9C4mY2lqkXw0m0J3x6Uu0m8x4yqWm1a2b3c4d5E
 	PushPublicKey *string `json:"push_public_key,omitempty"`
 
+	// SmtpEnabled Whether account deletion requires mail.
+	//
+	// Example: false
+	SmtpEnabled bool `json:"smtp_enabled"`
+
 	// TimeZone An IANA time zone.
 	//
 	// Example: Europe/Berlin

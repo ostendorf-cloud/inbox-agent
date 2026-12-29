@@ -61,7 +61,7 @@
     },
     "replies": {
       "title": "Antworten",
-      "text": "Auf Wunsch schlägt das Modell eine Antwort vor. Du bearbeitest sie und speicherst sie als Entwurf in deinem Postfach. @:app.name versendet keine Mail."
+      "text": "Auf Wunsch schlägt das Modell eine Antwort vor. Du bearbeitest sie und speicherst sie als Entwurf in deinem Postfach. Senden kannst du den Entwurf in deinem Mailprogramm."
     },
     "model": {
       "title": "Dein Modell",

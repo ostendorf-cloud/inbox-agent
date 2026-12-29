@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 // @ts-check
+import theme, { templates } from '@ostendorf-cloud/ui/app/eslint.mjs'
 import withNuxt from './.nuxt/eslint.config.mjs'
 
 export default withNuxt(
+  theme,
+  templates,
   { ignores: ['.output/**', '.nuxt/**', 'coverage/**'] },
   {
     rules: {

@@ -20,5 +20,5 @@ Inbox Agent reads your mailboxes by IMAP and shows each day sorted: what needs y
 ## Limits
 
 - It is no mail client. You cannot send, search or browse folders. The only mail you can write is a draft of a reply.
-- It never sends a mail. It deletes only when you confirm a cleanup, by moving the mails to the trash of your mailbox.
+- It never sends from your mailbox. The operator can enable email for account deletion. It deletes only when you confirm a cleanup, by moving the mails to the trash of your mailbox.
 - It keeps what it derived from a mail for 90 days. Older days are empty.
