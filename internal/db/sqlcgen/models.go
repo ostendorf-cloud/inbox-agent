@@ -123,6 +123,8 @@ type Action struct {
 	UndoErrorCode      *string
 	IsDoneAction       bool
 	DoneOverride       bool
+	CreateFolder       bool
+	ServiceRoute       bool
 }
 
 type Cleanup struct {

@@ -1855,6 +1855,7 @@ components:
       description: Expected destination or an explicit replacement.
       required: [folder]
       properties:
+        create: { type: boolean, description: Whether filing requires a new service folder., example: false }
         folder: { type: string, maxLength: 500, description: Destination., example: Archive }
         override: { type: boolean, description: Explicit picker choice., example: false }
         remember: { type: boolean, description: Remember the picker choice., example: false }
@@ -1863,10 +1864,11 @@ components:
       description: Current destination for Done.
       required: [folder, source, available, warning]
       properties:
+        create: { type: boolean, description: Whether filing requires a new service folder., example: false }
         move_supported: { type: boolean, description: Mailbox supports MOVE., example: true }
         archive_folder: { type: string, description: Configured archive., example: Archive }
         folder: { type: string, description: Destination., example: Archive }
-        source: { type: string, enum: [rule, list, sender, archive], description: How the folder was chosen., example: rule }
+        source: { type: string, enum: [rule, list, sender, service, person, archive], description: How the folder was chosen., example: rule }
         available: { type: boolean, description: A destination is configured and MOVE supported. Checked live before submission., example: true }
         warning: { type: boolean, description: No reply detected for mail needing attention., example: false }
     Finished:

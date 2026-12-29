@@ -2,8 +2,8 @@
 
 -- name: InsertAction :execrows
 -- One open action per message: a second one is not added.
-INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override, moved_to)
-VALUES (@id, @user_id, @message_id, @kind, @target_folder, @proposed_by, @state, @decided_at, @created_at, @rule_id, @automatic, @also_mark_read, @is_done_action, @done_override, @moved_to)
+INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override, moved_to, create_folder, service_route)
+VALUES (@id, @user_id, @message_id, @kind, @target_folder, @proposed_by, @state, @decided_at, @created_at, @rule_id, @automatic, @also_mark_read, @is_done_action, @done_override, @moved_to, @create_folder, @service_route)
 ON CONFLICT (message_id) WHERE state IN ('proposed', 'confirmed') DO NOTHING;
 
 -- name: DismissOpenProposal :exec
@@ -12,11 +12,11 @@ WHERE user_id = @user_id AND message_id = @message_id AND state = 'proposed';
 
 -- name: GetAction :one
 SELECT id, message_id, kind, target_folder, proposed_by, state, attempts, error_code, rule_id, automatic, also_mark_read,
-       was_unread, moved_to, undo_state, is_done_action, done_override
+       was_unread, moved_to, undo_state, is_done_action, done_override, create_folder, service_route
 FROM actions WHERE user_id = @user_id AND id = @id;
 
 -- name: ConfirmAction :execrows
-UPDATE actions SET state = 'confirmed', decided_at = @now, automatic = false, moved_to = @moved_to, updated_at = now()
+UPDATE actions SET state = 'confirmed', decided_at = @now, automatic = false, moved_to = @moved_to, create_folder = @create_folder, service_route = @service_route, updated_at = now()
 WHERE user_id = @user_id AND id = @id AND state = 'proposed';
 
 -- name: DismissAction :execrows

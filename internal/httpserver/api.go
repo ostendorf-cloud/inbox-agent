@@ -774,8 +774,10 @@ func (a *api) ListMessages(ctx context.Context, r gen.ListMessagesRequestObject)
 		next := cursor(last.ReceivedAt, last.ID)
 		out.NextCursor = &next
 	}
+	cache := map[uuid.UUID]filing{}
 	for _, row := range rows {
 		m := sqlcgen.GetMessageRow{
+			SortByService: row.SortByService, ServiceCount: row.ServiceCount, ServiceKind: row.ServiceKind, ServiceMinimum: row.ServiceMinimum, ServiceName: row.ServiceName, FolderOverride: row.FolderOverride, PeopleFolder: row.PeopleFolder,
 			Answered: row.Answered, ArchiveFolder: row.ArchiveFolder, MoveSupported: row.MoveSupported, ListFolder: row.ListFolder, SenderFolder: row.SenderFolder,
 			ID: row.ID, MailboxID: row.MailboxID, SenderName: row.SenderName, SenderAddress: row.SenderAddress,
 			Subject: row.Subject, ReceivedAt: row.ReceivedAt, Seen: row.Seen, InInbox: row.InInbox, ListID: row.ListID,
@@ -785,7 +787,7 @@ func (a *api) ListMessages(ctx context.Context, r gen.ListMessagesRequestObject)
 			UndoState: row.UndoState, UndoErrorCode: row.UndoErrorCode,
 		}
 		item := toMessage(m)
-		item.Done = destination(sorting, m)
+		item.Done = destination(sorting, m, a.previewFiling(ctx, cache, m))
 		out.Items = append(out.Items, item)
 	}
 	return out, nil
@@ -808,9 +810,10 @@ func (a *api) GetMessage(ctx context.Context, r gen.GetMessageRequestObject) (ge
 		return nil, err
 	}
 	item := toMessage(m)
+	live := a.previewFiling(ctx, map[uuid.UUID]filing{}, m)
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
 		sorting, err := worker.LoadRules(ctx, q, a.user(ctx))
-		item.Done = destination(sorting, m)
+		item.Done = destination(sorting, m, live)
 		return err
 	})
 	if err != nil {

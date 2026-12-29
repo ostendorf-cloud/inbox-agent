@@ -10,6 +10,7 @@ import (
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 )
 
 const (
@@ -166,4 +167,10 @@ func ReapplyRules(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, now
 // Destination resolves the current default from the same fields used for triage.
 func Destination(sorting []rules.Rule, m sqlcgen.GetMessageRow) (string, string) {
 	return rules.DoneFolder(sorting, rules.Mail{MailboxID: m.MailboxID, SenderAddress: m.SenderAddress, Recipients: m.Recipients, Subject: m.Subject, ListID: m.ListID, GithubReason: m.GithubReason, GithubKind: m.GithubKind}, deref(m.ListFolder), deref(m.SenderFolder), deref(m.ArchiveFolder))
+}
+
+// ArchiveDestination combines header-based filing preferences and live folders.
+func ArchiveDestination(layout services.Layout, sorting []rules.Rule, m sqlcgen.GetMessageRow) (services.Destination, string, error) {
+	folder, source := Destination(sorting, m)
+	return layout.Route(deref(m.ArchiveFolder), folder, source, m.ServiceKind, m.ServiceName, deref(m.FolderOverride), deref(m.PeopleFolder), m.ServiceCount, int64(m.ServiceMinimum))
 }

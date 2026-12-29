@@ -1924,6 +1924,11 @@ export interface components {
         /** @description Expected destination or an explicit replacement. */
         DoneChoice: {
             /**
+             * @description Whether filing requires a new service folder.
+             * @example false
+             */
+            create?: boolean;
+            /**
              * @description Destination.
              * @example Archive
              */
@@ -1941,6 +1946,11 @@ export interface components {
         };
         /** @description Current destination for Done. */
         Done: {
+            /**
+             * @description Whether filing requires a new service folder.
+             * @example false
+             */
+            create?: boolean;
             /**
              * @description Mailbox supports MOVE.
              * @example true
@@ -1961,7 +1971,7 @@ export interface components {
              * @example rule
              * @enum {string}
              */
-            source: "rule" | "list" | "sender" | "archive";
+            source: "rule" | "list" | "sender" | "service" | "person" | "archive";
             /**
              * @description A destination is configured and MOVE supported. Checked live before submission.
              * @example true

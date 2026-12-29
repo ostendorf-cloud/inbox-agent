@@ -657,6 +657,7 @@
   },
   "done": {
     "into": "Done, into {folder}",
+    "create": "Done, create {folder} and move there",
     "submit": "Mark as done",
     "warning": "No reply detected. Your mail app may have missed the reply flag.",
     "unavailable": "Choose another folder. This destination is unavailable.",

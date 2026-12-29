@@ -873,3 +873,52 @@ func TestServiceSettings(t *testing.T) {
 		t.Fatal("consent carried over to a different archive")
 	}
 }
+
+func TestServiceDone(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	for i := range 5 {
+		e.deliver(fmt.Sprint(i), fmt.Sprint(i), "Mail")
+	}
+	box := c.connectMailbox()
+	e.drain()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+	m := c.messages()["0"]
+	const target = "Archive/example.net"
+	if m.Done == nil || m.Done.Folder != target || m.Done.Create == nil || !*m.Done.Create || e.mail.Count(target) != -1 {
+		t.Fatalf("bad preview %+v", m.Done)
+	}
+	var out gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", map[string]any{"message_ids": []uuid.UUID{m.Id}, "kind": "move", "done": []map[string]any{{"folder": target, "create": true}}}, http.StatusOK, &out)
+	if out.Items[0].Result != gen.ResultResultConfirmed {
+		t.Fatalf("not confirmed %+v", out)
+	}
+	e.drain()
+	if e.mail.Count(target) != 1 || e.mail.Count(mailstub.Inbox) != 4 {
+		t.Fatal("wrong filing result")
+	}
+}
+
+func TestServiceConsentRevoked(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.deliver("a", "One", "Mail")
+	box := c.connectMailbox()
+	e.drain()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+	m := c.messages()["One"]
+	var out gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", map[string]any{"message_ids": []uuid.UUID{m.Id}, "kind": "move", "done": []map[string]any{{"folder": m.Done.Folder, "create": true}}}, http.StatusOK, &out)
+	if out.Items[0].Result != gen.ResultResultConfirmed {
+		t.Fatalf("not confirmed %+v", out)
+	}
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": false}, http.StatusOK, nil)
+	e.drain()
+	if e.mail.Count(m.Done.Folder) != -1 || e.mail.Unseen(mailstub.Inbox) != 1 {
+		t.Fatal("mailbox changed after revocation")
+	}
+}

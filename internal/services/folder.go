@@ -128,3 +128,26 @@ func Inspect(s *mailbox.Session, folders []mailbox.Folder, archive string) (Layo
 	}
 	return Layout{}, nil
 }
+
+// Route applies the service threshold only after fixed and remembered choices.
+func (l Layout) Route(archive, folder, source, kind, name, override, people string, count, minimum int64) (Destination, string, error) {
+	if !l.CanSort(archive) {
+		return Destination{}, source, ErrUnsafe
+	}
+	if source == "archive" {
+		switch {
+		case kind == "person" && people != "":
+			folder, source = people, "person"
+		case kind == "service" && count >= minimum:
+			if override == "" {
+				d, err := l.Resolve(archive, name)
+				return d, "service", err
+			}
+			folder, source = override, "service"
+		}
+	}
+	if !mailbox.CanFile(l.Folders, folder) {
+		return Destination{}, source, ErrUnsafe
+	}
+	return Destination{Folder: folder}, source, nil
+}

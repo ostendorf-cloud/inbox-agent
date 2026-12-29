@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 )
 
 var errEndConnection = errors.New("end action connection")
@@ -258,7 +260,7 @@ func (w *Worker) act(ctx context.Context, session *mailbox.Session, inbox mailbo
 			}
 		}
 		message, err = q.GetMessage(ctx, sqlcgen.GetMessageParams{UserID: c.UserID, ID: action.MessageID})
-		if err == nil && action.IsDoneAction && !action.DoneOverride && action.MovedTo == nil {
+		if err == nil && action.IsDoneAction && !action.DoneOverride && action.MovedTo == nil && !action.ServiceRoute {
 			sorting, e := LoadRules(ctx, q, c.UserID)
 			if e != nil {
 				return e
@@ -278,7 +280,7 @@ func (w *Worker) act(ctx context.Context, session *mailbox.Session, inbox mailbo
 		return false, w.finish(ctx, c, "failed", "destination_changed", nil)
 	}
 	err = w.change(ctx, session, inbox, box, c, action, message, folders)
-	if action.IsDoneAction && action.MovedTo != nil && err == nil {
+	if (action.IsDoneAction || action.ServiceRoute) && action.MovedTo != nil && err == nil {
 		// Recovery can select the destination. End this connection before claiming more inbox work.
 		return false, errEndConnection
 	}
@@ -320,7 +322,7 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 	}
 	// An earlier attempt got as far as the move: the connection ended after the server did it.
 	gone := func() error {
-		if action.IsDoneAction && action.MovedTo != nil {
+		if (action.IsDoneAction || action.ServiceRoute) && action.MovedTo != nil {
 			if _, err := session.SelectFolder(*action.MovedTo, true); err != nil {
 				return w.give(ctx, c, err)
 			}
@@ -351,9 +353,54 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 		return w.give(ctx, c, err)
 	}
 	// Without a click nothing goes where the server may delete it by itself.
-	checkedArchive := action.Kind == rules.Archive && action.MovedTo != nil && !action.Automatic
+	checkedArchive := action.Kind == rules.Archive && action.MovedTo != nil && !action.Automatic && !action.ServiceRoute
 	if checkedArchive && *action.MovedTo != *box.ArchiveFolder {
 		return w.finish(ctx, c, "failed", "destination_changed", nil)
+	}
+	if action.ServiceRoute {
+		if !session.MoveSupported() {
+			return w.give(ctx, c, mailbox.ErrMoveMissing)
+		}
+		if target == nil || !message.SortByService {
+			return w.finish(ctx, c, "failed", "destination_changed", nil)
+		}
+		var sorting []rules.Rule
+		if err := db.InActiveTx(ctx, w.Pool, c.UserID, func(q *sqlcgen.Queries) error {
+			var e error
+			sorting, e = LoadRules(ctx, q, c.UserID)
+			return e
+		}); err != nil {
+			return err
+		}
+		*folders, err = session.Folders()
+		if err != nil {
+			return w.give(ctx, c, err)
+		}
+		archive := deref(message.ArchiveFolder)
+		layout, e := services.Inspect(session, *folders, archive)
+		if e != nil {
+			return w.give(ctx, c, e)
+		}
+		d, _, e := ArchiveDestination(layout, sorting, message)
+		if e != nil || d.Folder != *target || d.Create && !action.CreateFolder {
+			return w.finish(ctx, c, "failed", "destination_changed", nil)
+		}
+		if d.Create {
+			name := strings.TrimPrefix(d.Folder, archive+layout.Separator)
+			created, e := session.CreateFolder(archive, name)
+			if e != nil {
+				return w.give(ctx, c, e)
+			}
+			*folders, err = session.Folders()
+			if err != nil {
+				return w.give(ctx, c, err)
+			}
+			layout.Folders = *folders
+			after, _, e := ArchiveDestination(layout, sorting, message)
+			if e != nil || after.Create || after.Folder != *target || created != *target {
+				return w.finish(ctx, c, "failed", "destination_changed", nil)
+			}
+		}
 	}
 	if (action.Automatic || action.IsDoneAction || checkedArchive) && target != nil {
 		if *folders == nil {

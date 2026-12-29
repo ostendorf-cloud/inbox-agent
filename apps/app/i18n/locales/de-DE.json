@@ -657,6 +657,7 @@
   },
   "done": {
     "into": "Erledigt, nach {folder}",
+    "create": "Erledigt, {folder} anlegen und die Mail dorthin verschieben",
     "submit": "Als erledigt markieren",
     "warning": "Keine Antwort erkannt. Vielleicht hat dein Mailprogramm die Antwort nicht markiert.",
     "unavailable": "Wähle einen anderen Ordner. Dieses Ziel ist nicht verfügbar.",

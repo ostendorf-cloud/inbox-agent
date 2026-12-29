@@ -168,8 +168,10 @@ func (e CleanupState) Valid() bool {
 const (
 	DoneSourceArchive DoneSource = "archive"
 	DoneSourceList    DoneSource = "list"
+	DoneSourcePerson  DoneSource = "person"
 	DoneSourceRule    DoneSource = "rule"
 	DoneSourceSender  DoneSource = "sender"
+	DoneSourceService DoneSource = "service"
 )
 
 // Valid indicates whether the value is a known member of the DoneSource enum.
@@ -179,9 +181,13 @@ func (e DoneSource) Valid() bool {
 		return true
 	case DoneSourceList:
 		return true
+	case DoneSourcePerson:
+		return true
 	case DoneSourceRule:
 		return true
 	case DoneSourceSender:
+		return true
+	case DoneSourceService:
 		return true
 	default:
 		return false
@@ -1154,6 +1160,11 @@ type Done struct {
 	// Example: true
 	Available bool `json:"available"`
 
+	// Create Whether filing requires a new service folder.
+	//
+	// Example: false
+	Create *bool `json:"create,omitempty"`
+
 	// Folder Destination.
 	//
 	// Example: Archive
@@ -1182,6 +1193,11 @@ type DoneSource string
 
 // DoneChoice Expected destination or an explicit replacement.
 type DoneChoice struct {
+	// Create Whether filing requires a new service folder.
+	//
+	// Example: false
+	Create *bool `json:"create,omitempty"`
+
 	// Folder Destination.
 	//
 	// Example: Archive
