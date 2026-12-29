@@ -1168,3 +1168,48 @@ func TestArchiveSortInterruption(t *testing.T) {
 		})
 	}
 }
+
+func TestConflictingServiceDestinations(t *testing.T) {
+	t.Parallel()
+	for _, existing := range []bool{false, true} {
+		t.Run(fmt.Sprint(existing), func(t *testing.T) {
+			e := newEnv(t, options{})
+			c := e.signIn(ada)
+			domain := "github.example"
+			name, folder := "GitHub", "Archive/GitHub"
+			want := -1
+			if existing {
+				if err := e.mail.CreateFolder(folder); err != nil {
+					t.Fatal(err)
+				}
+				want = 0
+			} else {
+				domain = "example.org"
+				e.old("news@example.net", 1, 0)
+				name, folder = "Example", "Archive/Example"
+			}
+			e.old("news@"+domain, 1, 0)
+			box := c.connectMailbox()
+			e.drain()
+			// Reproduce names supplied by a model, including an unseen canonical domain.
+			if _, err := e.admin.Exec(t.Context(), "UPDATE services SET display_name=$1 WHERE mailbox_id=$2", name, box.Id); err != nil {
+				t.Fatal(err)
+			}
+			path := "/v1/mailboxes/" + box.Id.String()
+			c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+			var page gen.ServicePage
+			c.call(http.MethodPost, path+"/services/preview", map[string]any{"minimum": 1, "search": domain}, http.StatusOK, &page)
+			if len(page.Items) != 1 || page.Items[0].Folder != "" || page.Items[0].Create {
+				t.Fatalf("conflicting preview %+v", page)
+			}
+			if e.mail.Count(folder) != want || e.mail.Count(mailstub.Inbox) != e.count("SELECT count(*) FROM services") {
+				t.Fatal("mail or folder changed")
+			}
+			c.call(http.MethodPatch, path+"/services/"+page.Items[0].Id.String(), map[string]any{"kind": "service", "name": "Chosen"}, http.StatusNoContent, nil)
+			c.call(http.MethodPost, path+"/services/preview", map[string]any{"minimum": 1, "search": domain}, http.StatusOK, &page)
+			if len(page.Items) != 1 || page.Items[0].Folder != "Archive/Chosen" {
+				t.Fatal("correction not used")
+			}
+		})
+	}
+}

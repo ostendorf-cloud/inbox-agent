@@ -131,7 +131,7 @@ GROUP BY list_id ORDER BY total DESC, list_id LIMIT 500;
 -- Newest first. Without list_id the messages of lists are left out of their category.
 SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.received_at, m.seen, m.in_inbox, m.answered,
        b.sort_by_service, b.people_folder, b.service_minimum, g.folder_override,
-       coalesce(g.kind, '')::text AS service_kind, coalesce(g.display_name, '')::text AS service_name,
+       coalesce(g.kind, '')::text AS service_kind, coalesce(inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual), '')::text AS service_name,
        (SELECT count(*) FROM service_senders members JOIN service_observations obs
         ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
         WHERE members.user_id = m.user_id AND members.mailbox_id = m.mailbox_id AND members.service_id = g.id) AS service_count,
@@ -172,7 +172,7 @@ LIMIT @max_rows;
 SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_name, m.sender_address, m.subject,
        m.received_at, m.seen, m.in_inbox, m.answered,
        b.sort_by_service, b.people_folder, b.service_minimum, g.folder_override,
-       coalesce(g.kind, '')::text AS service_kind, coalesce(g.display_name, '')::text AS service_name,
+       coalesce(g.kind, '')::text AS service_kind, coalesce(inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual), '')::text AS service_name,
        (SELECT count(*) FROM service_senders members JOIN service_observations obs
         ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
         WHERE members.user_id = m.user_id AND members.mailbox_id = m.mailbox_id AND members.service_id = g.id) AS service_count,

@@ -330,7 +330,7 @@ WITH headers AS (
     SELECT unnest($3::text[]) AS sender, unnest($4::text[]) AS list_key, unnest($5::bigint[]) AS uid
 )
 SELECT h.uid::bigint AS uid, dl.folder AS list_folder, ds.folder AS sender_folder, g.folder_override,
-       coalesce(g.kind, '')::text AS service_kind, coalesce(g.display_name, '')::text AS service_name,
+       coalesce(g.kind, '')::text AS service_kind, coalesce(inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual), '')::text AS service_name,
        (SELECT count(*) FROM service_senders members JOIN service_observations obs
         ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
         WHERE members.user_id = $1::uuid AND members.mailbox_id = $2::uuid AND members.service_id = g.id) AS service_count

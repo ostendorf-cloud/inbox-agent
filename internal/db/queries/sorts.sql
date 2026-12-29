@@ -74,7 +74,7 @@ WITH headers AS (
     SELECT unnest(sqlc.arg(senders)::text[]) AS sender, unnest(sqlc.arg(lists)::text[]) AS list_key, unnest(sqlc.arg(uids)::bigint[]) AS uid
 )
 SELECT h.uid::bigint AS uid, dl.folder AS list_folder, ds.folder AS sender_folder, g.folder_override,
-       coalesce(g.kind, '')::text AS service_kind, coalesce(g.display_name, '')::text AS service_name,
+       coalesce(g.kind, '')::text AS service_kind, coalesce(inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual), '')::text AS service_name,
        (SELECT count(*) FROM service_senders members JOIN service_observations obs
         ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
         WHERE members.user_id = sqlc.arg(user_id)::uuid AND members.mailbox_id = sqlc.arg(mailbox_id)::uuid AND members.service_id = g.id) AS service_count

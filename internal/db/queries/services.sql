@@ -36,6 +36,7 @@ ON CONFLICT (user_id, mailbox_id, message_id_hash) DO NOTHING;
 
 -- name: ListServices :many
 SELECT g.id, g.display_name, g.kind, g.folder_override,
+    inbox_agent_service_name(g.user_id, g.mailbox_id, g.group_key, g.display_name, g.manual)::text AS service_name,
     ARRAY(SELECT s.sender FROM service_senders s WHERE s.user_id = g.user_id AND s.mailbox_id = g.mailbox_id
         AND s.service_id = g.id ORDER BY s.sender LIMIT 100)::text[] AS senders,
     (SELECT count(*) FROM service_senders s JOIN service_observations o

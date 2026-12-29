@@ -80,7 +80,7 @@ func (a *api) PreviewServices(ctx context.Context, r gen.PreviewServicesRequestO
 	}
 	for _, row := range rows {
 		item := gen.Service{Id: row.ID, Count: row.Observed, Senders: row.Senders, Settings: gen.ServiceChange{Name: row.DisplayName, Kind: gen.ServiceChangeKind(row.Kind), FolderOverride: row.FolderOverride}}
-		d, _, e := layout.Route(archive, archive, "archive", row.Kind, row.DisplayName, value(row.FolderOverride), value(box.PeopleFolder), row.Observed, int64(box.ServiceMinimum))
+		d, _, e := layout.Route(archive, archive, "archive", row.Kind, row.ServiceName, value(row.FolderOverride), value(box.PeopleFolder), row.Observed, int64(box.ServiceMinimum))
 		if e == nil && out.Supported {
 			item.Folder, item.Create = d.Folder, d.Create
 		}

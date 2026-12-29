@@ -102,7 +102,27 @@ END $$;
 REVOKE ALL ON FUNCTION inbox_agent_expire_services(timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION inbox_agent_expire_services(timestamptz) TO inbox_agent_app;
 
+-- A generated name must identify one service across the whole mailbox,
+-- including entries outside the current search or page. Reserve known names
+-- even before the first message from their canonical domain arrives.
+CREATE FUNCTION inbox_agent_service_name(p_user uuid, p_mailbox uuid, p_key text, p_name text, p_manual boolean)
+RETURNS text LANGUAGE sql STABLE STRICT SECURITY INVOKER SET search_path = pg_catalog AS $$
+    WITH candidate AS (SELECT regexp_replace(lower(p_name), '[[:punct:][:space:]]', '', 'g') AS stem)
+    SELECT CASE
+        WHEN p_manual THEN p_name
+        WHEN stem IN ('github','linkedin','amazon') AND p_key <> 'domain:' || stem || '.com' THEN ''
+        WHEN EXISTS (SELECT FROM public.services other
+            WHERE other.user_id = p_user AND other.mailbox_id = p_mailbox AND other.group_key <> p_key
+            AND other.kind = 'service' AND other.folder_override IS NULL
+            AND regexp_replace(lower(other.display_name), '[[:punct:][:space:]]', '', 'g') = stem) THEN ''
+        ELSE p_name END
+    FROM candidate
+$$;
+REVOKE ALL ON FUNCTION inbox_agent_service_name(uuid,uuid,text,text,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION inbox_agent_service_name(uuid,uuid,text,text,boolean) TO inbox_agent_app;
+
 -- +goose Down
+DROP FUNCTION inbox_agent_service_name(uuid,uuid,text,text,boolean);
 DROP FUNCTION inbox_agent_expire_services(timestamptz);
 CREATE SCHEMA services_rollback;
 REVOKE ALL ON SCHEMA services_rollback FROM PUBLIC, inbox_agent_app;
