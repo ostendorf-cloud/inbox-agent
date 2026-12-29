@@ -169,6 +169,47 @@ func TestImportKeepsEverythingAndEndsTheOldSessions(t *testing.T) {
 
 // The step before the import only adds: the previous release goes on reading and writing, and the
 // import waits until its last connection is gone.
+func TestRollbackCountsFirstProfileAfterImport(t *testing.T) {
+	t.Parallel()
+	database, owner := previousRelease(t)
+	seed(t, owner, "alice")
+	bob := seed(t, owner, "bob")
+	exec(t, owner, "UPDATE users SET name = CASE WHEN subject = 'alice' THEN 'Alice' ELSE repeat('x', 5000) END")
+	if err := db.Migrate(t.Context(), database.Owner, quiet); err != nil {
+		t.Fatal(err)
+	}
+
+	check := func(want int) {
+		t.Helper()
+		for _, root := range []string{"../../docs", "../../docs/de"} {
+			page, err := os.ReadFile(filepath.Join(root, "05.operations/4.move-to-shared-accounts.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, _, ok := strings.Cut(string(page), "AS changes;")
+			start := strings.LastIndex(before, "```sql")
+			if !ok || start < 0 {
+				t.Fatalf("missing rollback query in %s", root)
+			}
+			var got int
+			if err := owner.QueryRow(t.Context(), before[start+len("```sql"):]+"AS changes;").Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Errorf("%s: counted %d changes, want %d", root, got, want)
+			}
+		}
+	}
+	check(0)
+	// Bob's old name was invalid. His first profile has equal creation and update times.
+	if err := sqlcgen.New(owner).ImportProfile(t.Context(), sqlcgen.ImportProfileParams{
+		ID: uuid.New(), AccountID: bob.user, DisplayName: "Bob",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+}
+
 func TestImportWaitsForThePreviousRelease(t *testing.T) {
 	t.Parallel()
 	database, owner := previousRelease(t)
