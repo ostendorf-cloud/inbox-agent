@@ -33,96 +33,102 @@ const {
 } = useServices()
 </script>
 <template>
-  <div class="flex max-w-3xl flex-col gap-5">
-    <h1 class="text-2xl font-semibold">{{ t('nav.services') }}</h1>
-    <p v-if="boxes.error.value || preview.error.value" role="alert">{{ t('services.failed') }}</p>
-    <p v-if="boxes.data.value?.length === 0">{{ t('services.connect') }}</p>
-    <template v-if="box">
-      <SelectField v-model="id" :label="t('services.mailbox')" :options="options" />
-      <form class="grid gap-3" @submit.prevent="save">
-        <p v-if="page && !page.supported">{{ t('services.unsupported') }}</p>
-        <template v-if="page?.supported || box.sort_by_service">
-          <p>{{ t('services.consent') }}</p>
-          <label class="flex items-center gap-2"
-            ><UiCheckbox v-model="enabled" :disabled="!page?.supported && !enabled" />{{
-              t('services.enable')
-            }}</label
-          >
-        </template>
-        <label
-          >{{ t('services.minimum')
-          }}<UiInput v-model.number="minimum" type="number" min="1" max="2147483647" required
-        /></label>
-        <SelectField v-model="people" :label="t('services.people')" :options="choices" />
-        <UiButton
-          class="justify-self-start"
-          :disabled="updateMailbox.isLoading.value || (!page?.supported && enabled) || !page"
-          type="submit"
-          >{{ t('services.save') }}</UiButton
-        >
-      </form>
-      <ArchiveSort :key="box.id" :mailbox-id="box.id" :enabled="!!box.sort_by_service && !!page?.supported" />
-      <h2 class="text-lg font-semibold">{{ t('services.preview') }}</h2>
-      <form class="grid gap-2" @submit.prevent="find">
-        <UiInput v-model="search" type="search" :aria-label="t('services.search')" maxlength="320" />
-        <UiButton class="justify-self-start" type="submit" variant="outline">{{
-          t('services.search')
-        }}</UiButton>
-      </form>
-      <p v-if="page?.items.length === 0">{{ t('services.empty') }}</p>
-      <article
-        v-for="item in page?.items"
-        :key="item.id"
-        class="grid min-w-0 gap-2 border-t pt-4 wrap-anywhere"
-      >
-        <h3 class="font-medium">{{ item.settings.name }}</h3>
-        <p>{{ t('services.count', item.count) }}</p>
-        <p>
-          {{
-            item.folder ? (item.create ? t('services.create') : t('services.reuse')) : t('services.unsafe')
-          }}
-          <bdi>{{ item.folder }}</bdi>
-        </p>
-        <ul class="text-sm text-muted-foreground">
-          <li v-for="sender in item.senders" :key="sender">{{ sender }}</li>
-        </ul>
-        <form v-if="editing === item.id" class="grid gap-2" @submit.prevent="saveEdit">
-          <label>{{ t('services.name') }}<UiInput v-model="change.name" maxlength="320" required /></label>
-          <SelectField v-model="change.kind" :options="kinds" :label="t('services.kind')" />
-          <SelectField
-            v-if="change.kind === 'service'"
-            v-model="override"
-            :options="choices"
-            :label="t('services.override')"
-          />
-          <UiButton type="submit">{{ t('services.save') }}</UiButton>
-        </form>
-        <UiButton v-else class="justify-self-start" variant="outline" @click="edit(item)">{{
-          t('services.edit')
-        }}</UiButton>
-        <form v-if="editing === item.id" class="grid gap-3" @submit.prevent="regroup">
-          <fieldset class="grid gap-2">
-            <legend>{{ t('services.senders') }}</legend>
-            <label v-for="sender in item.senders" :key="sender" class="flex items-center gap-2">
-              <UiCheckbox
-                :model-value="selected.includes(sender)"
-                @update:model-value="(checked) => toggle(sender, checked === true)"
-              /><bdi>{{ sender }}</bdi>
-            </label>
-          </fieldset>
-          <SelectField v-model="group" :options="groups" :label="t('services.destination')" />
-          <label v-if="!group"
-            >{{ t('services.name') }}<UiInput v-model="newName" required maxlength="80"
+  <CustomPageFrame kind="full">
+    <div class="flex flex-col gap-5">
+      <h1 class="text-2xl font-semibold">{{ t('nav.services') }}</h1>
+      <p v-if="boxes.error.value || preview.error.value" role="alert">{{ t('services.failed') }}</p>
+      <p v-if="boxes.data.value?.length === 0">{{ t('services.connect') }}</p>
+      <template v-if="box">
+        <SelectField v-model="id" :label="t('services.mailbox')" :options="options" />
+        <form class="grid gap-3" @submit.prevent="save">
+          <p v-if="page && !page.supported">{{ t('services.unsupported') }}</p>
+          <template v-if="page?.supported || box.sort_by_service">
+            <p>{{ t('services.consent') }}</p>
+            <label class="flex items-center gap-2"
+              ><UiCheckbox v-model="enabled" :disabled="!page?.supported && !enabled" />{{
+                t('services.enable')
+              }}</label
+            >
+          </template>
+          <label
+            >{{ t('services.minimum')
+            }}<UiInput v-model.number="minimum" type="number" min="1" max="2147483647" required
           /></label>
-          <UiButton type="submit" :disabled="!selected.length">{{
-            group ? t('services.join') : t('services.split')
+          <SelectField v-model="people" :label="t('services.people')" :options="choices" />
+          <UiButton
+            class="justify-self-start"
+            :disabled="updateMailbox.isLoading.value || (!page?.supported && enabled) || !page"
+            type="submit"
+            >{{ t('services.save') }}</UiButton
+          >
+        </form>
+        <ArchiveSort
+          :key="box.id"
+          :mailbox-id="box.id"
+          :enabled="!!box.sort_by_service && !!page?.supported"
+        />
+        <h2 class="text-lg font-semibold">{{ t('services.preview') }}</h2>
+        <form class="grid gap-2" @submit.prevent="find">
+          <UiInput v-model="search" type="search" :aria-label="t('services.search')" maxlength="320" />
+          <UiButton class="justify-self-start" type="submit" variant="outline">{{
+            t('services.search')
           }}</UiButton>
         </form>
-      </article>
-      <UiButton v-if="page?.next_cursor" @click="cursor = page.next_cursor">{{
-        t('services.next')
-      }}</UiButton>
-      <UiButton v-if="cursor" @click="cursor = undefined">{{ t('services.first') }}</UiButton>
-    </template>
-  </div>
+        <p v-if="page?.items.length === 0">{{ t('services.empty') }}</p>
+        <article
+          v-for="item in page?.items"
+          :key="item.id"
+          class="grid min-w-0 gap-2 border-t pt-4 wrap-anywhere"
+        >
+          <h3 class="font-medium">{{ item.settings.name }}</h3>
+          <p>{{ t('services.count', item.count) }}</p>
+          <p>
+            {{
+              item.folder ? (item.create ? t('services.create') : t('services.reuse')) : t('services.unsafe')
+            }}
+            <bdi>{{ item.folder }}</bdi>
+          </p>
+          <ul class="text-sm text-muted-foreground">
+            <li v-for="sender in item.senders" :key="sender">{{ sender }}</li>
+          </ul>
+          <form v-if="editing === item.id" class="grid gap-2" @submit.prevent="saveEdit">
+            <label>{{ t('services.name') }}<UiInput v-model="change.name" maxlength="320" required /></label>
+            <SelectField v-model="change.kind" :options="kinds" :label="t('services.kind')" />
+            <SelectField
+              v-if="change.kind === 'service'"
+              v-model="override"
+              :options="choices"
+              :label="t('services.override')"
+            />
+            <UiButton type="submit">{{ t('services.save') }}</UiButton>
+          </form>
+          <UiButton v-else class="justify-self-start" variant="outline" @click="edit(item)">{{
+            t('services.edit')
+          }}</UiButton>
+          <form v-if="editing === item.id" class="grid gap-3" @submit.prevent="regroup">
+            <fieldset class="grid gap-2">
+              <legend>{{ t('services.senders') }}</legend>
+              <label v-for="sender in item.senders" :key="sender" class="flex items-center gap-2">
+                <UiCheckbox
+                  :model-value="selected.includes(sender)"
+                  @update:model-value="(checked) => toggle(sender, checked === true)"
+                /><bdi>{{ sender }}</bdi>
+              </label>
+            </fieldset>
+            <SelectField v-model="group" :options="groups" :label="t('services.destination')" />
+            <label v-if="!group"
+              >{{ t('services.name') }}<UiInput v-model="newName" required maxlength="80"
+            /></label>
+            <UiButton type="submit" :disabled="!selected.length">{{
+              group ? t('services.join') : t('services.split')
+            }}</UiButton>
+          </form>
+        </article>
+        <UiButton v-if="page?.next_cursor" @click="cursor = page.next_cursor">{{
+          t('services.next')
+        }}</UiButton>
+        <UiButton v-if="cursor" @click="cursor = undefined">{{ t('services.first') }}</UiButton>
+      </template>
+    </div>
+  </CustomPageFrame>
 </template>

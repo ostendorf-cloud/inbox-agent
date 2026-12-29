@@ -18,6 +18,10 @@ const session = useSessionStore()
 const localePath = useLocalePath()
 
 const { t } = useI18n()
+const signIn = computed(() => ({
+  heading: t('signIn.title'),
+  primary: Boolean(props.returnTo || props.providerReturn),
+}))
 const mode = ref<'unknown' | 'verify' | 'immediate' | 'link'>('unknown')
 const sending = ref(false)
 const notice = ref<'sentVerification' | 'error'>()
@@ -154,20 +158,23 @@ async function refresh() {
 </script>
 
 <template>
-  <CustomAccounts
-    :state="state"
-    class="max-w-none"
-    :config="config"
-    :actions="actions"
-    :labels="labels"
-    :locale="language"
-    :locales="languages"
-    :provider-return="resumed"
-    @locale="language = $event"
-    @account="changed"
-    @profile="refresh"
-  />
+  <div :class="{ '[&>section]:max-w-none': !returnTo && !providerReturn }">
+    <CustomAccounts
+      :state="state"
+      :sign-in="signIn"
+      :config="config"
+      :actions="actions"
+      :labels="labels"
+      :locale="language"
+      :locales="languages"
+      :provider-return="resumed"
+      @locale="language = $event"
+      @account="changed"
+      @profile="refresh"
+    />
+  </div>
   <CustomAccountDeletion
+    v-if="!returnTo && (!providerReturn || state.snapshot?.deletion)"
     class="mt-4"
     :state="state"
     :labels="labels"

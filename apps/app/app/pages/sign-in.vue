@@ -10,10 +10,8 @@ const returnTo = computed(() => returnPath(route.query.return_to, locale.value))
 </script>
 
 <template>
-  <section class="flex flex-col gap-6">
-    <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('signIn.title') }}</h1>
-    <p class="text-muted-foreground">{{ t('signIn.text') }}</p>
+  <CustomPageFrame kind="full">
     <AccountView :key="returnTo" :return-to="returnTo" />
-    <LegalLinks />
-  </section>
+    <LegalLinks class="mx-auto mt-6 w-fit" />
+  </CustomPageFrame>
 </template>

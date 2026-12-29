@@ -44,7 +44,7 @@ watch(
         <time :datetime="message.received_at">{{ time(message.received_at) }}</time>
       </p>
     </div>
-    <h3 :class="['min-w-0 text-base break-words', message.seen ? 'font-normal' : 'font-semibold']">
+    <h3 :class="['min-w-0 text-base wrap-anywhere', message.seen ? 'font-normal' : 'font-semibold']">
       <NuxtLink
         :to="localePath(`/messages/${message.id}`)"
         class="inline-block rounded-sm py-0.5 underline-offset-4 hover:underline"

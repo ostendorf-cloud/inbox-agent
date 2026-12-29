@@ -514,3 +514,24 @@ test('the model link on the day opens the AI tab', async ({ page, request }) => 
   await expect(page).toHaveURL('/en-US/settings?tab=ai')
   await expect(page.getByRole('combobox', { name: 'Protocol', exact: true })).toBeVisible()
 })
+
+test('long subjects wrap at double text size and detail actions use the wide screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/en-US')
+  await page.getByRole('link', { name: htmlSubject }).waitFor()
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%'
+  })
+  await expectNoSidewaysScroll(page)
+  await page.getByRole('link', { name: htmlSubject }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(htmlSubject)
+  await expect(page.getByRole('combobox')).toBeVisible()
+  await expectNoSidewaysScroll(page)
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = ''
+  })
+  await page.setViewportSize({ width: 2560, height: 1200 })
+  const actions = page.getByRole('heading', { name: 'Actions', exact: true })
+  await expect(actions).toBeVisible()
+  expect((await actions.boundingBox())!.x).toBeGreaterThan(1280)
+})

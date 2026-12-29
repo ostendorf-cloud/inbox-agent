@@ -28,6 +28,7 @@ interface Attempt {
 
 function fresh() {
   return {
+    reset: false,
     provider: 'ok' as 'ok' | 'refused' | 'failed',
     verified: false,
     pending: false,
@@ -138,7 +139,7 @@ export async function accounts(request: IncomingMessage, response: ServerRespons
         signup: false,
         signup_mode: 'closed',
         passkey: state.passkeys,
-        password_reset: false,
+        password_reset: state.reset,
         email_sign_in: false,
         providers: [provider],
       })

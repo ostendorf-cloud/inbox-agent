@@ -7,7 +7,7 @@ export function useAccountLabels() {
   const { t, locale } = useI18n()
   return computed<AccountLabels & { accountDeletion: AccountDeletionLabels }>(() => ({
     accountDeletion: accountDeletionLabels[locale.value],
-    login: t('accounts.login'),
+    login: t('signIn.title'),
     signup: t('accounts.signup'),
     resetRequest: t('accounts.resetRequest'),
     reset: t('accounts.reset'),

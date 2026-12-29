@@ -19,16 +19,13 @@ const words = {
   'en-US': {
     title: 'Sign in',
     via: 'Sign in with Example ID',
-    go: 'Sign in with',
-    password: 'Sign in',
     imprint: /Imprint/,
     refused: 'the address is not allowed here',
     failed: 'The provider could not sign you in.',
     stale: 'This request expired.',
     complete: 'Finish sign-in',
     otp: 'Authenticator code',
-    close: 'Close',
-    verify: 'Verify your identity',
+    retry: 'Try again',
     delete: 'Delete account',
     warning: 'deletes your account, mailbox connections',
     download: 'Download account data',
@@ -36,16 +33,13 @@ const words = {
   'de-DE': {
     title: 'Anmelden',
     via: 'Anmelden mit Example ID',
-    go: 'Anmelden mit',
-    password: 'Anmelden',
     imprint: /Impressum/,
     refused: 'die Adresse ist hier nicht erlaubt',
     failed: 'Der Anbieter konnte dich nicht anmelden.',
     stale: 'Die Anfrage ist abgelaufen.',
     complete: 'Anmeldung abschließen',
     otp: 'Code aus der App',
-    close: 'Schließen',
-    verify: 'Identität bestätigen',
+    retry: 'Erneut versuchen',
     delete: 'Konto löschen',
     warning: 'löscht dein Konto, Postfachverbindungen',
     download: 'Kontodaten herunterladen',
@@ -55,7 +49,7 @@ const words = {
 async function viaProvider(page: Page, locale: keyof typeof words) {
   const t = words[locale]
   await page.getByRole('button', { name: t.via }).click()
-  await page.getByRole('dialog').getByRole('button', { name: t.go, exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 }
 
 /** The result line of the account view. The page also announces its title. */
@@ -63,7 +57,7 @@ const accountStatus = (page: Page) =>
   page.getByRole('region', { name: /^(Account|Konto)$/ }).getByRole('status')
 
 async function enterCode(page: Page, label: string) {
-  await page.getByRole('dialog').getByRole('textbox', { name: label }).first().click()
+  await page.getByRole('textbox', { name: label }).first().click()
   await page.keyboard.type(code)
 }
 
@@ -79,9 +73,14 @@ for (const locale of ['en-US', 'de-DE'] as const) {
   const t = words[locale]
 
   test(`the provider signs in and leads to the wanted page, in ${locale}`, async ({ page, context }) => {
-    await provider(context)
+    let redemptions = 0
+    page.on('request', (request) => {
+      if (request.url().endsWith('/oidc/results')) redemptions++
+    })
+    await provider(context, locale === 'de-DE' ? '/' : '')
     await page.goto(`/${locale}/rules`)
     await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in\\?return_to=`))
+    await expect(page.getByRole('button', { name: /^(Language|Sprache):/ })).toHaveCount(1)
     await expect(page).toHaveTitle(/Inbox Agent/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.title)
     await expect(page.getByRole('link', { name: t.imprint })).toHaveAttribute(
@@ -94,13 +93,23 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     await expect(page).toHaveURL(new RegExp(`/${locale}/rules$`))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(locale === 'de-DE' ? 'Regeln' : 'Rules')
     expect(context.pages()).toHaveLength(1)
-    // The result of the provider works once: going there again only offers the sign-in.
-    await page.goto('/account/return')
-    await expect(
-      page.getByRole('link', { name: locale === 'de-DE' ? 'Zur Anmeldung' : 'To the sign-in' }),
-    ).toBeVisible()
+    await page.goto('/account/return/')
+    await expect(page).toHaveURL(new RegExp(`/${locale}/days/`))
     await page.reload()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    expect(redemptions).toBe(1)
+  })
+
+  test(`reset is optional in ${locale}`, async ({ page, request }) => {
+    const reset = page.getByRole('button', {
+      name: locale === 'de-DE' ? 'Passwort vergessen?' : 'Forgot password?',
+    })
+    await page.goto('/' + locale + '/sign-in')
+    await expect(page.locator('input[type=password]')).toBeVisible()
+    await expect(reset).toHaveCount(0)
+    await accounts(request, { reset: true })
+    await page.reload()
+    await expect(reset).toBeVisible()
   })
 
   test.describe(`refused in ${locale}`, () => {
@@ -118,7 +127,7 @@ for (const locale of ['en-US', 'de-DE'] as const) {
         await expect(page).toHaveURL(/\/account\/return$/)
         await expect(accountStatus(page)).toContainText(text)
         await expectAccessible(page)
-        await page.getByRole('button', { name: t.close, exact: true }).click()
+        await page.getByRole('button', { name: t.retry, exact: true }).click()
         await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in$`))
       })
     }
@@ -139,10 +148,10 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     await accounts(request, { totp: true })
     await page.goto(`/${locale}/rules`)
     await viaProvider(page, locale)
-    await expect(page.getByRole('dialog', { name: t.complete })).toBeVisible()
+    await expect(page.getByRole('heading', { name: t.complete })).toBeVisible()
     await expectAccessible(page)
     await enterCode(page, t.otp)
-    await page.getByRole('dialog').getByRole('button', { name: t.complete }).click()
+    await page.getByRole('button', { name: t.complete }).click()
     await expect(page).toHaveURL(new RegExp(`/${locale}/rules$`))
   })
 
@@ -153,9 +162,9 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     await page.getByRole('button', { name: t.delete }).click()
     const dialog = page.getByRole('dialog', { name: t.delete })
     await expect(dialog).toContainText(t.warning)
-    await expect(dialog.getByRole('combobox', { name: t.verify })).toHaveValue('provider:openid')
+    await expect(dialog.getByRole('button', { name: 'Example ID' })).toBeVisible()
     await expectAccessible(page)
-    await dialog.getByRole('button', { name: t.delete }).click()
+    await dialog.getByRole('button', { name: 'Example ID' }).click()
     // The browser comes back from the provider, and the deletion waits for one more click.
     await expect(page).toHaveURL(/\/account\/return$/)
     await page.getByRole('dialog', { name: t.delete }).getByRole('button', { name: t.delete }).click()
@@ -170,6 +179,19 @@ for (const locale of ['en-US', 'de-DE'] as const) {
     const waiting = page.waitForEvent('download')
     await page.getByRole('link', { name: t.download }).click()
     expect((await waiting).suggestedFilename()).toBe('inbox-agent-account.json')
+  })
+}
+
+for (const suffix of ['', '/']) {
+  test('missing provider handoff at /account/return' + suffix, async ({ page }) => {
+    let results = 0
+    page.on('request', (request) => {
+      if (request.url().endsWith('/oidc/results')) results++
+    })
+    await page.goto('/account/return' + suffix)
+    await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+    await expect(page.locator('input[type=password]')).toBeVisible()
+    expect(results).toBe(0)
   })
 }
 
@@ -189,12 +211,6 @@ test('the keyboard reaches the provider', async ({ page, context }) => {
   await expect(button).toBeEnabled()
   await button.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(button).toBeFocused()
-  await page.keyboard.press('Enter')
-  await page.getByRole('dialog').getByRole('button', { name: 'Sign in with', exact: true }).press('Enter')
   await expect(page).toHaveURL(/\/en-US\/days\//)
 })
 
@@ -257,21 +273,20 @@ test.describe('changes that need a proof', () => {
     await dialog.getByRole('button', { name: 'Change password' }).click()
     await expect(dialog).toContainText('Verify your identity again.')
     await expect(dialog.getByRole('textbox', { name: /New password/ })).toHaveCount(0)
-    await dialog.getByRole('button', { name: 'Change password' }).click()
+    await dialog.getByRole('button', { name: 'Example ID' }).click()
     await expect(page).toHaveURL(/\/account\/return$/)
     const resumed = page.getByRole('dialog', { name: 'Change password' })
     await resumed.getByRole('textbox', { name: /New password/ }).fill('a long enough passphrase')
     await resumed.getByRole('button', { name: 'Change password' }).click()
     await expect(page).toHaveURL(/\/en-US\/sign-in/)
 
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-    const form = page.getByRole('dialog', { name: 'Sign in' })
+    const form = page.getByRole('main')
     await form.getByRole('textbox', { name: 'Email' }).fill('alex@example.com')
     await form.getByLabel('Password', { exact: true }).fill('another passphrase')
-    await form.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByRole('dialog')).toContainText('That did not match.')
+    await form.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(form).toContainText('That did not match.')
     await form.getByLabel('Password', { exact: true }).fill('a long enough passphrase')
-    await form.getByRole('button', { name: 'Sign in' }).click()
+    await form.getByRole('button', { name: 'Sign in', exact: true }).click()
     await expect(page).toHaveURL(/\/en-US\/(settings|days\/.*)$/)
   })
 
@@ -291,7 +306,6 @@ test.describe('changes that need a proof', () => {
   test('a second identity is linked and unlinked', async ({ page, context }) => {
     await provider(context)
     const account = await settings(page, context)
-    await account.getByRole('button', { name: 'Link provider' }).click()
     // Both pages show the new identity. Only the destination may open the unlink dialog.
     const session = Promise.withResolvers<undefined>()
     await page.route(
@@ -303,7 +317,7 @@ test.describe('changes that need a proof', () => {
       { times: 1 },
     )
     const returning = page.waitForRequest('**/v1/me')
-    await page.getByRole('dialog').getByRole('button', { name: 'Link provider' }).click()
+    await account.getByRole('button', { name: 'Link provider' }).click()
     await returning
     await expect(page).toHaveURL(/\/account\/return$/)
     await expect(account).toBeHidden()
@@ -345,7 +359,7 @@ test('a passkey is added and signs in', async ({ page, context, request }) => {
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
   await expect(page).toHaveURL(/\/en-US\/sign-in$/)
   await page.getByRole('button', { name: 'Use passkey' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Use passkey' }).click()
+
   await expect(page).toHaveURL(/\/en-US\/days\//)
 })
 

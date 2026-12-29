@@ -55,74 +55,77 @@ watch(date, () => selected.clear())
 </script>
 
 <template>
-  <ViewFrame
-    :title="title"
-    :status="status"
-    :error="query.error.value"
-    :empty-title="connected ? t('day.empty.title') : t('day.noMailbox.title')"
-    :empty-text="connected ? t('day.empty.text') : t('day.noMailbox.text')"
-    @retry="query.refetch()"
-  >
-    <template #filters>
-      <nav :aria-label="t('day.nav')" class="flex gap-2">
-        <UiButton as-child variant="outline" size="sm" class="max-md:h-11">
-          <NuxtLink :to="link(addDays(date, -1))">
-            <ChevronLeft aria-hidden="true" />
-            {{ t('day.before') }}
+  <CustomPageFrame kind="full">
+    <ViewFrame
+      :title="title"
+      :status="status"
+      :error="query.error.value"
+      :empty-title="connected ? t('day.empty.title') : t('day.noMailbox.title')"
+      :empty-text="connected ? t('day.empty.text') : t('day.noMailbox.text')"
+      @retry="query.refetch()"
+    >
+      <template #filters>
+        <nav :aria-label="t('day.nav')" class="flex gap-2">
+          <UiButton as-child variant="outline" size="sm" class="max-md:h-11">
+            <NuxtLink :to="link(addDays(date, -1))">
+              <ChevronLeft aria-hidden="true" />
+              {{ t('day.before') }}
+            </NuxtLink>
+          </UiButton>
+          <UiButton v-if="date < today" as-child variant="outline" size="sm" class="max-md:h-11">
+            <NuxtLink :to="link(addDays(date, 1))">
+              {{ t('day.after') }}
+              <ChevronRight aria-hidden="true" />
+            </NuxtLink>
+          </UiButton>
+        </nav>
+      </template>
+      <template #empty-action>
+        <UiButton v-if="!connected" as-child class="max-md:h-11">
+          <NuxtLink :to="localePath({ path: '/mailboxes', query: { connect: '1' } })">
+            <Mail aria-hidden="true" />
+            {{ t('mailboxes.connect.action') }}
           </NuxtLink>
         </UiButton>
-        <UiButton v-if="date < today" as-child variant="outline" size="sm" class="max-md:h-11">
-          <NuxtLink :to="link(addDays(date, 1))">
-            {{ t('day.after') }}
-            <ChevronRight aria-hidden="true" />
-          </NuxtLink>
+        <UiButton v-else as-child variant="outline" class="max-md:h-11">
+          <NuxtLink :to="localePath('/mailboxes')">{{ t('day.empty.action') }}</NuxtLink>
         </UiButton>
-      </nav>
-    </template>
-    <template #empty-action>
-      <UiButton v-if="!connected" as-child class="max-md:h-11">
-        <NuxtLink :to="localePath({ path: '/mailboxes', query: { connect: '1' } })">
-          <Mail aria-hidden="true" />
-          {{ t('mailboxes.connect.action') }}
-        </NuxtLink>
-      </UiButton>
-      <UiButton v-else as-child variant="outline" class="max-md:h-11">
-        <NuxtLink :to="localePath('/mailboxes')">{{ t('day.empty.action') }}</NuxtLink>
-      </UiButton>
-    </template>
+      </template>
 
-    <UiAlert v-if="troubled.length > 0" variant="destructive" role="alert">
-      <CircleAlert />
-      <UiAlertTitle>{{ t('day.mailboxProblem') }}</UiAlertTitle>
-      <UiAlertDescription>
-        <p v-for="box in troubled" :key="box.id">
-          <bdi class="font-medium">{{ box.name }}</bdi>: {{ t(codeMessageKey(box.error_code ?? box.state)) }}
-        </p>
-        <NuxtLink :to="localePath('/mailboxes')" class="underline underline-offset-4">
-          {{ t('day.empty.action') }}
-        </NuxtLink>
-      </UiAlertDescription>
-    </UiAlert>
-    <p class="flex items-start gap-2 text-sm text-muted-foreground">
-      <Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-      <span v-if="session.me?.model_configured">{{ t('day.modelNote') }}</span>
-      <NuxtLink v-else :to="localePath({ path: '/settings', query: { tab: 'ai' } })" class="underline">{{
-        t('ai.settings')
-      }}</NuxtLink>
-    </p>
-    <div class="flex flex-col gap-10">
-      <DoneSelection />
-      <DoneHistory v-if="day?.finished?.length" :items="day.finished" />
-      <AutomaticSection v-if="day && day.automatic.length > 0" :date="date" :entries="day.automatic" />
-      <MessageGroup
-        v-for="group in shown"
-        :key="`${date}-${group}`"
-        v-model:open-lists="openLists"
-        :date="date"
-        :group="group"
-        :count="day?.counts[group] ?? 0"
-        :lists="listsOf(group)"
-      />
-    </div>
-  </ViewFrame>
+      <UiAlert v-if="troubled.length > 0" variant="destructive" role="alert">
+        <CircleAlert />
+        <UiAlertTitle>{{ t('day.mailboxProblem') }}</UiAlertTitle>
+        <UiAlertDescription>
+          <p v-for="box in troubled" :key="box.id">
+            <bdi class="font-medium">{{ box.name }}</bdi>:
+            {{ t(codeMessageKey(box.error_code ?? box.state)) }}
+          </p>
+          <NuxtLink :to="localePath('/mailboxes')" class="underline underline-offset-4">
+            {{ t('day.empty.action') }}
+          </NuxtLink>
+        </UiAlertDescription>
+      </UiAlert>
+      <p class="flex items-start gap-2 text-sm text-muted-foreground">
+        <Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span v-if="session.me?.model_configured">{{ t('day.modelNote') }}</span>
+        <NuxtLink v-else :to="localePath({ path: '/settings', query: { tab: 'ai' } })" class="underline">{{
+          t('ai.settings')
+        }}</NuxtLink>
+      </p>
+      <div class="flex flex-col gap-10">
+        <DoneSelection />
+        <DoneHistory v-if="day?.finished?.length" :items="day.finished" />
+        <AutomaticSection v-if="day && day.automatic.length > 0" :date="date" :entries="day.automatic" />
+        <MessageGroup
+          v-for="group in shown"
+          :key="`${date}-${group}`"
+          v-model:open-lists="openLists"
+          :date="date"
+          :group="group"
+          :count="day?.counts[group] ?? 0"
+          :lists="listsOf(group)"
+        />
+      </div>
+    </ViewFrame>
+  </CustomPageFrame>
 </template>

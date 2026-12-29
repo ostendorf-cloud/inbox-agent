@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: Elastic-2.0
 
+import { matchesProviderReturnPath } from '#ui/accounts'
+
+export function accountLanding(path: string) {
+  if (matchesProviderReturnPath(path, providerReturnPath)) return 'provider'
+  if (/^\/account\/(verify|delete)\/?$/.test(path)) return 'mail'
+  return null
+}
+
 /** The landing page of the provider. It works with and without a session. */
 export const providerReturnPath = '/account/return'
 
