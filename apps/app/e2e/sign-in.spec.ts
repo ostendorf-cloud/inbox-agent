@@ -292,7 +292,22 @@ test.describe('changes that need a proof', () => {
     await provider(context)
     const account = await settings(page, context)
     await account.getByRole('button', { name: 'Link provider' }).click()
+    // Both pages show the new identity. Only the destination may open the unlink dialog.
+    const session = Promise.withResolvers<void>()
+    await page.route(
+      '**/v1/me',
+      async (route) => {
+        await session.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    const returning = page.waitForRequest('**/v1/me')
     await page.getByRole('dialog').getByRole('button', { name: 'Link provider' }).click()
+    await returning
+    await expect(page).toHaveURL(/\/account\/return$/)
+    await expect(account).toBeHidden()
+    session.resolve()
     await expect(page).toHaveURL(/\/en-US\/settings$/)
     await expect(account.getByText('second@example.com').first()).toBeVisible()
     await account.getByRole('button', { name: /Unlink provider.*second@example.com/ }).click()
