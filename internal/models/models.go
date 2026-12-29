@@ -97,7 +97,7 @@ type session struct {
 func (m *Manager) load(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID, email, expected string) (session, error) {
 	id := user.String()
 	allowed := len(m.policy.AllowedEmails) == 0 || slices.Contains(m.policy.AllowedEmails, strings.ToLower(email))
-	admission := ai.Admission{OperatorSubjects: []string{}, OperatorLimit: m.policy.DailyTokens, Store: budget{Postgres: m.store, manager: m, user: user, expected: expected}}
+	admission := ai.Admission{OperatorSubjects: []string{}, OperatorLimit: m.policy.DailyTokens, Store: budget{Postgres: m.store, queries: q, manager: m, user: user, expected: expected}}
 	if allowed {
 		admission.OperatorSubjects = []string{id}
 	}
@@ -199,6 +199,7 @@ func (m *Manager) apply(ctx context.Context, q *sqlcgen.Queries, user uuid.UUID,
 // budget serializes the reservation with account deletion. Settle only
 // updates an existing hold, so it cannot recreate a deleted account's data.
 type budget struct {
+	queries *sqlcgen.Queries
 	ai.Postgres
 	manager  *Manager
 	user     uuid.UUID
@@ -206,32 +207,36 @@ type budget struct {
 }
 
 func (b budget) Reserve(ctx context.Context, id string, source ai.Source, estimate int64, limits ai.Limits) (string, error) {
-	return db.InUser(ctx, b.manager.pool, b.user, func(q *sqlcgen.Queries) (string, error) {
-		email, err := q.LockModelUser(ctx, b.user)
-		if err != nil {
-			return "", ai.ErrStorage
-		}
-		// Only shared calls have limits. Recheck access after waiting for the
-		// lock. Explicit tests use invented data and need no approval.
-		s, err := b.manager.load(ctx, q, b.user, email, "")
-		if err != nil {
-			return "", err
-		}
-		if s.current == nil || s.current != s.state.Operator || (b.expected != "" && (!s.state.Enabled || s.current.Id != b.expected)) {
-			return "", ErrDisabled
-		}
-		return b.Postgres.Reserve(ctx, id, source, estimate, limits)
-	})
+	q := b.queries
+	email, err := q.LockModelUser(ctx, b.user)
+	if err != nil {
+		return "", ai.ErrStorage
+	}
+	// Only shared calls have limits. Recheck access after waiting for the
+	// lock. Explicit tests use invented data and need no approval.
+	s, err := b.manager.load(ctx, q, b.user, email, "")
+	if err != nil {
+		return "", err
+	}
+	if s.current == nil || s.current != s.state.Operator || (b.expected != "" && (!s.state.Enabled || s.current.Id != b.expected)) {
+		return "", ErrDisabled
+	}
+	return b.Postgres.Reserve(ctx, id, source, estimate, limits)
 }
 
-// read takes a snapshot without holding a connection during provider I/O.
-func (m *Manager) read(ctx context.Context, user uuid.UUID, expected string) (session, error) {
-	return db.InUser(ctx, m.pool, user, func(q *sqlcgen.Queries) (session, error) {
+// use keeps the account lock through dispatch. Reserve uses the same transaction
+// so it cannot wait for another connection or queue behind a pending deletion.
+func (m *Manager) use(ctx context.Context, user uuid.UUID, expected string, fn func(context.Context, session) error) error {
+	return db.DispatchHTTP(ctx, m.pool, user, func(ctx context.Context, q *sqlcgen.Queries) error {
 		account, err := q.GetUser(ctx, user)
 		if err != nil {
-			return session{}, ai.ErrStorage
+			return ai.ErrStorage
 		}
-		return m.load(ctx, q, user, account.Email, expected)
+		s, err := m.load(ctx, q, user, account.Email, expected)
+		if err != nil {
+			return err
+		}
+		return fn(ctx, s)
 	})
 }
 
@@ -247,15 +252,16 @@ func (m *Manager) Settings(ctx context.Context, user uuid.UUID, u Update) (gen.M
 		return gen.ModelState{}, ai.ErrInvalid
 	}
 	if u == (Update{}) || u.Test != nil {
-		s, err := m.read(ctx, user, "")
-		if err != nil {
-			return gen.ModelState{}, err
-		}
-		if u.Test != nil {
-			d := s.probe(ctx, user.String(), *u.Test)
-			s.state.Diagnostic = &d
-		}
-		return s.state, nil
+		var state gen.ModelState
+		err := m.use(ctx, user, "", func(ctx context.Context, s session) error {
+			state = s.state
+			if u.Test != nil {
+				d := s.probe(ctx, user.String(), *u.Test)
+				state.Diagnostic = &d
+			}
+			return nil
+		})
+		return state, err
 	}
 	return db.InUser(ctx, m.pool, user, func(q *sqlcgen.Queries) (gen.ModelState, error) {
 		email, err := q.LockModelUser(ctx, user)
@@ -293,12 +299,16 @@ func (m Manager) Complete(ctx context.Context, user uuid.UUID, expected string, 
 	if r.Schema != nil && r.Schema.Name == "summary" && m.config.Operator != nil {
 		m.config.OperatorReasoningEffort = m.policy.ReasoningEffort
 	}
-	s, err := m.read(ctx, user, expected)
-	if err != nil || !s.state.Enabled || s.current.Id != expected {
-		return "", "", ErrDisabled
-	}
-	result, err := s.service.Complete(ctx, user.String(), r)
-	return result.Answer, s.current.Name, err
+	var text, name string
+	err := m.use(ctx, user, expected, func(ctx context.Context, s session) error {
+		if !s.state.Enabled || s.current.Id != expected {
+			return ErrDisabled
+		}
+		result, err := s.service.Complete(ctx, user.String(), r)
+		text, name = result.Answer, s.current.Name
+		return err
+	})
+	return text, name, err
 }
 
 func (s session) probe(ctx context.Context, id string, t gen.ModelTest) gen.ModelStateDiagnostic {

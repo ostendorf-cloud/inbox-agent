@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http/httptrace"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -27,11 +29,43 @@ func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(q *sqlcgen.Queries) e
 // sets it.
 func InUserTx(ctx context.Context, pool *pgxpool.Pool, userID uuid.UUID, fn func(q *sqlcgen.Queries) error) error {
 	return inTx(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", userID.String()); err != nil {
-			return fmt.Errorf("set the person of the transaction: %w", err)
+		if err := setUser(ctx, tx, userID); err != nil {
+			return err
 		}
 		return fn(sqlcgen.New(tx))
 	})
+}
+
+func setUser(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", userID.String()); err != nil {
+		return fmt.Errorf("set the person of the transaction: %w", err)
+	}
+	return nil
+}
+
+// StopJobs runs in the transaction that disables the account.
+func StopJobs(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+	if err := setUser(ctx, tx, id); err != nil {
+		return err
+	}
+	return sqlcgen.New(tx).StopAccountJobs(ctx, id)
+}
+
+// InActiveTx orders a write or dispatch against the account lock held by deletion.
+func InActiveTx(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(*sqlcgen.Queries) error) error {
+	return InUserTx(ctx, pool, id, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockActiveAccount(ctx, id); err != nil {
+			return err
+		}
+		return fn(q)
+	})
+}
+
+// Dispatch guards each write on a live mailbox connection, including later batch items.
+func Dispatch(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) func(func() error) error {
+	return func(write func() error) error {
+		return InActiveTx(ctx, pool, id, func(*sqlcgen.Queries) error { return write() })
+	}
 }
 
 // InUser is InUserTx for a function that returns a value.
@@ -96,4 +130,24 @@ func sqlState(err error) string {
 func IsUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+
+// DispatchHTTP holds the account lock until the request is written. The provider
+// may still be answering when deletion finishes. Only read queries use this tx.
+func DispatchHTTP(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(context.Context, *sqlcgen.Queries) error) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	release := sync.OnceFunc(func() { _ = tx.Rollback(context.WithoutCancel(ctx)) })
+	defer release()
+	if err = setUser(ctx, tx, id); err != nil {
+		return err
+	}
+	q := sqlcgen.New(tx)
+	if _, err = q.LockActiveAccount(ctx, id); err != nil {
+		return err
+	}
+	trace := &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { release() }}
+	return fn(httptrace.WithClientTrace(ctx, trace), q)
 }

@@ -122,7 +122,7 @@ func (w *Worker) ScanNext(ctx context.Context) (bool, error) {
 	}
 	next, failures, code := w.outcome(ctx, err, attempts)
 	finished := w.Now()
-	storeErr := db.InUserTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	storeErr := db.InActiveTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		if code == "" {
 			return q.DeferScan(release, sqlcgen.DeferScanParams{UserID: j.userID, ID: j.id, NextRunAt: next, Attempts: failures})
 		}
@@ -147,7 +147,7 @@ func (w *Worker) scan(ctx context.Context, j job, box sqlcgen.Mailbox, scan sqlc
 	validity := int64(inbox.UIDValidity)
 	switch scan.UidValidity {
 	case 0:
-		if err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		if err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 			return q.SetScanValidity(ctx, sqlcgen.SetScanValidityParams{UserID: j.userID, ID: j.id, UidValidity: validity})
 		}); err != nil {
 			return err
@@ -167,7 +167,7 @@ func (w *Worker) scan(ctx context.Context, j job, box sqlcgen.Mailbox, scan sqlc
 		if turns == turnBatches {
 			release, done := detached(ctx)
 			defer done()
-			return db.InUserTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+			return db.InActiveTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 				return q.DeferScan(release, sqlcgen.DeferScanParams{UserID: j.userID, ID: j.id, NextRunAt: w.Now()})
 			})
 		}
@@ -186,7 +186,7 @@ func (w *Worker) scan(ctx context.Context, j job, box sqlcgen.Mailbox, scan sqlc
 	}
 
 	now := w.Now()
-	if err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	if err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		n, err := q.FinishScan(ctx, sqlcgen.FinishScanParams{UserID: j.userID, ID: j.id, State: "done", Now: &now})
 		if err != nil || n == 0 {
 			return err
@@ -214,7 +214,7 @@ func (w *Worker) storeScanned(ctx context.Context, j job, headers []mailbox.Head
 		mails.Unsubscribables = append(mails.Unsubscribables, h.UnsubscribeWeb != "" || h.UnsubscribeMail != "")
 	}
 	stored := false
-	err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		n, err := q.AdvanceScan(ctx, sqlcgen.AdvanceScanParams{
 			UserID: j.userID, ID: j.id, ExpectedLastUid: from, LastUid: to,
 			ReadCount: read + int32(len(headers)), TotalCount: total, LeaseExpiresAt: &lease, //nolint:gosec // At most a batch.
@@ -267,7 +267,7 @@ func (w *Worker) CleanNext(ctx context.Context) (bool, error) {
 	}
 	next, failures, code := w.outcome(ctx, err, attempts)
 	if code == "" {
-		storeErr := db.InUserTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		storeErr := db.InActiveTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 			return q.DeferCleanup(release, sqlcgen.DeferCleanupParams{UserID: j.userID, ID: j.id, NextRunAt: next, Attempts: failures})
 		})
 		w.publish(release, j.userID, events.Cleanup)
@@ -308,7 +308,7 @@ func (w *Worker) clean(ctx context.Context, j job, box sqlcgen.Mailbox, c sqlcge
 		if turns == turnBatches || ctx.Err() != nil {
 			release, done := detached(ctx)
 			defer done()
-			return db.InUserTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+			return db.InActiveTx(release, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 				return q.DeferCleanup(release, sqlcgen.DeferCleanupParams{UserID: j.userID, ID: j.id, NextRunAt: w.Now()})
 			})
 		}
@@ -350,7 +350,7 @@ func (w *Worker) storeCleaned(ctx context.Context, j job, c sqlcgen.GetCleanupRo
 	ctx, cancel := detached(ctx)
 	defer cancel()
 	var state string
-	err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		var err error
 		state, err = q.AdvanceCleanup(ctx, sqlcgen.AdvanceCleanupParams{
 			UserID: j.userID, ID: j.id, ExpectedProcessed: processed, Processed: int32(len(batch)), //nolint:gosec // At most a batch.
@@ -387,7 +387,7 @@ func (w *Worker) endCleanup(ctx context.Context, j job, state, code string) erro
 	}
 	now := w.Now()
 	var ended int64
-	err := db.InUserTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		var err error
 		ended, err = q.FinishCleanup(ctx, sqlcgen.FinishCleanupParams{UserID: j.userID, ID: j.id, State: state, ErrorCode: errorCode, Now: &now})
 		if err != nil || ended == 0 || state != "done" {

@@ -38,7 +38,7 @@ func (w *Worker) notify(ctx context.Context, user sqlcgen.GetUserRow, mails []pu
 	send, cancel := context.WithTimeout(ctx, notifyTimeout)
 	defer cancel()
 	var browsers []sqlcgen.PushSubscription
-	err = db.InUserTx(send, w.Pool, user.ID, func(q *sqlcgen.Queries) error {
+	err = db.InActiveTx(send, w.Pool, user.ID, func(q *sqlcgen.Queries) error {
 		var err error
 		browsers, err = q.ListPushSubscriptions(send, user.ID)
 		return err
@@ -58,7 +58,14 @@ func (w *Worker) notify(ctx context.Context, user sqlcgen.GetUserRow, mails []pu
 	var jobs sync.WaitGroup
 	for _, b := range browsers {
 		jobs.Go(func() {
-			result, status := w.Push.Send(send, push.Subscription{Endpoint: b.Endpoint, P256dh: b.P256dh, Auth: b.Auth}, payload)
+			var result push.Result
+			var status int
+			if err := db.DispatchHTTP(send, w.Pool, user.ID, func(send context.Context, _ *sqlcgen.Queries) error {
+				result, status = w.Push.Send(send, push.Subscription{Endpoint: b.Endpoint, P256dh: b.P256dh, Auth: b.Auth}, payload)
+				return nil
+			}); err != nil {
+				return
+			}
 			w.Metrics.Notification(ctx, string(result))
 			switch result {
 			case push.OK:
@@ -76,7 +83,7 @@ func (w *Worker) notify(ctx context.Context, user sqlcgen.GetUserRow, mails []pu
 func (w *Worker) forget(ctx context.Context, b sqlcgen.PushSubscription) {
 	ctx, cancel := context.WithTimeout(ctx, forgetTimeout)
 	defer cancel()
-	err := db.InUserTx(ctx, w.Pool, b.UserID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, b.UserID, func(q *sqlcgen.Queries) error {
 		_, err := q.DeletePushSubscription(ctx, sqlcgen.DeletePushSubscriptionParams{UserID: b.UserID, ID: b.ID})
 		return err
 	})

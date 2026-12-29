@@ -75,6 +75,7 @@ const (
 
 // Login is how to reach one mailbox.
 type Login struct {
+	Dispatch func(func() error) error
 	Host     string
 	Port     int
 	Security string
@@ -173,6 +174,9 @@ func (d *Dialer) Connect(ctx context.Context, l Login) (*Session, error) {
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
+	}
+	if l.Dispatch != nil {
+		secure = guardedConn{secure, l.Dispatch}
 	}
 	limit := &meter{Conn: secure, left: controlBytes}
 	client := imapclient.New(limit, &imapclient.Options{WordDecoder: &mime.WordDecoder{CharsetReader: charset.Reader}})
@@ -790,4 +794,22 @@ func clean(s string, limit int) string {
 // CanFile checks the selectable folders returned by LIST.
 func CanFile(folders []Folder, name string) bool {
 	return strings.TrimSpace(name) != "" && !strings.EqualFold(name, "INBOX") && !TrashOrJunk(folders, name) && slices.ContainsFunc(folders, func(f Folder) bool { return f.Name == name })
+}
+
+type guardedConn struct {
+	net.Conn
+	dispatch func(func() error) error
+}
+
+func (c guardedConn) Write(p []byte) (int, error) {
+	var n int
+	err := c.dispatch(func() error {
+		var err error
+		n, err = c.Conn.Write(p)
+		return err
+	})
+	if err != nil {
+		_ = c.Close()
+	}
+	return n, err
 }

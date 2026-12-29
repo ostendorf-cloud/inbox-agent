@@ -178,7 +178,7 @@ func (w *Worker) publish(ctx context.Context, userID uuid.UUID, topics ...events
 func (w *Worker) load(ctx context.Context, userID, mailboxID uuid.UUID) (sqlcgen.Mailbox, sqlcgen.GetUserRow, error) {
 	var box sqlcgen.Mailbox
 	var user sqlcgen.GetUserRow
-	err := db.InUserTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
+	err := db.InActiveTx(ctx, w.Pool, userID, func(q *sqlcgen.Queries) error {
 		var err error
 		if box, err = q.GetMailbox(ctx, sqlcgen.GetMailboxParams{UserID: userID, ID: mailboxID}); err != nil {
 			return err
@@ -198,7 +198,8 @@ func (w *Worker) connect(ctx context.Context, box sqlcgen.Mailbox) (*mailbox.Ses
 		return nil, err
 	}
 	session, err := w.Dialer.Connect(ctx, mailbox.Login{
-		Host: box.Host, Port: int(box.Port), Security: box.Security, Username: box.Username, Password: password,
+		Dispatch: db.Dispatch(ctx, w.Pool, box.UserID),
+		Host:     box.Host, Port: int(box.Port), Security: box.Security, Username: box.Username, Password: password,
 	})
 	if errors.Is(err, mailbox.ErrSignIn) {
 		failed, failErr := db.InUser(ctx, w.Pool, box.UserID, func(q *sqlcgen.Queries) (int64, error) {

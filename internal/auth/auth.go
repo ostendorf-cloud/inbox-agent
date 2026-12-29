@@ -117,6 +117,16 @@ func (s store) RemovePasskey(ctx context.Context, c accounts.Credential, h [32]b
 	return s.storage.RemovePasskey(ctx, c, h, clock, id, s.factors, a)
 }
 
+// ConfirmDeletion stops jobs only when spending the link. A pending request stays usable.
+func (s store) ConfirmDeletion(ctx context.Context, c accounts.Credential, h [32]byte, clock accounts.Clock, check accounts.DeletionCheck) error {
+	return s.storage.ConfirmDeletion(ctx, c, h, clock, func(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+		if err := check(ctx, tx, id); err != nil {
+			return err
+		}
+		return db.StopJobs(ctx, tx, id)
+	})
+}
+
 // Service holds the accounts, their sessions and their keys.
 type Service struct {
 	o       Options
@@ -241,7 +251,7 @@ func (s *Service) build(host string) (*accounts.Service, error) {
 	}); err != nil {
 		return nil, err
 	}
-	deletion := accounts.DeletionConfig{Cleanup: s.cleanup}
+	deletion := accounts.DeletionConfig{Cleanup: s.cleanup, Check: db.StopJobs}
 	if s.o.Mail != nil {
 		if svc, err = svc.WithMail(*s.o.Mail); err != nil {
 			return nil, err

@@ -87,3 +87,21 @@ SELECT id FROM users WHERE id = @id FOR UPDATE;
 -- name: VerifiedForDeletion :one
 SELECT (email_verified_at IS NOT NULL)::boolean FROM accounts_go.accounts
 WHERE id = @id AND deleted_at IS NULL;
+
+-- name: LockActiveAccount :one
+SELECT id FROM accounts_go.accounts WHERE id = @id AND deleted_at IS NULL FOR SHARE;
+
+-- name: StopAccountJobs :exec
+-- Keep the existing claim functions from leasing work while erasure waits for a retry.
+WITH boxes AS (
+    UPDATE mailboxes SET lease_expires_at = 'infinity' WHERE user_id = @id
+), scans AS (
+    UPDATE inbox_scans SET lease_expires_at = 'infinity' WHERE user_id = @id AND state = 'running'
+), cleaning AS (
+    UPDATE cleanups SET lease_expires_at = 'infinity' WHERE user_id = @id AND state = 'running'
+), runs AS (
+    UPDATE rule_runs SET lease_expires_at = 'infinity' WHERE user_id = @id
+    AND (state IN ('counting', 'running') OR undo_state = 'running')
+)
+UPDATE actions SET lease_expires_at = 'infinity', undo_lease_expires_at = 'infinity'
+WHERE actions.user_id = @id AND (actions.state = 'confirmed' OR actions.undo_state = 'requested');

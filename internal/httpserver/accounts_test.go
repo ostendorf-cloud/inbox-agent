@@ -436,6 +436,9 @@ func TestDeletionIsImmediateAndRepeats(t *testing.T) {
 	}
 	// The worker leaves the mailbox of a deleted account alone.
 	e.sync()
+	if e.count("SELECT count(*) FROM mailboxes WHERE lease_expires_at = 'infinity'") != 1 {
+		t.Error("disabled mailbox did not stay out of the queue")
+	}
 	if n := e.count("SELECT count(*) FROM users"); n != 2 {
 		t.Fatalf("%d people", n)
 	}

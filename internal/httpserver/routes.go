@@ -87,7 +87,7 @@ func (s *server) streamEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			err = write(": keep-alive\n\n")
 		case topic, open := <-topics:
-			if !open {
+			if _, authErr := s.identify(r, auth.Read); !open || authErr != nil {
 				return
 			}
 			err = write(fmt.Sprintf("event: %s\ndata: {}\n\n", topic))
