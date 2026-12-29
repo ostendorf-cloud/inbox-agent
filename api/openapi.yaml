@@ -470,6 +470,8 @@ paths:
     post:
       tags: [mailboxes]
       operationId: confirmArchiveSort
+      security:
+        - session: []
       summary: Confirm the archive preview
       description: Confirm the archive preview for the selected mailbox. Subfolders are never scanned.
       responses:
@@ -504,6 +506,8 @@ paths:
     post:
       tags: [mailboxes]
       operationId: undoArchiveSort
+      security:
+        - session: []
       summary: Return sorted messages to the archive
       description: Return sorted messages to the archive for the selected mailbox. Subfolders are never scanned.
       responses:
@@ -542,6 +546,8 @@ paths:
     post:
       tags: [mailboxes]
       operationId: regroupSenders
+      security:
+        - session: []
       summary: Join or split selected senders
       description: Choose another service to join or a new name to split. Counts follow the senders.
       requestBody:
@@ -565,6 +571,8 @@ paths:
     patch:
       tags: [mailboxes]
       operationId: updateService
+      security:
+        - session: []
       summary: Change a service
       description: Set the name, kind and optional existing folder for future filing.
       requestBody:
@@ -788,6 +796,8 @@ paths:
     post:
       tags: [cleanup]
       operationId: undoCleanup
+      security:
+        - session: []
       summary: Undo a sorted archive cleanup
       description: Return verified messages to the inbox with their earlier read state.
       responses:
