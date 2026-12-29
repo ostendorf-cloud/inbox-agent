@@ -253,6 +253,43 @@ func Routes(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, header
 	return out, nil
 }
 
+// authorized checks the job and mailbox again after reading the batch.
+func (r *sortBatch) authorized(ctx context.Context) error {
+	return r.tx(ctx, func(q *sqlcgen.Queries) error {
+		if r.cleanup {
+			c, err := q.GetCleanup(ctx, sqlcgen.GetCleanupParams{UserID: r.box.UserID, ID: r.release.ID})
+			if err != nil {
+				return err
+			}
+			if c.State != "running" || c.Emptied != (len(r.uids) == 0) {
+				return errScanNeeded
+			}
+			if c.Emptied {
+				return nil
+			}
+		} else {
+			s, err := q.SortWork(ctx, sqlcgen.SortWorkParams{UserID: r.box.UserID, ID: r.release.ID, LeaseExpiresAt: r.release.LeaseExpiresAt})
+			if err != nil {
+				return err
+			}
+			if s.State != r.release.State {
+				return errScanNeeded
+			}
+			if s.State == "undo" {
+				return nil
+			}
+		}
+		box, err := q.GetMailbox(ctx, sqlcgen.GetMailboxParams{UserID: r.box.UserID, ID: r.box.ID})
+		if err != nil {
+			return err
+		}
+		if !box.SortByService || deref(box.ArchiveFolder) != deref(r.box.ArchiveFolder) || box.ServiceMinimum != r.box.ServiceMinimum || deref(box.PeopleFolder) != deref(r.box.PeopleFolder) {
+			return errScanNeeded
+		}
+		return nil
+	})
+}
+
 func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sqlcgen.SortPageRow) error {
 	ids := make([]uint32, 0, len(page))
 	for _, m := range page {
@@ -313,6 +350,9 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 		return err
 	}
 	for folder, group := range groups {
+		if err := r.authorized(ctx); err != nil {
+			return err
+		}
 		if !mailbox.CanFile(layout.Folders, folder) {
 			if !group[0].CreateFolder {
 				return services.ErrUnsafe
@@ -426,13 +466,12 @@ func (r *sortBatch) undo(ctx context.Context, folders []mailbox.Folder) error {
 		}
 		var read, unread, move []uint32
 		for i, m := range group {
-			key := string(m.MessageIDHash)
-			found := matches[key]
+			found := matches[string(m.MessageIDHash)]
 			group[i].State = "missing"
 			switch {
-			case len(original[key]) == 1 && len(found) == 0 && mailbox.CanFile(folders, folder):
+			case len(original[string(m.MessageIDHash)]) == 1 && len(found) == 0 && mailbox.CanFile(folders, folder):
 				group[i].State = "returned"
-			case len(original[key]) == 0 && len(found) == 1:
+			case len(original[string(m.MessageIDHash)]) == 0 && len(found) == 1:
 				f := found[0]
 				if f.Seen == m.WasUnread {
 					if m.WasUnread {
@@ -444,6 +483,9 @@ func (r *sortBatch) undo(ctx context.Context, folders []mailbox.Folder) error {
 				move = append(move, f.UID)
 				group[i].State = "returned"
 			}
+		}
+		if err := r.authorized(ctx); err != nil {
+			return err
 		}
 		if len(read) > 0 {
 			if err := r.s.MarkRead(read); err != nil {
