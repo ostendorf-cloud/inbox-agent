@@ -413,8 +413,11 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			}
 			choices = column(t, p, settings)
 		}
+		const sorted = "SELECT id::text || sort_id::text || state FROM archive_sort_mails ORDER BY id"
+		var sortRows []string
 		if source.Version == 20261229181546 {
 			seedSort(t, p, ids)
+			sortRows = column(t, p, sorted)
 		}
 		apply(false)
 		if preserved != nil {
@@ -428,6 +431,11 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		apply(true)
 		if preserved != nil {
 			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
+				t.Error(diff)
+			}
+		}
+		if sortRows != nil {
+			if diff := cmp.Diff(sortRows, column(t, p, sorted)); diff != "" {
 				t.Error(diff)
 			}
 		}
@@ -866,4 +874,43 @@ func seedSort(t *testing.T, p *pgxpool.Pool, ids person) {
 		{"INSERT INTO archive_sorts(id,user_id,mailbox_id,source_folder) VALUES ($1,$2,$3,'Archive')", []any{id, ids.user, ids.mailbox}},
 		{"INSERT INTO archive_sort_mails(user_id,mailbox_id,sort_id,uid,message_id_hash,was_unread) VALUES ($1,$2,$3,1,sha256('message'),true)", []any{ids.user, ids.mailbox, id}},
 	})
+}
+
+func TestArchiveSortLeaseAndExpiry(t *testing.T) {
+	t.Parallel()
+	database := dbtest.NewMigrated(t)
+	owner, app := pool(t, database.Owner), pool(t, database.App)
+	ids := seed(t, owner, "alice")
+	seedSort(t, owner, ids)
+	ctx := t.Context()
+	q := sqlcgen.New(app)
+	now := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	if _, err := owner.Exec(ctx, "UPDATE archive_sorts SET created_at=$1, next_run_at=$1", now); err != nil {
+		t.Fatal(err)
+	}
+	claim := func(at time.Time, want int) {
+		t.Helper()
+		rows, err := q.ClaimSort(ctx, sqlcgen.ClaimSortParams{AtTime: at, LeaseUntil: at.Add(time.Minute)})
+		if err != nil || len(rows) != want {
+			t.Fatalf("claimed %d jobs, want %d, error %v", len(rows), want, err)
+		}
+	}
+	claim(now, 1)
+	claim(now.Add(time.Second), 0)
+	claim(now.Add(2*time.Minute), 1)
+	expire := func(want int) {
+		t.Helper()
+		if err := q.ExpireSorts(ctx, sqlcgen.ExpireSortsParams{Before: now.Add(-time.Hour), Previews: now.Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		if got := column(t, owner, "SELECT id::text FROM archive_sort_mails"); len(got) != want {
+			t.Fatalf("kept %d mail records, want %d", len(got), want)
+		}
+	}
+	expire(1)
+	if _, err := owner.Exec(ctx, "UPDATE archive_sorts SET state='preview', updated_at=$1", now); err != nil {
+		t.Fatal(err)
+	}
+	claim(now.Add(4*time.Minute), 0)
+	expire(0)
 }
