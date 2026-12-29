@@ -1630,6 +1630,9 @@ components:
         security: { $ref: "#/components/schemas/Security" }
         username: { type: string, description: The sign-in name., example: user@example.com }
         state: { $ref: "#/components/schemas/MailboxState" }
+        sort_by_service: { type: boolean, description: Allow service folders below the archive for future archive actions. Off initially., example: false }
+        service_minimum: { type: integer, format: int32, minimum: 1, maximum: 2147483647, description: Minimum observed messages per service. Initially five., example: 5 }
+        people_folder: { type: string, maxLength: 500, description: Existing folder for personal mail. An empty string clears the choice., example: Archive/People }
         archive_folder: { type: string, description: Where archive moves a mail., example: Archive }
         drafts_folder: { type: string, description: Where a draft is saved., example: Drafts }
         sender_address:
@@ -1671,6 +1674,9 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 100, description: A name for you., example: Private }
         password: { type: string, minLength: 1, maxLength: 1024, format: password, description: The new password., example: secret }
+        sort_by_service: { type: boolean, description: Allow service folders below the archive for future archive actions. Off initially., example: false }
+        service_minimum: { type: integer, format: int32, minimum: 1, maximum: 2147483647, description: Minimum observed messages per service. Initially five., example: 5 }
+        people_folder: { type: string, maxLength: 500, description: Existing folder for personal mail. An empty string clears the choice., example: Archive/People }
         archive_folder: { type: string, maxLength: 500, description: Where archive moves a mail., example: Archive }
         drafts_folder: { type: string, maxLength: 500, description: Where a draft is saved., example: Drafts }
         sender_address: { type: string, maxLength: 320, description: "The From of a draft, a bare mail address.", example: user@example.com }

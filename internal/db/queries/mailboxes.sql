@@ -12,24 +12,33 @@ VALUES (@id, @user_id, @name, @host, @port, @security, @username, @password, @ke
 -- name: ListMailboxes :many
 SELECT id, user_id, name, host, port, security, username, password, key_id, state, archive_folder, proposal_folders, move_supported,
        uid_validity, last_uid, next_sync_at, lease_expires_at, last_synced_at, actions_paused_until, error_code, created_at, updated_at,
-       drafts_folder, sender_address
+       drafts_folder, sender_address, sort_by_service, service_minimum, people_folder
 FROM mailboxes WHERE user_id = @user_id ORDER BY id LIMIT 100;
 
 -- name: GetMailbox :one
 SELECT id, user_id, name, host, port, security, username, password, key_id, state, archive_folder, proposal_folders, move_supported,
        uid_validity, last_uid, next_sync_at, lease_expires_at, last_synced_at, actions_paused_until, error_code, created_at, updated_at,
-       drafts_folder, sender_address
+       drafts_folder, sender_address, sort_by_service, service_minimum, people_folder
 FROM mailboxes WHERE user_id = @user_id AND id = @id;
 
 -- name: UpdateMailboxSettings :execrows
 UPDATE mailboxes SET
+    sort_by_service = CASE WHEN @set_sort::boolean THEN @sort_by_service
+        WHEN @set_archive_folder::boolean AND archive_folder IS DISTINCT FROM sqlc.narg(archive_folder) THEN false
+        ELSE sort_by_service END,
+    service_minimum = coalesce(sqlc.narg(service_minimum)::integer, service_minimum),
+    people_folder = CASE WHEN @set_people::boolean THEN sqlc.narg(people_folder) ELSE people_folder END,
     name = CASE WHEN @set_name::boolean THEN @name ELSE name END,
     archive_folder = CASE WHEN @set_archive_folder::boolean THEN sqlc.narg(archive_folder) ELSE archive_folder END,
     proposal_folders = CASE WHEN @set_proposal_folders::boolean THEN @proposal_folders ELSE proposal_folders END,
     drafts_folder = CASE WHEN @set_drafts_folder::boolean THEN sqlc.narg(drafts_folder) ELSE drafts_folder END,
     sender_address = CASE WHEN @set_sender_address::boolean THEN sqlc.narg(sender_address) ELSE sender_address END,
     updated_at = now()
-WHERE user_id = @user_id AND id = @id;
+WHERE user_id = @user_id AND id = @id
+  AND (NOT @set_sort OR NOT @sort_by_service OR (
+      (@set_archive_folder OR archive_folder IS NOT DISTINCT FROM sqlc.narg(archive_folder))
+      AND (@set_people OR people_folder IS NOT DISTINCT FROM sqlc.narg(people_folder))
+  ));
 
 -- name: UpdateMailboxPassword :execrows
 UPDATE mailboxes SET password = @password, key_id = @key_id, state = 'active', error_code = NULL,

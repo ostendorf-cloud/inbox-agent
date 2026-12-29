@@ -214,6 +214,9 @@ type Mailbox struct {
 	UpdatedAt          time.Time
 	DraftsFolder       *string
 	SenderAddress      *string
+	SortByService      bool
+	ServiceMinimum     int32
+	PeopleFolder       *string
 }
 
 type Message struct {

@@ -851,3 +851,25 @@ func TestServiceSortCapability(t *testing.T) {
 		})
 	}
 }
+
+func TestServiceSettings(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	box := c.connectMailbox()
+	path := "/v1/mailboxes/" + box.Id.String()
+	if box.SortByService == nil || *box.SortByService || box.ServiceMinimum == nil || *box.ServiceMinimum != 5 {
+		t.Fatal("unexpected service defaults")
+	}
+	c.call(http.MethodPatch, path, map[string]any{"service_minimum": 0}, http.StatusBadRequest, nil)
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "people_folder": "Trash"}, http.StatusConflict, nil)
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 7, "people_folder": "Invoices"}, http.StatusOK, &box)
+	c.call(http.MethodPatch, path, map[string]any{"name": "Private"}, http.StatusOK, &box)
+	if !*box.SortByService || *box.ServiceMinimum != 7 || box.PeopleFolder == nil || *box.PeopleFolder != "Invoices" {
+		t.Fatal("partial update lost sorting settings")
+	}
+	c.call(http.MethodPatch, path, map[string]any{"archive_folder": "Invoices"}, http.StatusOK, &box)
+	if *box.SortByService {
+		t.Fatal("consent carried over to a different archive")
+	}
+}

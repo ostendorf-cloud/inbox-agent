@@ -1488,6 +1488,22 @@ export interface components {
             username: string;
             state: components["schemas"]["MailboxState"];
             /**
+             * @description Allow service folders below the archive for future archive actions. Off initially.
+             * @example false
+             */
+            sort_by_service?: boolean;
+            /**
+             * Format: int32
+             * @description Minimum observed messages per service. Initially five.
+             * @example 5
+             */
+            service_minimum?: number;
+            /**
+             * @description Existing folder for personal mail. An empty string clears the choice.
+             * @example Archive/People
+             */
+            people_folder?: string;
+            /**
              * @description Where archive moves a mail.
              * @example Archive
              */
@@ -1577,6 +1593,22 @@ export interface components {
              * @example secret
              */
             password?: string;
+            /**
+             * @description Allow service folders below the archive for future archive actions. Off initially.
+             * @example false
+             */
+            sort_by_service?: boolean;
+            /**
+             * Format: int32
+             * @description Minimum observed messages per service. Initially five.
+             * @example 5
+             */
+            service_minimum?: number;
+            /**
+             * @description Existing folder for personal mail. An empty string clears the choice.
+             * @example Archive/People
+             */
+            people_folder?: string;
             /**
              * @description Where archive moves a mail.
              * @example Archive

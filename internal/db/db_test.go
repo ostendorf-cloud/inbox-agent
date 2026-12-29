@@ -404,6 +404,14 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			seedServices(t, p, ids)
 			observations = column(t, p, observed)
 		}
+		const settings = "SELECT id::text || sort_by_service::text || service_minimum::text || coalesce(people_folder, '') FROM mailboxes ORDER BY id"
+		var choices []string
+		if source.Version == 20261229180407 {
+			if _, err := p.Exec(t.Context(), "UPDATE mailboxes SET sort_by_service = true, service_minimum = 7, people_folder = 'People' WHERE id = $1", ids.mailbox); err != nil {
+				t.Fatal(err)
+			}
+			choices = column(t, p, settings)
+		}
 		apply(false)
 		if preserved != nil {
 			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
@@ -416,6 +424,11 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		apply(true)
 		if preserved != nil {
 			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
+				t.Error(diff)
+			}
+		}
+		if choices != nil {
+			if diff := cmp.Diff(choices, column(t, p, settings)); diff != "" {
 				t.Error(diff)
 			}
 		}

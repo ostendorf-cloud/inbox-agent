@@ -1438,6 +1438,11 @@ type Mailbox struct {
 	// Example: Private
 	Name string `json:"name"`
 
+	// PeopleFolder Existing folder for personal mail. An empty string clears the choice.
+	//
+	// Example: Archive/People
+	PeopleFolder *string `json:"people_folder,omitempty"`
+
 	// Port The port.
 	//
 	// Example: 993
@@ -1457,6 +1462,16 @@ type Mailbox struct {
 	//
 	// Example: user@example.com
 	SenderAddress *string `json:"sender_address,omitempty"`
+
+	// ServiceMinimum Minimum observed messages per service. Initially five.
+	//
+	// Example: 5
+	ServiceMinimum *int32 `json:"service_minimum,omitempty"`
+
+	// SortByService Allow service folders below the archive for future archive actions. Off initially.
+	//
+	// Example: false
+	SortByService *bool `json:"sort_by_service,omitempty"`
 
 	// State After sign_in_failed nothing is tried until the person enters the password again.
 	//
@@ -1546,6 +1561,11 @@ type MailboxUpdate struct {
 	// Example: secret
 	Password *string `json:"password,omitempty"`
 
+	// PeopleFolder Existing folder for personal mail. An empty string clears the choice.
+	//
+	// Example: Archive/People
+	PeopleFolder *string `json:"people_folder,omitempty"`
+
 	// ProposalFolders The folders the model may propose.
 	//
 	// Example: ["Invoices"]
@@ -1555,6 +1575,16 @@ type MailboxUpdate struct {
 	//
 	// Example: user@example.com
 	SenderAddress *string `json:"sender_address,omitempty"`
+
+	// ServiceMinimum Minimum observed messages per service. Initially five.
+	//
+	// Example: 5
+	ServiceMinimum *int32 `json:"service_minimum,omitempty"`
+
+	// SortByService Allow service folders below the archive for future archive actions. Off initially.
+	//
+	// Example: false
+	SortByService *bool `json:"sort_by_service,omitempty"`
 }
 
 // Me The signed-in person.
