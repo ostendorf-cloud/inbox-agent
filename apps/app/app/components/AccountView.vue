@@ -150,6 +150,7 @@ async function refresh() {
     @profile="refresh"
   />
   <CustomAccountDeletion
+    class="mt-4"
     :state="state"
     :labels="labels"
     :locale="language"
