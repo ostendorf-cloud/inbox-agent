@@ -355,6 +355,7 @@ func LoadService(getenv Getenv) (Service, error) {
 	}
 	app := r.web("APP_URL")
 	s.AppURL = app.String()
+	s.SMTP.Roots = s.MailRoots
 	// Plain HTTP sends the session in the clear, so it is for this machine only.
 	local := app.Scheme == "http" && loopback(app.Hostname())
 	if app.Scheme == "http" && !local {
@@ -432,6 +433,7 @@ func providerKind(issuer string) string {
 
 // SMTP supplies only the three messages for account deletion.
 type SMTP struct {
+	Roots            *x509.CertPool
 	Host, Port, User string
 	Password         secret.String
 	Implicit         bool

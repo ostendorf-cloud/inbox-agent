@@ -91,7 +91,7 @@ func (d delivery) send(ctx context.Context, to *mail.Address, body string) error
 	if err = conn.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
 		return err
 	}
-	secure := &tls.Config{ServerName: d.Host, MinVersion: tls.VersionTLS12}
+	secure := &tls.Config{ServerName: d.Host, RootCAs: d.Roots, MinVersion: tls.VersionTLS12}
 	stream := conn
 	if d.Implicit {
 		stream = tls.Client(conn, secure)

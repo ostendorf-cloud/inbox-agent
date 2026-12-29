@@ -230,6 +230,11 @@ func run() error {
 	httpServer := &http.Server{Addr: httpAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if os.Getenv("STUB_CAPTURE") != "" {
+		if err := startCapture(ctx, server.TLSCertificate); err != nil {
+			return err
+		}
+	}
 	go func() {
 		<-ctx.Done()
 		done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)

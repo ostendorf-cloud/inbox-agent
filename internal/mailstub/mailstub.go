@@ -56,7 +56,8 @@ type Server struct {
 	// Addr is where the server listens.
 	Addr string
 	// CA is the certificate of the server in PEM form. It is its own authority.
-	CA []byte
+	CA             []byte
+	TLSCertificate tls.Certificate
 	// Logins counts the sign-ins that were tried.
 	Logins atomic.Int64
 
@@ -209,7 +210,7 @@ func Start(o Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("make the certificate: %w", err)
 	}
-	s := &Server{CA: ca, user: imapmemserver.NewUser(o.Username, o.Password), options: o}
+	s := &Server{CA: ca, TLSCertificate: cert, user: imapmemserver.NewUser(o.Username, o.Password), options: o}
 	s.password.Store(o.Password)
 	folders := []string{Inbox, Archive, Invoices}
 	if !o.NoTrash {
