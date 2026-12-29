@@ -324,3 +324,25 @@ func TestAnotherPersonAndTheLogs(t *testing.T) {
 		}
 	}
 }
+
+func TestServiceRuleRun(t *testing.T) {
+	t.Parallel()
+	a := newAutomated(t, options{}, func(e *env) { e.ancient(5) })
+	e, c := a.e, a.c
+	c.call(http.MethodPatch, "/v1/mailboxes/"+a.box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+	rule := c.rule(map[string]any{"github_owner": "acme", "category": "automated", "action": "archive", "mailbox_id": a.box.Id})
+	var run gen.RuleRun
+	c.call(http.MethodPost, "/v1/rules/"+rule.Id.String()+"/runs", map[string]any{"mailbox_id": a.box.Id, "preview_services": true}, http.StatusCreated, &run)
+	e.drain()
+	got := c.runs()[0]
+	if got.Destinations == nil || len(*got.Destinations) != 1 || (*got.Destinations)[0].Count != 5 {
+		t.Fatalf("bad destinations %+v", got)
+	}
+	folder := (*got.Destinations)[0].Folder
+	c.runCall(run.Id, "confirm", http.StatusOK)
+	e.drain()
+	e.mails(map[string]int{folder: 5, mailstub.Inbox: 0})
+	c.runCall(run.Id, "undo", http.StatusOK)
+	e.drain()
+	e.mails(map[string]int{folder: 0, mailstub.Inbox: 5})
+}

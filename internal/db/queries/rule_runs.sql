@@ -1,11 +1,11 @@
 -- SPDX-License-Identifier: Elastic-2.0
 
 -- name: InsertRun :exec
-INSERT INTO rule_runs (id, user_id, mailbox_id, rule_id, kind, target_folder, also_mark_read, next_run_at, created_at)
-VALUES (@id, @user_id, @mailbox_id, @rule_id, @kind, @target_folder, @also_mark_read, @next_run_at, @created_at);
+INSERT INTO rule_runs (id, user_id, mailbox_id, rule_id, kind, target_folder, also_mark_read, next_run_at, created_at, sort_by_service)
+VALUES (@id, @user_id, @mailbox_id, @rule_id, @kind, @target_folder, @also_mark_read, @next_run_at, @created_at, @sort_by_service);
 
 -- name: GetRun :one
-SELECT r.id, r.mailbox_id, r.rule_id, r.kind, r.target_folder, r.also_mark_read, r.state, r.uid_validity, r.last_uid,
+SELECT r.id, r.mailbox_id, r.rule_id, r.sort_by_service, r.kind, r.target_folder, r.also_mark_read, r.state, r.uid_validity, r.last_uid,
        r.read_count, r.inbox_count, r.total_count, r.processed_count, r.skipped_count, r.attempts, r.lease_expires_at,
        r.confirmed_at, r.finished_at, r.error_code, r.undo_state, r.undone_count, r.created_at,
        (SELECT count(*) FROM rule_run_mails m WHERE m.user_id = r.user_id AND m.run_id = r.id AND m.state = 'lost') AS lost_count,
@@ -14,7 +14,7 @@ SELECT r.id, r.mailbox_id, r.rule_id, r.kind, r.target_folder, r.also_mark_read,
 FROM rule_runs r WHERE r.user_id = @user_id AND r.id = @id;
 
 -- name: ListRuns :many
-SELECT r.id, r.mailbox_id, r.rule_id, r.kind, r.target_folder, r.also_mark_read, r.state, r.uid_validity, r.last_uid,
+SELECT r.id, r.mailbox_id, r.rule_id, r.sort_by_service, r.kind, r.target_folder, r.also_mark_read, r.state, r.uid_validity, r.last_uid,
        r.read_count, r.inbox_count, r.total_count, r.processed_count, r.skipped_count, r.attempts, r.lease_expires_at,
        r.confirmed_at, r.finished_at, r.error_code, r.undo_state, r.undone_count, r.created_at,
        (SELECT count(*) FROM rule_run_mails m WHERE m.user_id = r.user_id AND m.run_id = r.id AND m.state = 'lost') AS lost_count,
@@ -95,7 +95,7 @@ UPDATE rule_runs SET lease_expires_at = @lease_expires_at, updated_at = now() WH
 SELECT id FROM rule_runs WHERE user_id = @user_id AND id = @id AND state = 'running' FOR UPDATE;
 
 -- name: NextRunMails :many
-SELECT id, uid, message_id_hash, was_unread, state FROM rule_run_mails
+SELECT id, uid, message_id_hash, was_unread, state, target, create_folder FROM rule_run_mails
 WHERE user_id = @user_id AND run_id = @run_id AND state = ANY(@states::text[])
 ORDER BY uid LIMIT @max_rows;
 
@@ -153,3 +153,17 @@ SELECT uid FROM rule_run_mails WHERE user_id = @user_id AND run_id = @run_id ORD
 
 -- name: DeleteOldRuleRuns :one
 SELECT inbox_agent_delete_old_rule_runs(@before::timestamptz, @previews_before::timestamptz)::bigint AS deleted;
+
+-- name: UnresolvedRunMails :many
+SELECT id, uid, message_id_hash FROM rule_run_mails WHERE user_id = @user_id AND run_id = @run_id
+    AND target IS NULL ORDER BY uid LIMIT 100;
+
+-- name: SetRunTargets :exec
+WITH page AS (SELECT unnest(@ids::uuid[]) AS id, unnest(@targets::text[]) AS target, unnest(@creates::boolean[]) AS create_folder)
+UPDATE rule_run_mails m SET target = p.target, create_folder = p.create_folder, updated_at = now()
+FROM page p WHERE m.user_id = @user_id AND m.run_id = @run_id AND m.id = p.id;
+
+-- name: RunDestinations :many
+SELECT run_id, target, bool_or(create_folder)::boolean AS create_folder, count(*) AS total
+FROM rule_run_mails WHERE user_id = @user_id AND run_id = ANY(@ids::uuid[]) AND target IS NOT NULL
+GROUP BY run_id, target ORDER BY run_id, target LIMIT 20000;

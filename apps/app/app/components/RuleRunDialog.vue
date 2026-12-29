@@ -68,7 +68,11 @@ async function submit() {
       notify.success(t('rules.run.started'))
       return
     }
-    const created = await createRuleRun.mutateAsync({ ruleId: props.rule.id, mailboxId: mailbox.value })
+    const created = await createRuleRun.mutateAsync({
+      ruleId: props.rule.id,
+      mailboxId: mailbox.value,
+      services: mailboxes.data.value?.find((b) => b.id === mailbox.value)?.sort_by_service,
+    })
     // The count takes a while. A dialog that was closed meanwhile wants no run.
     if (asked === opening) runId.value = created.id
     else await stop(created.id)
@@ -124,6 +128,11 @@ const busy = computed(
     <div v-else-if="counted" class="flex min-w-0 flex-col gap-3 text-sm">
       <p role="status" class="text-base font-semibold">
         {{ t('rules.run.found', { count: number(counted.total_count) }, counted.total_count) }}
+      </p>
+      <p v-for="d in counted.destinations" :key="d.folder" class="break-all">
+        {{ d.create ? t('services.create') : t('services.reuse') }} <bdi>{{ d.folder }}</bdi> ({{
+          t('services.count', d.count)
+        }})
       </p>
       <p class="font-medium">{{ t('rules.run.sample') }}</p>
       <ul class="flex flex-col divide-y rounded-lg border" :aria-label="t('rules.run.sample')">

@@ -2495,6 +2495,7 @@ components:
       description: Which inbox the rule is applied to.
       required: [mailbox_id]
       properties:
+        preview_services: { type: boolean, description: Preview service folders for an archive rule., example: true }
         mailbox_id: { type: string, format: uuid, description: "The mailbox of the rule, or any for a rule of all.", example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
     RuleRunState:
       type: string
@@ -2511,6 +2512,10 @@ components:
       description: A rule applied once to an inbox.
       required: [id, mailbox_id, kind, also_mark_read, state, read_count, inbox_count, total_count, processed_count, skipped_count, undone_count, lost_count, undoable_count, created_at]
       properties:
+        destinations:
+          type: array
+          description: Counts by destination for a sorted archive rule.
+          items: { $ref: "#/components/schemas/ArchiveDestination" }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e74 }
         mailbox_id: { type: string, format: uuid, description: The mailbox., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
         rule_id: { type: string, format: uuid, description: Left out for a deleted rule., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }

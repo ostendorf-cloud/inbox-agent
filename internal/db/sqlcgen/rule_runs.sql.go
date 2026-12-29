@@ -301,7 +301,7 @@ func (q *Queries) FinishRunUndo(ctx context.Context, arg FinishRunUndoParams) er
 }
 
 const getRun = `-- name: GetRun :one
-SELECT r.id, r.mailbox_id, r.rule_id, r.kind, r.target_folder, r.also_mark_read, r.state, r.uid_validity, r.last_uid,
+SELECT r.id, r.mailbox_id, r.rule_id, r.sort_by_service, r.kind, r.target_folder, r.also_mark_read, r.state, r.uid_validity, r.last_uid,
        r.read_count, r.inbox_count, r.total_count, r.processed_count, r.skipped_count, r.attempts, r.lease_expires_at,
        r.confirmed_at, r.finished_at, r.error_code, r.undo_state, r.undone_count, r.created_at,
        (SELECT count(*) FROM rule_run_mails m WHERE m.user_id = r.user_id AND m.run_id = r.id AND m.state = 'lost') AS lost_count,
@@ -319,6 +319,7 @@ type GetRunRow struct {
 	ID             uuid.UUID
 	MailboxID      uuid.UUID
 	RuleID         *uuid.UUID
+	SortByService  bool
 	Kind           string
 	TargetFolder   *string
 	AlsoMarkRead   bool
@@ -349,6 +350,7 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (GetRunRow, erro
 		&i.ID,
 		&i.MailboxID,
 		&i.RuleID,
+		&i.SortByService,
 		&i.Kind,
 		&i.TargetFolder,
 		&i.AlsoMarkRead,
@@ -376,20 +378,21 @@ func (q *Queries) GetRun(ctx context.Context, arg GetRunParams) (GetRunRow, erro
 
 const insertRun = `-- name: InsertRun :exec
 
-INSERT INTO rule_runs (id, user_id, mailbox_id, rule_id, kind, target_folder, also_mark_read, next_run_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO rule_runs (id, user_id, mailbox_id, rule_id, kind, target_folder, also_mark_read, next_run_at, created_at, sort_by_service)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertRunParams struct {
-	ID           uuid.UUID
-	UserID       uuid.UUID
-	MailboxID    uuid.UUID
-	RuleID       *uuid.UUID
-	Kind         string
-	TargetFolder *string
-	AlsoMarkRead bool
-	NextRunAt    time.Time
-	CreatedAt    time.Time
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	MailboxID     uuid.UUID
+	RuleID        *uuid.UUID
+	Kind          string
+	TargetFolder  *string
+	AlsoMarkRead  bool
+	NextRunAt     time.Time
+	CreatedAt     time.Time
+	SortByService bool
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -404,6 +407,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 		arg.AlsoMarkRead,
 		arg.NextRunAt,
 		arg.CreatedAt,
+		arg.SortByService,
 	)
 	return err
 }
@@ -543,7 +547,7 @@ func (q *Queries) ListRunSample(ctx context.Context, arg ListRunSampleParams) ([
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT r.id, r.mailbox_id, r.rule_id, r.kind, r.target_folder, r.also_mark_read, r.state, r.uid_validity, r.last_uid,
+SELECT r.id, r.mailbox_id, r.rule_id, r.sort_by_service, r.kind, r.target_folder, r.also_mark_read, r.state, r.uid_validity, r.last_uid,
        r.read_count, r.inbox_count, r.total_count, r.processed_count, r.skipped_count, r.attempts, r.lease_expires_at,
        r.confirmed_at, r.finished_at, r.error_code, r.undo_state, r.undone_count, r.created_at,
        (SELECT count(*) FROM rule_run_mails m WHERE m.user_id = r.user_id AND m.run_id = r.id AND m.state = 'lost') AS lost_count,
@@ -556,6 +560,7 @@ type ListRunsRow struct {
 	ID             uuid.UUID
 	MailboxID      uuid.UUID
 	RuleID         *uuid.UUID
+	SortByService  bool
 	Kind           string
 	TargetFolder   *string
 	AlsoMarkRead   bool
@@ -592,6 +597,7 @@ func (q *Queries) ListRuns(ctx context.Context, userID uuid.UUID) ([]ListRunsRow
 			&i.ID,
 			&i.MailboxID,
 			&i.RuleID,
+			&i.SortByService,
 			&i.Kind,
 			&i.TargetFolder,
 			&i.AlsoMarkRead,
@@ -642,7 +648,7 @@ func (q *Queries) LockRunningRun(ctx context.Context, arg LockRunningRunParams) 
 }
 
 const nextRunMails = `-- name: NextRunMails :many
-SELECT id, uid, message_id_hash, was_unread, state FROM rule_run_mails
+SELECT id, uid, message_id_hash, was_unread, state, target, create_folder FROM rule_run_mails
 WHERE user_id = $1 AND run_id = $2 AND state = ANY($3::text[])
 ORDER BY uid LIMIT $4
 `
@@ -660,6 +666,8 @@ type NextRunMailsRow struct {
 	MessageIDHash []byte
 	WasUnread     bool
 	State         string
+	Target        *string
+	CreateFolder  bool
 }
 
 func (q *Queries) NextRunMails(ctx context.Context, arg NextRunMailsParams) ([]NextRunMailsRow, error) {
@@ -682,6 +690,8 @@ func (q *Queries) NextRunMails(ctx context.Context, arg NextRunMailsParams) ([]N
 			&i.MessageIDHash,
 			&i.WasUnread,
 			&i.State,
+			&i.Target,
+			&i.CreateFolder,
 		); err != nil {
 			return nil, err
 		}
@@ -735,6 +745,49 @@ type ReturnRunMailsParams struct {
 func (q *Queries) ReturnRunMails(ctx context.Context, arg ReturnRunMailsParams) error {
 	_, err := q.db.Exec(ctx, returnRunMails, arg.UserID, arg.RunID)
 	return err
+}
+
+const runDestinations = `-- name: RunDestinations :many
+SELECT run_id, target, bool_or(create_folder)::boolean AS create_folder, count(*) AS total
+FROM rule_run_mails WHERE user_id = $1 AND run_id = ANY($2::uuid[]) AND target IS NOT NULL
+GROUP BY run_id, target ORDER BY run_id, target LIMIT 20000
+`
+
+type RunDestinationsParams struct {
+	UserID uuid.UUID
+	Ids    []uuid.UUID
+}
+
+type RunDestinationsRow struct {
+	RunID        uuid.UUID
+	Target       *string
+	CreateFolder bool
+	Total        int64
+}
+
+func (q *Queries) RunDestinations(ctx context.Context, arg RunDestinationsParams) ([]RunDestinationsRow, error) {
+	rows, err := q.db.Query(ctx, runDestinations, arg.UserID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RunDestinationsRow{}
+	for rows.Next() {
+		var i RunDestinationsRow
+		if err := rows.Scan(
+			&i.RunID,
+			&i.Target,
+			&i.CreateFolder,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setRunMailStates = `-- name: SetRunMailStates :exec
@@ -819,6 +872,31 @@ func (q *Queries) SetRunMessagesSeen(ctx context.Context, arg SetRunMessagesSeen
 	return err
 }
 
+const setRunTargets = `-- name: SetRunTargets :exec
+WITH page AS (SELECT unnest($3::uuid[]) AS id, unnest($4::text[]) AS target, unnest($5::boolean[]) AS create_folder)
+UPDATE rule_run_mails m SET target = p.target, create_folder = p.create_folder, updated_at = now()
+FROM page p WHERE m.user_id = $1 AND m.run_id = $2 AND m.id = p.id
+`
+
+type SetRunTargetsParams struct {
+	UserID  uuid.UUID
+	RunID   uuid.UUID
+	Ids     []uuid.UUID
+	Targets []string
+	Creates []bool
+}
+
+func (q *Queries) SetRunTargets(ctx context.Context, arg SetRunTargetsParams) error {
+	_, err := q.db.Exec(ctx, setRunTargets,
+		arg.UserID,
+		arg.RunID,
+		arg.Ids,
+		arg.Targets,
+		arg.Creates,
+	)
+	return err
+}
+
 const setRunValidity = `-- name: SetRunValidity :exec
 UPDATE rule_runs SET uid_validity = $1, updated_at = now()
 WHERE user_id = $2 AND id = $3 AND state = 'counting'
@@ -873,4 +951,40 @@ func (q *Queries) StopRun(ctx context.Context, arg StopRunParams) (int64, error)
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const unresolvedRunMails = `-- name: UnresolvedRunMails :many
+SELECT id, uid, message_id_hash FROM rule_run_mails WHERE user_id = $1 AND run_id = $2
+    AND target IS NULL ORDER BY uid LIMIT 100
+`
+
+type UnresolvedRunMailsParams struct {
+	UserID uuid.UUID
+	RunID  uuid.UUID
+}
+
+type UnresolvedRunMailsRow struct {
+	ID            uuid.UUID
+	Uid           int64
+	MessageIDHash []byte
+}
+
+func (q *Queries) UnresolvedRunMails(ctx context.Context, arg UnresolvedRunMailsParams) ([]UnresolvedRunMailsRow, error) {
+	rows, err := q.db.Query(ctx, unresolvedRunMails, arg.UserID, arg.RunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []UnresolvedRunMailsRow{}
+	for rows.Next() {
+		var i UnresolvedRunMailsRow
+		if err := rows.Scan(&i.ID, &i.Uid, &i.MessageIDHash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

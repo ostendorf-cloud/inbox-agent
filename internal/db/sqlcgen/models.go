@@ -367,6 +367,7 @@ type RuleRun struct {
 	UndoneCount    int32
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	SortByService  bool
 }
 
 type RuleRunMail struct {
@@ -379,6 +380,8 @@ type RuleRunMail struct {
 	State         string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Target        *string
+	CreateFolder  bool
 }
 
 type ScanMail struct {

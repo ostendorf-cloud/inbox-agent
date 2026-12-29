@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 )
 
 // The states of a mail of a run.
@@ -200,6 +202,21 @@ func (w *Worker) count(ctx context.Context, j job, box sqlcgen.Mailbox, run sqlc
 		last = next
 		w.publish(ctx, j.userID, events.Cleanup)
 	}
+	if run.SortByService {
+		for range turnBatches {
+			done, e := w.resolveRun(ctx, j, session, box, run)
+			if e != nil {
+				return e
+			}
+			if done {
+				break
+			}
+			turns++
+			if turns >= turnBatches {
+				return w.deferRun(ctx, j)
+			}
+		}
+	}
 	if err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		_, err := q.FinishCounting(ctx, sqlcgen.FinishCountingParams{UserID: j.userID, ID: j.id, Now: w.Now()})
 		return err
@@ -259,6 +276,9 @@ func (w *Worker) storeCounted(ctx context.Context, j job, run sqlcgen.GetRunRow,
 		if err != nil || n == 0 {
 			return err
 		}
+		if err := observe(ctx, q, sqlcgen.Mailbox{ID: j.mailboxID, UserID: j.userID}, w.Now(), headers, nil); err != nil {
+			return err
+		}
 		stored = true
 		return q.InsertRunMails(ctx, mails)
 	})
@@ -267,6 +287,7 @@ func (w *Worker) storeCounted(ctx context.Context, j job, run sqlcgen.GetRunRow,
 
 // runBatch is one batch of a run that is carried out.
 type runBatch struct {
+	targets map[string][]uint32
 	// states are what the mails become, and uids those that are changed now and that have left the
 	// inbox.
 	states     sqlcgen.SetRunMailsParams
@@ -362,6 +383,11 @@ func (w *Worker) carryOut(ctx context.Context, j job, box sqlcgen.Mailbox, run s
 		}
 		b := runBatch{states: sqlcgen.SetRunMailsParams{UserID: j.userID}}
 		b.plan(mails, headers, run.Kind)
+		if run.SortByService {
+			if err := w.planRunBatch(ctx, j, session, run, mails, headers, &b); err != nil {
+				return err
+			}
+		}
 		state, err := w.carryOutBatch(ctx, j, session, run, &b, processed)
 		if db.IsNoRows(err) {
 			// Stopped before the batch began, another turn is further, or the mailbox is gone.
@@ -405,7 +431,13 @@ func (w *Worker) carryOutBatch(ctx context.Context, j job, session *mailbox.Sess
 			return "", err
 		}
 	}
-	if run.TargetFolder != nil {
+	if b.targets != nil {
+		for folder, ids := range b.targets {
+			if err := session.Move(ids, folder); err != nil {
+				return "", err
+			}
+		}
+	} else if run.TargetFolder != nil {
 		if err := session.Move(b.change, *run.TargetFolder); err != nil {
 			return "", err
 		}
@@ -474,9 +506,14 @@ func (w *Worker) returnRun(ctx context.Context, j job, box sqlcgen.Mailbox, run 
 		return err
 	}
 	marked := run.Kind == rules.MarkRead || run.AlsoMarkRead
-	work := &returning{from: run.TargetFolder}
+	work := &returning{}
+	groups := map[string][]back{}
 	for _, m := range mails {
-		work.left = append(work.left, back{id: m.ID, hash: m.MessageIDHash, wasUnread: marked && m.WasUnread})
+		folder := deref(run.TargetFolder)
+		if m.Target != nil {
+			folder = *m.Target
+		}
+		groups[folder] = append(groups[folder], back{id: m.ID, hash: m.MessageIDHash, wasUnread: marked && m.WasUnread, unique: run.SortByService})
 	}
 	set := func(q *sqlcgen.Queries, ids []uuid.UUID, state string) error {
 		return q.SetRunMailStates(ctx, sqlcgen.SetRunMailStatesParams{UserID: j.userID, Ids: ids, State: state})
@@ -499,15 +536,24 @@ func (w *Worker) returnRun(ctx context.Context, j job, box sqlcgen.Mailbox, run 
 			return q.RenewRunLease(ctx, sqlcgen.RenewRunLeaseParams{UserID: j.userID, ID: j.id, LeaseExpiresAt: ptr(w.Now().Add(mailboxLease))})
 		})
 	}
-	if len(work.left) > 0 {
+	if len(groups) > 0 {
 		session, err := w.signIn(ctx, box)
 		if err != nil {
 			return err
 		}
 		defer session.Close()
-		if err := work.run(session); err != nil {
-			return err
+		var left []back
+		for folder, group := range groups {
+			work.left = group
+			if folder != "" {
+				work.from = &folder
+			}
+			if err := work.run(session); err != nil {
+				return err
+			}
+			left = append(left, work.left...)
 		}
+		work.left = left
 	}
 	release, done := detached(ctx)
 	defer done()
@@ -523,4 +569,112 @@ func (w *Worker) returnRun(ctx context.Context, j job, box sqlcgen.Mailbox, run 
 	})
 	w.publish(release, j.userID, events.Cleanup)
 	return err
+}
+
+func runLayout(s *mailbox.Session, box sqlcgen.Mailbox, run sqlcgen.GetRunRow) (services.Layout, error) {
+	if !s.MoveSupported() {
+		return services.Layout{}, mailbox.ErrMoveMissing
+	}
+	if !box.SortByService || deref(box.ArchiveFolder) != deref(run.TargetFolder) {
+		return services.Layout{}, errRunOutdated
+	}
+	folders, err := s.Folders()
+	if err != nil {
+		return services.Layout{}, err
+	}
+	return services.Inspect(s, folders, deref(box.ArchiveFolder))
+}
+
+func (w *Worker) resolveRun(ctx context.Context, j job, s *mailbox.Session, box sqlcgen.Mailbox, run sqlcgen.GetRunRow) (bool, error) {
+	rows, err := db.InUser(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) ([]sqlcgen.UnresolvedRunMailsRow, error) {
+		return q.UnresolvedRunMails(ctx, sqlcgen.UnresolvedRunMailsParams{UserID: j.userID, RunID: j.id})
+	})
+	if err != nil || len(rows) == 0 {
+		return true, err
+	}
+	layout, err := runLayout(s, box, run)
+	if err != nil {
+		return false, err
+	}
+	var ids []uint32
+	for _, m := range rows {
+		ids = append(ids, uint32(m.Uid)) //nolint:gosec // IMAP UIDs have 32 bits.
+	}
+	headers, err := s.Headers(ids)
+	if err != nil {
+		return false, err
+	}
+	err = db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		ds, err := Routes(ctx, q, box, headers, layout)
+		if err != nil {
+			return err
+		}
+		p := sqlcgen.SetRunTargetsParams{UserID: j.userID, RunID: j.id}
+		for i, m := range rows {
+			d, ok := ds[ids[i]]
+			if !ok {
+				return errRunOutdated
+			}
+			p.Ids = append(p.Ids, m.ID)
+			p.Targets = append(p.Targets, d.Folder)
+			p.Creates = append(p.Creates, d.Create)
+		}
+		return q.SetRunTargets(ctx, p)
+	})
+	return false, err
+}
+
+func (w *Worker) planRunBatch(ctx context.Context, j job, s *mailbox.Session, run sqlcgen.GetRunRow, mails []sqlcgen.NextRunMailsRow, headers []mailbox.Header, b *runBatch) error {
+	box, _, err := w.load(ctx, j.userID, j.mailboxID)
+	if err != nil {
+		return err
+	}
+	layout, err := runLayout(s, box, run)
+	if err != nil {
+		return err
+	}
+	ds, err := db.InUser(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) (map[uint32]services.Destination, error) {
+		return Routes(ctx, q, box, headers, layout)
+	})
+	if err != nil {
+		return err
+	}
+	b.targets = map[string][]uint32{}
+	for i, ix := range b.changingIx {
+		m, uid := mails[ix], b.change[i]
+		d, ok := ds[uid]
+		if !ok || d.Folder != deref(m.Target) || d.Create && !m.CreateFolder {
+			return errRunOutdated
+		}
+		b.targets[d.Folder] = append(b.targets[d.Folder], uid)
+	}
+	if err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+		_, e := q.LockRunningRun(ctx, sqlcgen.LockRunningRunParams{UserID: j.userID, ID: j.id})
+		return e
+	}); err != nil {
+		return err
+	}
+	for folder, ids := range b.targets {
+		if !ds[ids[0]].Create {
+			continue
+		}
+		archive := deref(box.ArchiveFolder)
+		name, ok := strings.CutPrefix(folder, archive+layout.Separator)
+		if !ok {
+			return errRunOutdated
+		}
+		created, err := s.CreateFolder(archive, name)
+		if err != nil {
+			return err
+		}
+		layout, err = runLayout(s, box, run)
+		if err != nil {
+			return err
+		}
+		after, e := layout.Resolve(archive, name)
+		if e != nil || created != folder || after.Folder != folder || after.Create {
+			return errRunOutdated
+		}
+	}
+	return nil
 }

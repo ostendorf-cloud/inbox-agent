@@ -2606,6 +2606,9 @@ type RuleRun struct {
 	// Example: 2026-12-25T08:00:00Z
 	CreatedAt time.Time `json:"created_at"`
 
+	// Destinations Counts by destination for a sorted archive rule.
+	Destinations *[]ArchiveDestination `json:"destinations,omitempty"`
+
 	// ErrorCode Why it or its undo failed.
 	//
 	// Example: run_outdated
@@ -2698,6 +2701,11 @@ type RuleRunCreate struct {
 	//
 	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
 	MailboxId openapi_types.UUID `json:"mailbox_id"`
+
+	// PreviewServices Preview service folders for an archive rule.
+	//
+	// Example: true
+	PreviewServices *bool `json:"preview_services,omitempty"`
 }
 
 // RuleRunList The last runs.

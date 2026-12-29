@@ -205,11 +205,11 @@ export function useMutations() {
   })
 
   const createRuleRun = useMutation({
-    mutation: async (input: { ruleId: string; mailboxId: string }) =>
+    mutation: async (input: { ruleId: string; mailboxId: string; services?: boolean }) =>
       body(
         await $api.POST('/v1/rules/{rule_id}/runs', {
           params: { path: { rule_id: input.ruleId } },
-          body: { mailbox_id: input.mailboxId },
+          body: { mailbox_id: input.mailboxId, ...(input.services ? { preview_services: true } : {}) },
         }),
       ),
     onSettled: () => refresh('cleanup'),

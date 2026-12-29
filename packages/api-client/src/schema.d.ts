@@ -3059,6 +3059,11 @@ export interface components {
         /** @description Which inbox the rule is applied to. */
         RuleRunCreate: {
             /**
+             * @description Preview service folders for an archive rule.
+             * @example true
+             */
+            preview_services?: boolean;
+            /**
              * Format: uuid
              * @description The mailbox of the rule, or any for a rule of all.
              * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
@@ -3079,6 +3084,8 @@ export interface components {
         RuleRunUndoState: "running" | "done" | "failed";
         /** @description A rule applied once to an inbox. */
         RuleRun: {
+            /** @description Counts by destination for a sorted archive rule. */
+            destinations?: components["schemas"]["ArchiveDestination"][];
             /**
              * Format: uuid
              * @description The id.
