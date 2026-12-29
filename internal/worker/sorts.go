@@ -351,7 +351,6 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 		if m.State == "ready" {
 			m.WasUnread = !headers[index].Seen
 		}
-		m.State = "moving"
 		groups[d.Folder] = append(groups[d.Folder], *m)
 	}
 	if err := r.record(ctx, page); err != nil {
@@ -386,11 +385,17 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 		}
 		var move []uint32
 		for i, m := range group {
+			group[i].State = "moving"
 			move = append(move, uint32(m.Uid)) //nolint:gosec // Schema bounds these UIDs.
-			group[i].State = "moved"
+		}
+		if err := r.record(ctx, group); err != nil {
+			return err
 		}
 		if err := r.s.Move(move, folder); err != nil {
 			return err
+		}
+		for i := range group {
+			group[i].State = "moved"
 		}
 		if err := r.record(ctx, group); err != nil {
 			return err

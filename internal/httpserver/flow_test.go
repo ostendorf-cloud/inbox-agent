@@ -1284,3 +1284,60 @@ func TestServiceBackfillExpiry(t *testing.T) {
 		t.Fatal("automatic service or sender outlived retained mail")
 	}
 }
+
+func TestArchiveSortUnattemptedGroup(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	box := c.connectMailbox()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+	mails := map[string]string{"Archive/GitHub": "github.com", "Archive/Amazon": "amazon.com"}
+	raw := func(domain string) []byte {
+		return []byte("From: Updates <news@" + domain + ">\nSubject: Notice\nMessage-ID: <news@" + domain + ">\n\nMail")
+	}
+	for folder, domain := range mails {
+		if err := e.mail.CreateFolder(folder); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.mail.Append(mailstub.Archive, raw(domain), e.clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path += "/archive-sorts"
+	c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	e.drain()
+	var jobs []gen.ArchiveSort
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	action := path + "/" + jobs[0].Id.String()
+	c.call(http.MethodPost, action+"/confirm", nil, http.StatusAccepted, nil)
+	e.mail.DropAfterMove()
+	if ok, err := e.worker.SortNext(t.Context()); !ok || err != nil {
+		t.Fatalf("sort step %v %v", ok, err)
+	}
+	other := e.session()
+	if _, err := other.SelectFolder(mailstub.Archive, false); err != nil {
+		t.Fatal(err)
+	}
+	left, err := other.SearchAbove(0)
+	if err != nil || len(left) != 1 {
+		t.Fatalf("remaining %v %v", left, err)
+	}
+	if err := other.Move(left, mailstub.Invoices); err != nil {
+		t.Fatal(err)
+	}
+	var untouched string
+	for folder, domain := range mails {
+		if e.mail.Count(folder) == 0 {
+			untouched = folder
+			if _, err := e.mail.Append(folder, raw(domain), e.clock.Now().Add(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	e.clock.Advance(5 * time.Minute)
+	e.drain()
+	c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)
+	e.drain()
+	e.mails(map[string]int{mailstub.Archive: 1, untouched: 1, mailstub.Invoices: 1})
+}
