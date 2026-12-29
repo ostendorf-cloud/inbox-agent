@@ -27,6 +27,7 @@ const byCode: Record<ErrorCode, string> = {
   move_not_supported: messageKey('errors.code.moveNotSupported'),
   archive_unknown: messageKey('errors.code.archiveUnknown'),
   action_open: messageKey('errors.code.actionOpen'),
+  destination_changed: messageKey('done.changed'),
   trash_unknown: messageKey('errors.code.trashUnknown'),
   scan_needed: messageKey('errors.code.scanNeeded'),
   recipient_unknown: messageKey('errors.code.recipientUnknown'),
