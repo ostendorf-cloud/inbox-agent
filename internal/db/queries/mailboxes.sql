@@ -22,8 +22,13 @@ SELECT id, user_id, name, host, port, security, username, password, key_id, stat
 FROM mailboxes WHERE user_id = @user_id AND id = @id;
 
 -- name: UpdateMailboxSettings :execrows
-UPDATE mailboxes SET name = @name, archive_folder = @archive_folder, proposal_folders = @proposal_folders,
-       drafts_folder = @drafts_folder, sender_address = @sender_address, updated_at = now()
+UPDATE mailboxes SET
+    name = CASE WHEN @set_name::boolean THEN @name ELSE name END,
+    archive_folder = CASE WHEN @set_archive_folder::boolean THEN sqlc.narg(archive_folder) ELSE archive_folder END,
+    proposal_folders = CASE WHEN @set_proposal_folders::boolean THEN @proposal_folders ELSE proposal_folders END,
+    drafts_folder = CASE WHEN @set_drafts_folder::boolean THEN sqlc.narg(drafts_folder) ELSE drafts_folder END,
+    sender_address = CASE WHEN @set_sender_address::boolean THEN sqlc.narg(sender_address) ELSE sender_address END,
+    updated_at = now()
 WHERE user_id = @user_id AND id = @id;
 
 -- name: UpdateMailboxPassword :execrows

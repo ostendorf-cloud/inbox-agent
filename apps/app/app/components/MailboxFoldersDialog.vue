@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
 import { CircleAlert } from '@lucide/vue'
-import type { Mailbox } from '@inbox-agent/api-client'
+import type { Mailbox, Schemas } from '@inbox-agent/api-client'
 
 const props = defineProps<{ mailbox: Mailbox | null }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -19,14 +19,18 @@ const options = computed(() => [
   ...names.value.map((name) => ({ value: name, label: name })),
 ])
 
+let originalArchive = ''
+let originalProposals = new Set<string>()
 const archive = ref('')
 const proposals = ref<string[]>([])
 const failure = shallowRef<unknown>(null)
 
 watch(open, (value) => {
   if (!value) return
-  archive.value = props.mailbox?.archive_folder ?? ''
-  proposals.value = [...(props.mailbox?.proposal_folders ?? [])]
+  originalArchive = props.mailbox?.archive_folder ?? ''
+  originalProposals = new Set(props.mailbox?.proposal_folders)
+  archive.value = originalArchive
+  proposals.value = [...originalProposals]
   failure.value = null
 })
 
@@ -36,12 +40,21 @@ function choose(name: string, chosen: boolean) {
 
 async function submit() {
   if (!props.mailbox || !list.value) return
+  const changes: Schemas['MailboxUpdate'] = {}
+  if (archive.value !== originalArchive) changes.archive_folder = archive.value
+  if (
+    proposals.value.length !== originalProposals.size ||
+    proposals.value.some((name) => !originalProposals.has(name))
+  ) {
+    changes.proposal_folders = proposals.value
+  }
+  if (!Object.keys(changes).length) {
+    open.value = false
+    return
+  }
   failure.value = null
   try {
-    await updateMailbox.mutateAsync({
-      id: props.mailbox.id,
-      changes: { archive_folder: archive.value, proposal_folders: proposals.value },
-    })
+    await updateMailbox.mutateAsync({ id: props.mailbox.id, changes })
     open.value = false
     notify.success(t('mailboxes.folders.done'))
   } catch (error) {
