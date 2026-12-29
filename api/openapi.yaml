@@ -759,6 +759,18 @@ paths:
               example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, kind: mark_read, older_than: "2026-09-01", state: running, total_count: 2, processed_count: 0, skipped_count: 0, created_at: "2026-12-25T08:00:00Z" }
               schema: { $ref: "#/components/schemas/Cleanup" }
         default: { $ref: "#/components/responses/Problem" }
+  /v1/cleanups/{cleanup_id}/undo:
+    parameters:
+      - $ref: "#/components/parameters/CleanupID"
+    post:
+      tags: [cleanup]
+      operationId: undoCleanup
+      summary: Undo a sorted archive cleanup
+      description: Return verified messages to the inbox with their earlier read state.
+      responses:
+        "202":
+          description: The undo is queued.
+        default: { $ref: "#/components/responses/Problem" }
   /v1/cleanups/{cleanup_id}/stop:
     parameters:
       - $ref: "#/components/parameters/CleanupID"
@@ -2422,6 +2434,7 @@ components:
         both, both must match.
       required: [kind]
       properties:
+        preview_services: { type: boolean, description: Include service destinations for an archive cleanup., example: true }
         kind: { $ref: "#/components/schemas/CleanupKind" }
         target_folder: { type: string, maxLength: 500, description: Required for move and only for move., example: Invoices }
         sender_id: { type: string, format: uuid, description: A sender of the list., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }
@@ -2444,6 +2457,12 @@ components:
       description: A cleanup of an inbox.
       required: [id, kind, state, total_count, processed_count, skipped_count, created_at]
       properties:
+        can_undo: { type: boolean, description: A sorted archive cleanup has messages to return., example: true }
+        returned: { type: integer, format: int64, description: Number returned to the inbox., example: 5 }
+        destinations:
+          type: array
+          description: Counts in a sorted archive preview.
+          items: { $ref: "#/components/schemas/ArchiveDestination" }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73 }
         kind: { $ref: "#/components/schemas/CleanupKind" }
         target_folder: { type: string, description: Where the mails go., example: Trash }

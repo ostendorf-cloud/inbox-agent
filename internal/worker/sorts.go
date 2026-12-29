@@ -19,6 +19,8 @@ import (
 )
 
 type sortBatch struct {
+	cleanup bool
+	uids    []int64
 	w       *Worker
 	box     sqlcgen.Mailbox
 	s       *mailbox.Session
@@ -183,6 +185,16 @@ func (r *sortBatch) scan(ctx context.Context) error {
 
 func (r *sortBatch) page(ctx context.Context, states []string) ([]sqlcgen.SortPageRow, error) {
 	var page []sqlcgen.SortPageRow
+	if r.cleanup {
+		err := r.tx(ctx, func(q *sqlcgen.Queries) error {
+			rows, e := q.CleanupTargets(ctx, sqlcgen.CleanupTargetsParams{UserID: r.box.UserID, CleanupID: &r.release.ID, Uids: r.uids, Undo: len(r.uids) == 0})
+			for _, row := range rows {
+				page = append(page, sqlcgen.SortPageRow(row))
+			}
+			return e
+		})
+		return page, err
+	}
 	err := r.tx(ctx, func(q *sqlcgen.Queries) error {
 		var e error
 		page, e = q.SortPage(ctx, sqlcgen.SortPageParams{UserID: r.box.UserID, SortID: &r.release.ID, States: states})
@@ -193,6 +205,10 @@ func (r *sortBatch) page(ctx context.Context, states []string) ([]sqlcgen.SortPa
 
 func (r *sortBatch) record(ctx context.Context, page []sqlcgen.SortPageRow) error {
 	p := sqlcgen.RecordSortParams{UserID: r.box.UserID, SortID: &r.release.ID}
+	if r.cleanup {
+		p.SortID = nil
+		p.CleanupID = &r.release.ID
+	}
 	for _, m := range page {
 		p.Ids = append(p.Ids, m.ID)
 		p.States = append(p.States, m.State)
@@ -202,7 +218,8 @@ func (r *sortBatch) record(ctx context.Context, page []sqlcgen.SortPageRow) erro
 	return r.tx(ctx, func(q *sqlcgen.Queries) error { return q.RecordSort(ctx, p) })
 }
 
-func routes(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, headers []mailbox.Header, layout services.Layout) (map[uint32]services.Destination, error) {
+// Routes resolves one page of live headers after the full scan has been observed.
+func Routes(ctx context.Context, q *sqlcgen.Queries, box sqlcgen.Mailbox, headers []mailbox.Header, layout services.Layout) (map[uint32]services.Destination, error) {
 	sorting, err := LoadRules(ctx, q, box.UserID)
 	if err != nil {
 		return nil, err
@@ -247,7 +264,7 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 	var destinations map[uint32]services.Destination
 	err = r.tx(ctx, func(q *sqlcgen.Queries) error {
 		var e error
-		destinations, e = routes(ctx, q, r.box, headers, layout)
+		destinations, e = Routes(ctx, q, r.box, headers, layout)
 		return e
 	})
 	if err != nil {
@@ -256,11 +273,23 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 	groups := map[string][]sqlcgen.SortPageRow{}
 	for i := range page {
 		m := &page[i]
+		if m.State == "moved" || m.State == "skipped" || m.State == "missing" {
+			continue
+		}
 		uid := ids[i]
 		d := destinations[uid]
 		index := slices.IndexFunc(headers, func(h mailbox.Header) bool { return h.UID == uid && bytes.Equal(h.MessageIDHash, m.MessageIDHash) })
 		if index < 0 && m.State == "moving" {
-			return r.reconcile(ctx, *m)
+			if err := r.reconcile(ctx, m); err != nil {
+				return err
+			}
+			if !r.cleanup {
+				return nil
+			}
+			if _, err := r.s.SelectInbox(false); err != nil {
+				return err
+			}
+			continue
 		}
 		if index < 0 || d.Folder == r.source || d.Folder == "" {
 			if m.State != "scanned" && index >= 0 {
@@ -287,12 +316,12 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 			if !group[0].CreateFolder {
 				return services.ErrUnsafe
 			}
-			prefix := r.source + layout.Separator
+			prefix := deref(r.box.ArchiveFolder) + layout.Separator
 			name, ok := strings.CutPrefix(folder, prefix)
 			if !ok {
 				return services.ErrUnsafe
 			}
-			created, err := r.s.CreateFolder(r.source, name)
+			created, err := r.s.CreateFolder(deref(r.box.ArchiveFolder), name)
 			if err != nil {
 				return err
 			}
@@ -300,7 +329,7 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 			if err != nil {
 				return err
 			}
-			after, e := layout.Resolve(r.source, name)
+			after, e := layout.Resolve(deref(r.box.ArchiveFolder), name)
 			if e != nil || created != folder || after.Folder != folder || after.Create {
 				return services.ErrUnsafe
 			}
@@ -330,7 +359,7 @@ func (r *sortBatch) find(folder string, hash []byte) ([]mailbox.Found, error) {
 	return matches, err
 }
 
-func (r *sortBatch) reconcile(ctx context.Context, m sqlcgen.SortPageRow) error {
+func (r *sortBatch) reconcile(ctx context.Context, m *sqlcgen.SortPageRow) error {
 	found, err := r.find(deref(m.Target), m.MessageIDHash)
 	if err != nil {
 		return err
@@ -339,7 +368,7 @@ func (r *sortBatch) reconcile(ctx context.Context, m sqlcgen.SortPageRow) error 
 	if len(found) == 1 {
 		m.State = "moved"
 	}
-	return r.record(ctx, []sqlcgen.SortPageRow{m})
+	return r.record(ctx, []sqlcgen.SortPageRow{*m})
 }
 
 func (r *sortBatch) undo(ctx context.Context, folders []mailbox.Folder) error {

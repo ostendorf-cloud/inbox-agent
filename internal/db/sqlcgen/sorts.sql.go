@@ -161,27 +161,29 @@ func (q *Queries) LatestSort(ctx context.Context, arg LatestSortParams) (LatestS
 
 const recordSort = `-- name: RecordSort :exec
 WITH page AS (
-    SELECT unnest($3::uuid[]) AS id, unnest($4::text[]) AS target, unnest($5::boolean[]) AS create_folder,
-        unnest($6::text[]) AS state
+    SELECT unnest($4::uuid[]) AS id, unnest($5::text[]) AS target, unnest($6::boolean[]) AS create_folder,
+        unnest($7::text[]) AS state
 )
 UPDATE archive_sort_mails m SET target = nullif(p.target,''), create_folder = p.create_folder,
     state = p.state, updated_at = now()
-FROM page p WHERE m.user_id = $1 AND m.sort_id = $2 AND m.id = p.id
+FROM page p WHERE m.user_id = $1 AND (m.sort_id = $2::uuid OR m.cleanup_id = $3::uuid) AND m.id = p.id
 `
 
 type RecordSortParams struct {
-	UserID  uuid.UUID
-	SortID  *uuid.UUID
-	Ids     []uuid.UUID
-	Targets []string
-	Creates []bool
-	States  []string
+	UserID    uuid.UUID
+	SortID    *uuid.UUID
+	CleanupID *uuid.UUID
+	Ids       []uuid.UUID
+	Targets   []string
+	Creates   []bool
+	States    []string
 }
 
 func (q *Queries) RecordSort(ctx context.Context, arg RecordSortParams) error {
 	_, err := q.db.Exec(ctx, recordSort,
 		arg.UserID,
 		arg.SortID,
+		arg.CleanupID,
 		arg.Ids,
 		arg.Targets,
 		arg.Creates,

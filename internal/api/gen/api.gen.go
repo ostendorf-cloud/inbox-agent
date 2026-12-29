@@ -994,10 +994,18 @@ type Category string
 
 // Cleanup A cleanup of an inbox.
 type Cleanup struct {
+	// CanUndo A sorted archive cleanup has messages to return.
+	//
+	// Example: true
+	CanUndo *bool `json:"can_undo,omitempty"`
+
 	// CreatedAt When the preview was made.
 	//
 	// Example: 2026-12-25T08:00:00Z
 	CreatedAt time.Time `json:"created_at"`
+
+	// Destinations Counts in a sorted archive preview.
+	Destinations *[]ArchiveDestination `json:"destinations,omitempty"`
 
 	// ErrorCode Why it failed.
 	//
@@ -1028,6 +1036,11 @@ type Cleanup struct {
 	//
 	// Example: 100
 	ProcessedCount int `json:"processed_count"`
+
+	// Returned Number returned to the inbox.
+	//
+	// Example: 5
+	Returned *int64 `json:"returned,omitempty"`
 
 	// Sample Up to ten of the newest mails, only in the answer to a new preview.
 	//
@@ -1071,6 +1084,11 @@ type CleanupCreate struct {
 	//
 	// Example: 2026-09-01
 	OlderThan *openapi_types.Date `json:"older_than,omitempty"`
+
+	// PreviewServices Include service destinations for an archive cleanup.
+	//
+	// Example: true
+	PreviewServices *bool `json:"preview_services,omitempty"`
 
 	// SenderId A sender of the list.
 	//
@@ -3067,6 +3085,9 @@ type ServerInterface interface {
 	// StopCleanup Stop a cleanup
 	// (POST /v1/cleanups/{cleanup_id}/stop)
 	StopCleanup(w http.ResponseWriter, r *http.Request, cleanupId CleanupID)
+	// UndoCleanup Undo a sorted archive cleanup
+	// (POST /v1/cleanups/{cleanup_id}/undo)
+	UndoCleanup(w http.ResponseWriter, r *http.Request, cleanupId CleanupID)
 	// GetDay One day
 	// (GET /v1/days/{date})
 	GetDay(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
@@ -3360,6 +3381,32 @@ func (siw *ServerInterfaceWrapper) StopCleanup(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StopCleanup(w, r, cleanupId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UndoCleanup operation middleware
+func (siw *ServerInterfaceWrapper) UndoCleanup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "cleanup_id" -------------
+	var cleanupId CleanupID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "cleanup_id", r.PathValue("cleanup_id"), &cleanupId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cleanup_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoCleanup(w, r, cleanupId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5042,6 +5089,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/cleanups", wrapper.ListCleanups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/cleanups", wrapper.CreateCleanup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/cleanups/{cleanup_id}/confirm", wrapper.ConfirmCleanup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/cleanups/{cleanup_id}/undo", wrapper.UndoCleanup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/cleanups/{cleanup_id}/stop", wrapper.StopCleanup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/days/{date}", wrapper.GetDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/messages", wrapper.ListMessages)
@@ -5305,6 +5353,39 @@ type StopCleanupdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response StopCleanupdefaultApplicationProblemPlusJSONResponse) VisitStopCleanupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoCleanupRequestObject struct {
+	CleanupId CleanupID `json:"cleanup_id"`
+}
+
+type UndoCleanupResponseObject interface {
+	VisitUndoCleanupResponse(w http.ResponseWriter) error
+}
+
+type UndoCleanup202Response struct {
+}
+
+func (response UndoCleanup202Response) VisitUndoCleanupResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type UndoCleanupdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UndoCleanupdefaultApplicationProblemPlusJSONResponse) VisitUndoCleanupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7660,6 +7741,9 @@ type StrictServerInterface interface {
 	// StopCleanup Stop a cleanup
 	// (POST /v1/cleanups/{cleanup_id}/stop)
 	StopCleanup(ctx context.Context, request StopCleanupRequestObject) (StopCleanupResponseObject, error)
+	// UndoCleanup Undo a sorted archive cleanup
+	// (POST /v1/cleanups/{cleanup_id}/undo)
+	UndoCleanup(ctx context.Context, request UndoCleanupRequestObject) (UndoCleanupResponseObject, error)
 	// GetDay One day
 	// (GET /v1/days/{date})
 	GetDay(ctx context.Context, request GetDayRequestObject) (GetDayResponseObject, error)
@@ -8056,6 +8140,32 @@ func (sh *strictHandler) StopCleanup(w http.ResponseWriter, r *http.Request, cle
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StopCleanupResponseObject); ok {
 		if err := validResponse.VisitStopCleanupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoCleanup operation middleware
+func (sh *strictHandler) UndoCleanup(w http.ResponseWriter, r *http.Request, cleanupId CleanupID) {
+	var request UndoCleanupRequestObject
+
+	request.CleanupId = cleanupId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UndoCleanup(ctx, request.(UndoCleanupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoCleanup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoCleanupResponseObject); ok {
+		if err := validResponse.VisitUndoCleanupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -64,7 +64,7 @@ WITH page AS (
 )
 UPDATE archive_sort_mails m SET target = nullif(p.target,''), create_folder = p.create_folder,
     state = p.state, updated_at = now()
-FROM page p WHERE m.user_id = sqlc.arg(user_id) AND m.sort_id = sqlc.arg(sort_id) AND m.id = p.id;
+FROM page p WHERE m.user_id = sqlc.arg(user_id) AND (m.sort_id = sqlc.narg(sort_id)::uuid OR m.cleanup_id = sqlc.narg(cleanup_id)::uuid) AND m.id = p.id;
 
 -- name: SortRoutes :many
 WITH headers AS (

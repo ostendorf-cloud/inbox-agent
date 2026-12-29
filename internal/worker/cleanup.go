@@ -16,6 +16,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/events"
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 )
 
 const (
@@ -222,6 +223,9 @@ func (w *Worker) storeScanned(ctx context.Context, j job, headers []mailbox.Head
 		if err != nil || n == 0 {
 			return err
 		}
+		if err := observe(ctx, q, sqlcgen.Mailbox{UserID: j.userID, ID: j.mailboxID}, w.Now(), headers, nil); err != nil {
+			return err
+		}
 		stored = true
 		return q.InsertScanMails(ctx, mails)
 	})
@@ -291,6 +295,25 @@ func (w *Worker) clean(ctx context.Context, j job, box sqlcgen.Mailbox, c sqlcge
 	if int64(inbox.UIDValidity) != c.UidValidity {
 		return errScanNeeded
 	}
+	r := &sortBatch{w: w, box: box, cleanup: true, s: session, source: "INBOX", release: sqlcgen.ReleaseSortParams{ID: c.ID}}
+	if c.Sorted && c.Emptied {
+		if !session.MoveSupported() {
+			return mailbox.ErrMoveMissing
+		}
+		folders, err := session.Folders()
+		if err != nil {
+			return err
+		}
+		if err := r.undo(ctx, folders); err != nil {
+			return err
+		}
+		if r.release.State == "undone" {
+			return w.endCleanup(ctx, j, "done", "")
+		}
+		return db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
+			return q.DeferCleanup(ctx, sqlcgen.DeferCleanupParams{UserID: j.userID, ID: j.id, NextRunAt: w.Now()})
+		})
+	}
 	processed := c.ProcessedCount
 	for turns := 0; ; turns++ {
 		next, err := db.InUser(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) ([]int64, error) {
@@ -320,7 +343,15 @@ func (w *Worker) clean(ctx context.Context, j job, box sqlcgen.Mailbox, c sqlcge
 		if err != nil {
 			return err
 		}
-		if c.Kind == "mark_read" {
+		if c.Sorted {
+			if !session.MoveSupported() {
+				return mailbox.ErrMoveMissing
+			}
+			r.uids = next
+			if err := r.sortedCleanup(ctx, c); err != nil {
+				return err
+			}
+		} else if c.Kind == "mark_read" {
 			err = session.MarkRead(present)
 		} else if len(present) > 0 {
 			err = session.Move(present, *c.TargetFolder)
@@ -404,4 +435,35 @@ func (w *Worker) endCleanup(ctx context.Context, j job, state, code string) erro
 	}
 	w.publish(ctx, j.userID, events.Cleanup)
 	return nil
+}
+
+func (r *sortBatch) sortedCleanup(ctx context.Context, c sqlcgen.GetCleanupRow) error {
+	box, _, err := r.w.load(ctx, r.box.UserID, r.box.ID)
+	if err != nil {
+		return err
+	}
+	if !box.SortByService || deref(box.ArchiveFolder) != deref(c.TargetFolder) {
+		return errScanNeeded
+	}
+	r.box = box
+	folders, err := r.s.Folders()
+	if err != nil {
+		return err
+	}
+	layout, err := services.Inspect(r.s, folders, deref(box.ArchiveFolder))
+	if err != nil {
+		return err
+	}
+	page, err := r.page(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if len(page) != len(r.uids) {
+		return errScanNeeded
+	}
+	if err := r.file(ctx, layout, page); errors.Is(err, services.ErrUnsafe) {
+		return errScanNeeded
+	} else {
+		return err
+	}
 }

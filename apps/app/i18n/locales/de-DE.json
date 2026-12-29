@@ -10,6 +10,7 @@
     "skip": "Zum Inhalt springen"
   },
   "sort": {
+    "back": "{count} Mail ist wieder im Posteingang. | {count} Mails sind wieder im Posteingang.",
     "title": "Vorhandene Mails sortieren",
     "scope": "Die Suche umfasst nur das Archiv selbst. Prüfe die Ordner vor dem Verschieben. Mit einer neuen Suche entfällt die Möglichkeit, die vorherige Sortierung rückgängig zu machen.",
     "start": "Archiv durchsuchen",

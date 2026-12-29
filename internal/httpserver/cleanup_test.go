@@ -559,3 +559,26 @@ func TestOldScansAndCleanupsAreDeleted(t *testing.T) {
 	deleteOld(2*time.Hour, [3]int{1, 2, 1})
 	deleteOld(90*24*time.Hour, [3]int{0, 0, 0})
 }
+
+func TestSortedCleanupUndo(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	e.old(news, 5, 30)
+	c, box := ready(t, e)
+	c.call(http.MethodPatch, "/v1/mailboxes/"+box.Id.String(), map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+	preview := c.preview(box, map[string]any{"kind": "archive", "sender_id": c.senders(box)[news].Id, "preview_services": true})
+	if preview.Destinations == nil || len(*preview.Destinations) != 1 || !(*preview.Destinations)[0].Create {
+		t.Fatalf("bad preview %+v", preview)
+	}
+	folder := (*preview.Destinations)[0].Folder
+	c.start(preview)
+	e.drain()
+	if e.mail.Count(folder) != 5 {
+		t.Fatalf("wrong destination %+v", c.last(box))
+	}
+	c.call(http.MethodPost, "/v1/cleanups/"+preview.Id.String()+"/undo", nil, http.StatusAccepted, nil)
+	e.drain()
+	if e.mail.Count(folder) != 0 || e.mail.Count(mailstub.Inbox) != 5 {
+		t.Fatalf("undo failed %+v", c.last(box))
+	}
+}

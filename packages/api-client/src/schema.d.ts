@@ -567,6 +567,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/cleanups/{cleanup_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The cleanup.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73
+                 */
+                cleanup_id: components["parameters"]["CleanupID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a sorted archive cleanup
+         * @description Return verified messages to the inbox with their earlier read state.
+         */
+        post: operations["undoCleanup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/cleanups/{cleanup_id}/stop": {
         parameters: {
             query?: never;
@@ -2897,6 +2923,11 @@ export interface components {
         CleanupState: "preview" | "running" | "done" | "failed" | "stopped";
         /** @description Which mails and what happens to them. One of sender_id and older_than is required. With both, both must match. */
         CleanupCreate: {
+            /**
+             * @description Include service destinations for an archive cleanup.
+             * @example true
+             */
+            preview_services?: boolean;
             kind: components["schemas"]["CleanupKind"];
             /**
              * @description Required for move and only for move.
@@ -2942,6 +2973,19 @@ export interface components {
         };
         /** @description A cleanup of an inbox. */
         Cleanup: {
+            /**
+             * @description A sorted archive cleanup has messages to return.
+             * @example true
+             */
+            can_undo?: boolean;
+            /**
+             * Format: int64
+             * @description Number returned to the inbox.
+             * @example 5
+             */
+            returned?: number;
+            /** @description Counts in a sorted archive preview. */
+            destinations?: components["schemas"]["ArchiveDestination"][];
             /**
              * Format: uuid
              * @description The id.
@@ -4327,6 +4371,31 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["Cleanup"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    undoCleanup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The cleanup.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73
+                 */
+                cleanup_id: components["parameters"]["CleanupID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The undo is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

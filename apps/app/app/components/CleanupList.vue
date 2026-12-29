@@ -8,7 +8,16 @@ const props = defineProps<{ mailboxId: string }>()
 const { t } = useI18n()
 const { calendarDate, dateTime, number } = useFormat()
 const notify = useNotify()
-const { stopCleanup } = useMutations()
+const { stopCleanup, refresh } = useMutations()
+const { $api } = useNuxtApp()
+async function undo(cleanup: Cleanup) {
+  try {
+    await $api.POST('/v1/cleanups/{cleanup_id}/undo', { params: { path: { cleanup_id: cleanup.id } } })
+    refresh('cleanup', 'messages')
+  } catch (error) {
+    notify.failure(error)
+  }
+}
 
 const query = useCleanupsQuery(() => props.mailboxId)
 const items = computed(() => query.data.value ?? [])
@@ -66,6 +75,10 @@ async function stop(cleanup: Cleanup) {
         <p v-if="cleanup.skipped_count">
           {{ t('cleanup.list.skipped', cleanup.skipped_count) }}
         </p>
+        <UiButton v-if="cleanup.can_undo" variant="outline" @click="undo(cleanup)">{{
+          t('sort.undo')
+        }}</UiButton>
+        <p v-if="cleanup.returned">{{ t('sort.back', cleanup.returned) }}</p>
         <p v-if="cleanup.finished_at" class="text-muted-foreground">{{ dateTime(cleanup.finished_at) }}</p>
         <p v-if="cleanup.error_code" class="text-destructive">
           {{ t(codeMessageKey(cleanup.error_code)) }}

@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addCleanupTargets = `-- name: AddCleanupTargets :exec
+INSERT INTO archive_sort_mails(user_id,mailbox_id,cleanup_id,uid,message_id_hash,was_unread,target,create_folder,state)
+SELECT $1::uuid,$2::uuid,$3::uuid,unnest($4::bigint[]),unnest($5::bytea[]),
+    unnest($6::boolean[]),unnest($7::text[]),unnest($8::boolean[]),'ready'
+`
+
+type AddCleanupTargetsParams struct {
+	UserID    uuid.UUID
+	MailboxID uuid.UUID
+	CleanupID uuid.UUID
+	Uids      []int64
+	Hashes    [][]byte
+	Unread    []bool
+	Targets   []string
+	Creates   []bool
+}
+
+func (q *Queries) AddCleanupTargets(ctx context.Context, arg AddCleanupTargetsParams) error {
+	_, err := q.db.Exec(ctx, addCleanupTargets,
+		arg.UserID,
+		arg.MailboxID,
+		arg.CleanupID,
+		arg.Uids,
+		arg.Hashes,
+		arg.Unread,
+		arg.Targets,
+		arg.Creates,
+	)
+	return err
+}
+
 const advanceCleanup = `-- name: AdvanceCleanup :one
 UPDATE cleanups SET processed_count = processed_count + $1, skipped_count = skipped_count + $2,
        lease_expires_at = CASE WHEN state = 'running' THEN $3::timestamptz END, attempts = 0, updated_at = now()
@@ -137,6 +168,63 @@ func (q *Queries) ClaimScan(ctx context.Context, arg ClaimScanParams) ([]ClaimSc
 	for rows.Next() {
 		var i ClaimScanRow
 		if err := rows.Scan(&i.ID, &i.UserID, &i.MailboxID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cleanupTargets = `-- name: CleanupTargets :many
+SELECT id, uid, message_id_hash, was_unread, target, create_folder, state
+FROM archive_sort_mails WHERE user_id = $1 AND cleanup_id = $2
+    AND (($3::boolean AND state IN ('moving','moved')) OR (NOT $3 AND uid = ANY($4::bigint[])))
+ORDER BY uid LIMIT 100
+`
+
+type CleanupTargetsParams struct {
+	UserID    uuid.UUID
+	CleanupID *uuid.UUID
+	Undo      bool
+	Uids      []int64
+}
+
+type CleanupTargetsRow struct {
+	ID            uuid.UUID
+	Uid           int64
+	MessageIDHash []byte
+	WasUnread     bool
+	Target        *string
+	CreateFolder  bool
+	State         string
+}
+
+func (q *Queries) CleanupTargets(ctx context.Context, arg CleanupTargetsParams) ([]CleanupTargetsRow, error) {
+	rows, err := q.db.Query(ctx, cleanupTargets,
+		arg.UserID,
+		arg.CleanupID,
+		arg.Undo,
+		arg.Uids,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CleanupTargetsRow{}
+	for rows.Next() {
+		var i CleanupTargetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Uid,
+			&i.MessageIDHash,
+			&i.WasUnread,
+			&i.Target,
+			&i.CreateFolder,
+			&i.State,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -368,8 +456,12 @@ func (q *Queries) FinishScan(ctx context.Context, arg FinishScanParams) (int64, 
 
 const getCleanup = `-- name: GetCleanup :one
 SELECT id, mailbox_id, kind, target_folder, sender_address, older_than, state, uid_validity, total_count, processed_count,
-       skipped_count, attempts, finished_at, error_code, created_at
-FROM cleanups WHERE user_id = $1 AND id = $2
+       skipped_count, attempts, finished_at, error_code, created_at,
+       EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id) AS sorted,
+       cardinality(uids) = 0 AS emptied,
+       EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state IN ('moving','moved')) AS can_undo,
+       (SELECT count(*) FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state = 'returned') AS returned
+FROM cleanups WHERE cleanups.user_id = $1 AND cleanups.id = $2
 `
 
 type GetCleanupParams struct {
@@ -393,6 +485,10 @@ type GetCleanupRow struct {
 	FinishedAt     *time.Time
 	ErrorCode      *string
 	CreatedAt      time.Time
+	Sorted         bool
+	Emptied        bool
+	CanUndo        bool
+	Returned       int64
 }
 
 func (q *Queries) GetCleanup(ctx context.Context, arg GetCleanupParams) (GetCleanupRow, error) {
@@ -414,6 +510,10 @@ func (q *Queries) GetCleanup(ctx context.Context, arg GetCleanupParams) (GetClea
 		&i.FinishedAt,
 		&i.ErrorCode,
 		&i.CreatedAt,
+		&i.Sorted,
+		&i.Emptied,
+		&i.CanUndo,
+		&i.Returned,
 	)
 	return i, err
 }
@@ -699,8 +799,12 @@ func (q *Queries) InsertScanMails(ctx context.Context, arg InsertScanMailsParams
 
 const listCleanups = `-- name: ListCleanups :many
 SELECT id, mailbox_id, kind, target_folder, sender_address, older_than, state, uid_validity, total_count, processed_count,
-       skipped_count, attempts, finished_at, error_code, created_at
-FROM cleanups WHERE user_id = $1 AND mailbox_id = $2 AND state <> 'preview'
+       skipped_count, attempts, finished_at, error_code, created_at,
+       EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id) AS sorted,
+       (cardinality(uids) = 0)::boolean AS emptied,
+       EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state IN ('moving','moved')) AS can_undo,
+       (SELECT count(*) FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id AND m.state = 'returned') AS returned
+FROM cleanups WHERE cleanups.user_id = $1 AND cleanups.mailbox_id = $2 AND state <> 'preview'
 ORDER BY created_at DESC, id DESC LIMIT 20
 `
 
@@ -725,6 +829,10 @@ type ListCleanupsRow struct {
 	FinishedAt     *time.Time
 	ErrorCode      *string
 	CreatedAt      time.Time
+	Sorted         bool
+	Emptied        bool
+	CanUndo        bool
+	Returned       int64
 }
 
 func (q *Queries) ListCleanups(ctx context.Context, arg ListCleanupsParams) ([]ListCleanupsRow, error) {
@@ -752,6 +860,10 @@ func (q *Queries) ListCleanups(ctx context.Context, arg ListCleanupsParams) ([]L
 			&i.FinishedAt,
 			&i.ErrorCode,
 			&i.CreatedAt,
+			&i.Sorted,
+			&i.Emptied,
+			&i.CanUndo,
+			&i.Returned,
 		); err != nil {
 			return nil, err
 		}
@@ -955,6 +1067,29 @@ type StopCleanupParams struct {
 
 func (q *Queries) StopCleanup(ctx context.Context, arg StopCleanupParams) (int64, error) {
 	result, err := q.db.Exec(ctx, stopCleanup, arg.Now, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const undoCleanup = `-- name: UndoCleanup :execrows
+UPDATE cleanups SET state = 'running', uids = '{}', processed_count = 0, skipped_count = 0,
+    attempts = 0, lease_expires_at = NULL, next_run_at = $1::timestamptz, finished_at = NULL,
+    error_code = NULL, updated_at = now()
+WHERE cleanups.user_id = $2 AND cleanups.id = $3 AND cleanups.state IN ('stopped','failed','done')
+    AND cleanups.kind = 'archive' AND EXISTS (SELECT FROM archive_sort_mails m
+        WHERE m.cleanup_id = cleanups.id AND m.state IN ('moving','moved'))
+`
+
+type UndoCleanupParams struct {
+	AtTime time.Time
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) UndoCleanup(ctx context.Context, arg UndoCleanupParams) (int64, error) {
+	result, err := q.db.Exec(ctx, undoCleanup, arg.AtTime, arg.UserID, arg.ID)
 	if err != nil {
 		return 0, err
 	}

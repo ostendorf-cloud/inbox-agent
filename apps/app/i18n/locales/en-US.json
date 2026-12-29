@@ -10,6 +10,7 @@
     "skip": "Skip to content"
   },
   "sort": {
+    "back": "{count} message returned to the inbox. | {count} messages returned to the inbox.",
     "title": "Sort existing mail",
     "scope": "Scan only the archive itself. Review the folders before moving mail. Starting another scan replaces the previous undo option.",
     "start": "Scan archive",
