@@ -1,10 +1,10 @@
 # Inbox Agent
 
-The skills apply and are not repeated here.
+The skills apply.
 
 Ask the user by the skill `ask-user`: through the question tool, not as text at the end of a message. A run without a person returns the question and does not guess.
 
-A self-hosted service that shows a mailbox day by day, with summaries and proposals from a model. `CONCEPT.md` says what it does and what it leaves out.
+See `CONCEPT.md` for the scope of this self-hosted mailbox service.
 
 ## Commands
 
@@ -21,11 +21,11 @@ A change to a feature touches each that applies: `api/openapi.yaml`, `internal/`
 ## Constraints
 
 - No body of a mail is stored or logged. No log, metric or error holds an address, subject, summary, folder name, push subscription address or secret.
-- The output of the model is only ever a proposal.
+- Model output is only a proposal.
 - A rule acts alone only once switched on, never by category, never into `\Trash` or `\Junk`. A suggestion becomes a rule only after a click.
 - Every table with `user_id` needs a row-level security policy. Only `web_sessions` and the schema `accounts_go` are global: sign-in reads them first.
 - Call MOVE only when the server has the capability. Without it the library copies and expunges, which can remove other mail.
-- No code path expunges or sends mail through a user’s mailbox. Operator SMTP may send only address verification for deletion, the deletion link and the completion notice. A delete is a `MOVE` to the folder marked `\Trash`, exists only in `cleanups` and never comes from a model or a rule.
+- Never expunge or send through a user’s mailbox. Operator SMTP sends only deletion-related address verification, the deletion link and the completion notice. A delete is a `MOVE` to the folder marked `\Trash`, exists only in `cleanups` and never comes from a model or a rule.
 - `APPEND` only writes a draft after a click. Its recipient and headers come from the server, never from the model.
 
 ## Rules
