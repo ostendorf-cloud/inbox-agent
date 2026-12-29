@@ -132,14 +132,27 @@ func IsUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// Limit slow dials across push and model requests together. Even the smallest
+// default pool (four connections) has room for unrelated transactions.
+var httpSlots = make(chan struct{}, 2)
+
 // DispatchHTTP holds the account lock until the request is written. The provider
 // may still be answering when deletion finishes. Only read queries use this tx.
 func DispatchHTTP(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(context.Context, *sqlcgen.Queries) error) error {
+	select {
+	case httpSlots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
+		<-httpSlots
 		return err
 	}
-	release := sync.OnceFunc(func() { _ = tx.Rollback(context.WithoutCancel(ctx)) })
+	release := sync.OnceFunc(func() {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		<-httpSlots
+	})
 	defer release()
 	if err = setUser(ctx, tx, id); err != nil {
 		return err

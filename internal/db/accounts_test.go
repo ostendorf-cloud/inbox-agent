@@ -440,3 +440,56 @@ func TestValidAddressFollowsTheLibrary(t *testing.T) {
 type systemClock struct{}
 
 func (systemClock) Now() time.Time { return time.Now() }
+
+func TestSlowHTTPLeavesConnectionsForOtherUsers(t *testing.T) {
+	t.Parallel()
+	database, owner := previousRelease(t)
+	alice, bob := seed(t, owner, "alice"), seed(t, owner, "bob")
+	if err := db.Migrate(t.Context(), database.Owner, quiet); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgxpool.ParseConfig(database.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 4
+	app, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	started := make(chan struct{}, 4)
+	for range 4 {
+		wg.Go(func() {
+			err := db.DispatchHTTP(ctx, app, alice.user, func(ctx context.Context, _ *sqlcgen.Queries) error {
+				started <- struct{}{}
+				<-ctx.Done()
+				return ctx.Err()
+			})
+			if !errors.Is(err, context.Canceled) {
+				t.Error(err)
+			}
+		})
+	}
+	for range 2 {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("dispatch did not start")
+		}
+	}
+	select {
+	case <-started:
+		t.Fatal("more than two dispatches hold connections")
+	case <-time.After(150 * time.Millisecond):
+	}
+	other, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	if err := db.InActiveTx(other, app, bob.user, func(*sqlcgen.Queries) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
