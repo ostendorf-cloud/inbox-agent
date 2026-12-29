@@ -354,8 +354,9 @@ func TestServiceRuleRun(t *testing.T) {
 
 func TestServiceRunInterrupted(t *testing.T) {
 	t.Parallel()
-	for _, duplicate := range []bool{false, true} {
-		t.Run(fmt.Sprint(duplicate), func(t *testing.T) {
+	for _, scenario := range []string{"missing", "duplicate", "stop", "both"} {
+		t.Run(scenario, func(t *testing.T) {
+			duplicate := scenario == "duplicate"
 			a := newAutomated(t, options{})
 			e, c := a.e, a.c
 			c.call(http.MethodPatch, "/v1/mailboxes/"+a.box.Id.String(), map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
@@ -375,6 +376,37 @@ func TestServiceRunInterrupted(t *testing.T) {
 			c.runCall(run.Id, "confirm", http.StatusOK)
 			e.mail.DropAfterMove()
 			e.drain()
+			if scenario == "stop" || scenario == "both" {
+				c.runCall(run.Id, "stop", http.StatusOK)
+				var attempted, untouched string
+				for folder := range mails {
+					if e.mail.Count(folder) == 0 {
+						untouched = folder
+					} else {
+						attempted = folder
+					}
+				}
+				if attempted == "" || untouched == "" {
+					t.Fatal("expected one attempted group")
+				}
+				if _, err := e.mail.Append(untouched, raw(mails[untouched]), e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+				want := 1
+				if scenario == "both" {
+					if _, err := e.mail.Append(mailstub.Inbox, raw(mails[attempted]), e.clock.Now()); err != nil {
+						t.Fatal(err)
+					}
+					want = 0
+				}
+				c.runCall(run.Id, "undo", http.StatusOK)
+				e.drain()
+				got := c.runs()[0]
+				if got.UndoneCount != want || got.LostCount != 1-want || e.mail.Count(untouched) != 1 || e.mail.Count(attempted) != 1-want || e.mail.Count(mailstub.Inbox) != 2 {
+					t.Fatalf("unexpected undo %+v", got)
+				}
+				return
+			}
 			other := e.session()
 			if _, err := other.SelectInbox(false); err != nil {
 				t.Fatal(err)

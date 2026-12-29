@@ -37,6 +37,8 @@ type returning struct {
 	// from is the folder the mails went to, nil when they stayed in the inbox.
 	from *string
 	left []back
+	// A service run cannot attribute a copy found in both folders to its MOVE.
+	inbox map[string]bool
 	// done stores a part, renew keeps the lease for the rest.
 	done  func(ids []uuid.UUID) error
 	renew func(left []back) error
@@ -70,6 +72,8 @@ func (r *returning) put(session *mailbox.Session, moved bool) error {
 		switch {
 		case !m.unique:
 			wanted = append(wanted, m.hash)
+		case moved && r.inbox[string(m.hash)] && len(matches[string(m.hash)]) != 0:
+			r.left[i].ambiguous = true
 		case m.ambiguous || claims[string(m.hash)] > 1 || len(matches[string(m.hash)]) > 1:
 			r.left[i].ambiguous = true
 		default:

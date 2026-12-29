@@ -287,7 +287,7 @@ func (w *Worker) storeCounted(ctx context.Context, j job, run sqlcgen.GetRunRow,
 
 // runBatch is one batch of a run that is carried out.
 type runBatch struct {
-	targets map[string][]uint32
+	targets map[string][]int // indexes into change, grouped by destination
 	// states are what the mails become, and uids those that are changed now and that have left the
 	// inbox.
 	states     sqlcgen.SetRunMailsParams
@@ -408,11 +408,14 @@ func (w *Worker) carryOut(ctx context.Context, j job, box sqlcgen.Mailbox, run s
 	}
 }
 
-// carryOutBatch marks a batch as begun, changes the mails and stores what became of them. It returns
-// the state of the run, which the person may have changed meanwhile.
-func (w *Worker) carryOutBatch(ctx context.Context, j job, session *mailbox.Session, run sqlcgen.GetRunRow, b *runBatch, processed int32) (string, error) {
+// changeRunGroup records intent only for the destination about to be changed.
+// A stop after a lost response must leave later groups outside the undo.
+func (w *Worker) changeRunGroup(ctx context.Context, j job, session *mailbox.Session, run sqlcgen.GetRunRow, b *runBatch, folder string, indexes []int) error {
+	var ids []uint32
 	begun := sqlcgen.SetRunMailsParams{UserID: j.userID}
-	for _, i := range b.changingIx {
+	for _, ix := range indexes {
+		ids = append(ids, b.change[ix])
+		i := b.changingIx[ix]
 		begun.Ids = append(begun.Ids, b.states.Ids[i])
 		begun.States = append(begun.States, runChanging)
 		begun.WasUnreads = append(begun.WasUnreads, b.states.WasUnreads[i])
@@ -423,22 +426,31 @@ func (w *Worker) carryOutBatch(ctx context.Context, j job, session *mailbox.Sess
 		}
 		return q.SetRunMails(ctx, begun)
 	}); err != nil {
-		return "", err
+		return err
 	}
-	marks := run.Kind == rules.MarkRead || run.AlsoMarkRead
-	if marks {
-		if err := session.MarkRead(b.change); err != nil {
-			return "", err
+	if run.Kind == rules.MarkRead || run.AlsoMarkRead {
+		if err := session.MarkRead(ids); err != nil {
+			return err
 		}
 	}
-	if b.targets != nil {
-		for folder, ids := range b.targets {
-			if err := session.Move(ids, folder); err != nil {
-				return "", err
-			}
+	if folder != "" {
+		return session.Move(ids, folder)
+	}
+	return nil
+}
+
+// carryOutBatch marks a batch as begun, changes the mails and stores what became of them. It returns
+// the state of the run, which the person may have changed meanwhile.
+func (w *Worker) carryOutBatch(ctx context.Context, j job, session *mailbox.Session, run sqlcgen.GetRunRow, b *runBatch, processed int32) (string, error) {
+	if b.targets == nil {
+		indexes := make([]int, len(b.change))
+		for i := range indexes {
+			indexes[i] = i
 		}
-	} else if run.TargetFolder != nil {
-		if err := session.Move(b.change, *run.TargetFolder); err != nil {
+		b.targets = map[string][]int{deref(run.TargetFolder): indexes}
+	}
+	for folder, indexes := range b.targets {
+		if err := w.changeRunGroup(ctx, j, session, run, b, folder, indexes); err != nil {
 			return "", err
 		}
 	}
@@ -465,7 +477,7 @@ func (w *Worker) carryOutBatch(ctx context.Context, j job, session *mailbox.Sess
 		if err != nil {
 			return err
 		}
-		if marks {
+		if run.Kind == rules.MarkRead || run.AlsoMarkRead {
 			if err := q.SetRunMessagesSeen(ctx, sqlcgen.SetRunMessagesSeenParams{
 				UserID: j.userID, MailboxID: j.mailboxID, UidValidity: run.UidValidity, Uids: changed,
 			}); err != nil {
@@ -542,6 +554,24 @@ func (w *Worker) returnRun(ctx context.Context, j job, box sqlcgen.Mailbox, run 
 			return err
 		}
 		defer session.Close()
+		if run.SortByService {
+			if _, err := session.SelectInbox(true); err != nil {
+				return err
+			}
+			var hashes [][]byte
+			for _, m := range mails {
+				hashes = append(hashes, m.MessageIDHash)
+			}
+			work.inbox = map[string]bool{}
+			if err := session.Find(hashes, func(found []mailbox.Found) error {
+				for _, f := range found {
+					work.inbox[string(f.Hash)] = true
+				}
+				return nil
+			}); err != nil {
+				return err
+			}
+		}
 		var left []back
 		for folder, group := range groups {
 			work.left = group
@@ -642,14 +672,14 @@ func (w *Worker) planRunBatch(ctx context.Context, j job, s *mailbox.Session, ru
 	if err := b.reconcileTargets(s, run, mails, layout); err != nil {
 		return err
 	}
-	b.targets = map[string][]uint32{}
+	b.targets = map[string][]int{}
 	for i, ix := range b.changingIx {
 		m, uid := mails[ix], b.change[i]
 		d, ok := ds[uid]
 		if !ok || d.Folder != deref(m.Target) || d.Create && !m.CreateFolder {
 			return errRunOutdated
 		}
-		b.targets[d.Folder] = append(b.targets[d.Folder], uid)
+		b.targets[d.Folder] = append(b.targets[d.Folder], i)
 	}
 	if err := db.InActiveTx(ctx, w.Pool, j.userID, func(q *sqlcgen.Queries) error {
 		_, e := q.LockRunningRun(ctx, sqlcgen.LockRunningRunParams{UserID: j.userID, ID: j.id})
@@ -657,8 +687,9 @@ func (w *Worker) planRunBatch(ctx context.Context, j job, s *mailbox.Session, ru
 	}); err != nil {
 		return err
 	}
-	for folder, ids := range b.targets {
-		if !ds[ids[0]].Create {
+	for folder, indexes := range b.targets {
+		uid := b.change[indexes[0]]
+		if !ds[uid].Create {
 			continue
 		}
 		archive := deref(box.ArchiveFolder)
@@ -682,7 +713,7 @@ func (w *Worker) planRunBatch(ctx context.Context, j job, s *mailbox.Session, ru
 	return nil
 }
 
-// A batch records intent before the first MOVE. A missing source UID alone
+// A group records intent before MOVE. A missing source UID alone
 // cannot establish which of the destination groups the server processed.
 func (b *runBatch) reconcileTargets(s *mailbox.Session, run sqlcgen.GetRunRow, mails []sqlcgen.NextRunMailsRow, layout services.Layout) error {
 	groups := map[string][]int{}
