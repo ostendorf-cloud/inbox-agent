@@ -815,3 +815,29 @@ func TestObservationRetention(t *testing.T) {
 		t.Fatal("mailbox deletion left service records")
 	}
 }
+
+func TestObserveHeadersReplay(t *testing.T) {
+	t.Parallel()
+	database := dbtest.NewMigrated(t)
+	owner := pool(t, database.Owner)
+	ids := seed(t, owner, "alice")
+	q := sqlcgen.New(owner)
+	page := sqlcgen.ObserveHeadersParams{UserID: ids.user, MailboxID: ids.mailbox, ObservedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	for i := range 5 {
+		hash := make([]byte, 32)
+		hash[0] = byte(i)
+		page.Hashes = append(page.Hashes, hash)
+		page.Senders = append(page.Senders, fmt.Sprintf("sender%d@example.org", i%2))
+		page.Names = append(page.Names, "Example")
+		page.Kinds = append(page.Kinds, "service")
+		page.Keys = append(page.Keys, "domain:example.org")
+	}
+	for range 2 {
+		if err := q.ObserveHeaders(t.Context(), page); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := column(t, owner, "SELECT count(*)::text FROM service_observations o JOIN service_senders s ON o.sender_id=s.id GROUP BY s.service_id"); !slices.Equal(got, []string{"5"}) {
+		t.Fatalf("observations after replay %v", got)
+	}
+}

@@ -21,6 +21,58 @@ func (q *Queries) ExpireServices(ctx context.Context, before time.Time) error {
 	return err
 }
 
+const observeHeaders = `-- name: ObserveHeaders :exec
+WITH headers AS (
+    SELECT unnest($4::text[]) AS sender, unnest($5::bytea[]) AS identity_hash,
+           unnest($6::text[]) AS group_key, unnest($7::text[]) AS display_name,
+           unnest($8::text[]) AS kind
+), groups_added AS (
+    INSERT INTO services (user_id, mailbox_id, group_key, display_name, kind, last_observed_at)
+    SELECT DISTINCT $1::uuid, $2::uuid, h.group_key, h.display_name, h.kind, $3::timestamptz
+    FROM headers h
+    ON CONFLICT (user_id, mailbox_id, group_key)
+    DO UPDATE SET last_observed_at = excluded.last_observed_at, updated_at = now()
+    RETURNING id, group_key
+), senders_added AS (
+    INSERT INTO service_senders (user_id, mailbox_id, service_id, sender, last_observed_at)
+    SELECT DISTINCT $1, $2, g.id, h.sender, $3
+    FROM headers h JOIN groups_added g ON g.group_key = h.group_key
+    ON CONFLICT (user_id, mailbox_id, sender)
+    DO UPDATE SET last_observed_at = excluded.last_observed_at, updated_at = now()
+    RETURNING id, sender
+)
+INSERT INTO service_observations (user_id, mailbox_id, sender_id, message_id_hash, first_observed_at)
+SELECT $1, $2, s.id, h.identity_hash, $3
+FROM headers h JOIN senders_added s ON s.sender = h.sender
+ON CONFLICT (user_id, mailbox_id, message_id_hash) DO NOTHING
+`
+
+type ObserveHeadersParams struct {
+	UserID     uuid.UUID
+	MailboxID  uuid.UUID
+	ObservedAt time.Time
+	Senders    []string
+	Hashes     [][]byte
+	Keys       []string
+	Names      []string
+	Kinds      []string
+}
+
+// Process the entire page before any rule tests a service threshold.
+func (q *Queries) ObserveHeaders(ctx context.Context, arg ObserveHeadersParams) error {
+	_, err := q.db.Exec(ctx, observeHeaders,
+		arg.UserID,
+		arg.MailboxID,
+		arg.ObservedAt,
+		arg.Senders,
+		arg.Hashes,
+		arg.Keys,
+		arg.Names,
+		arg.Kinds,
+	)
+	return err
+}
+
 const observeService = `-- name: ObserveService :execrows
 INSERT INTO service_observations (user_id, mailbox_id, sender_id, message_id_hash, first_observed_at)
 VALUES ($1, $2, $3, $4, $5)

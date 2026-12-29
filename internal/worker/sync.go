@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/push"
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 )
 
 // batch is how many headers are read and stored at a time.
@@ -368,6 +370,31 @@ func (w *Worker) store(ctx context.Context, box sqlcgen.Mailbox, validity int64,
 		returned, err := q.ListReturnedHashes(ctx, sqlcgen.ListReturnedHashesParams{UserID: box.UserID, MailboxID: box.ID, Hashes: hashes})
 		if err != nil {
 			return err
+		}
+		page := sqlcgen.ObserveHeadersParams{UserID: box.UserID, MailboxID: box.ID, ObservedAt: w.Now()}
+		for _, h := range headers {
+			if h.TooLarge || len(h.MessageIDHash) != 32 || slices.Contains(stored, int64(h.UID)) {
+				continue
+			}
+			sender := strings.ToLower(strings.TrimSpace(h.SenderAddress))
+			group, ok := services.Identify(sender)
+			if !ok {
+				continue
+			}
+			kind := "service"
+			if group.Person {
+				kind = "person"
+			}
+			page.Senders = append(page.Senders, sender)
+			page.Hashes = append(page.Hashes, h.MessageIDHash)
+			page.Keys = append(page.Keys, group.Key)
+			page.Names = append(page.Names, group.Name)
+			page.Kinds = append(page.Kinds, kind)
+		}
+		if len(page.Senders) > 0 {
+			if err := q.ObserveHeaders(ctx, page); err != nil {
+				return err
+			}
 		}
 		for _, h := range headers {
 			if slices.Contains(stored, int64(h.UID)) {
