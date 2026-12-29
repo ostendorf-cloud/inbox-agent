@@ -12,6 +12,7 @@ sql:
         package: sqlcgen
         out: internal/db/sqlcgen
         sql_package: pgx/v5
+        omit_sqlc_version: true
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         overrides:

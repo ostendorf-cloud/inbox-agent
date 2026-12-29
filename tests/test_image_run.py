@@ -2,6 +2,7 @@
 """Tests of the image run check, with the container engine replaced."""
 
 import fcntl
+import io
 import os
 import subprocess
 import sys
@@ -31,7 +32,7 @@ GOOD_ANSWERS = {
 
 
 class EngineTest(unittest.TestCase):
-    def test_docker_gets_no_podman_flag(self):
+    def test_docker_gets_no_podman_flag(self) -> None:
         command = image_run.hardened_run_command("docker", "c", "img")
         self.assertNotIn("--read-only-tmpfs=false", command)
         self.assertIn("--read-only", command)
@@ -57,10 +58,91 @@ class RunCommandTest(unittest.TestCase):
         self.assertIn("127.0.0.1::9090", command)
         self.assertEqual(command[-2:], ["img", "migrate"])
 
-    def test_the_database_is_the_one_of_compose(self) -> None:
-        compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
-        self.assertIn(image_run.DATABASE_IMAGE.removeprefix("docker.io/library/"), compose)
-        self.assertEqual(image_run.database_command("podman")[-1], image_run.DATABASE_IMAGE)
+    def test_bad_compose_runs_nothing(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "compose.yaml"
+            for content in (
+                None,
+                "services:",
+                "services:\n  postgres:\n    image: bad",
+                "services:\nservices:",
+            ):
+                if content:
+                    path.write_text(content, encoding="utf-8")
+                with (
+                    patch("image_run.subprocess.run") as run,
+                    patch("sys.stderr", new_callable=io.StringIO) as stderr,
+                ):
+                    self.assertEqual(image_run.main(["docker compose"], path), 1)
+                    run.assert_not_called()
+                    self.assertEqual(len(stderr.getvalue().splitlines()), 1)
+                    self.assertIn(str(path), stderr.getvalue())
+
+    def test_database_follows_compose(self) -> None:
+        root = ROOT / "compose.yaml"
+        # Read the real pin independently of the script under test.
+        real = (
+            root.read_text(encoding="utf-8")
+            .split("\n  postgres:\n", 1)[1]
+            .split("image:", 1)[1]
+            .split()[0]
+        )
+        with TemporaryDirectory() as directory:
+            fixture = Path(directory) / "compose.yaml"
+            for engine in ("docker", "podman"):
+                previous = None
+                for pin in (
+                    real,
+                    "postgres:one@sha256:" + "1" * 64,
+                    "postgres:two@sha256:" + "2" * 64,
+                ):
+                    path = root if pin == real else fixture
+                    if path == fixture:
+                        path.write_text(
+                            f"services:\n  api:\n    image: other\n  postgres:\n    image: {pin}\n",
+                            encoding="utf-8",
+                        )
+                    source = "docker.io/library/" + pin
+                    # Stop at migration failure after recording the database run.
+                    with (
+                        patch.object(
+                            image_run, "inspect_json", return_value={"Config": GOOD_CONFIG}
+                        ),
+                        patch.object(image_run, "run") as run,
+                    ):
+                        run.return_value.stdout = "1"
+                        self.assertEqual(image_run.main([engine + " compose"], path), 1)
+                    commands = [item.args[0] for item in run.call_args_list]
+                    init = ROOT / "build" / "postgres"
+                    self.assertIn(
+                        [
+                            engine,
+                            "run",
+                            "--detach",
+                            "--name",
+                            "inbox-agent-check-postgres",
+                            "--network",
+                            "inbox-agent-check",
+                            "--env",
+                            "POSTGRES_USER=postgres",
+                            "--env",
+                            "POSTGRES_PASSWORD=postgres",
+                            "--env",
+                            "POSTGRES_DB=inbox_agent",
+                            "--volume",
+                            f"{init}/roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro,z",
+                            "--volume",
+                            f"{init}/owner.sql:/docker-entrypoint-initdb.d/20-owner.sql:ro,z",
+                            source,
+                        ],
+                        commands,
+                    )
+                    normalized = [
+                        [arg if arg != source else "PIN" for arg in command] for command in commands
+                    ]
+                    if previous is not None:
+                        self.assertEqual(normalized, previous)
+                    previous = normalized
 
 
 class ImageFindingsTest(unittest.TestCase):

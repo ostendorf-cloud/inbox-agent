@@ -61,6 +61,12 @@ class Affected(unittest.TestCase):
 
 
 class CheckJobs(unittest.TestCase):
+    def test_compose_images_triggers_both_consumers(self) -> None:
+        checks = affected_checks.load_map(ROOT)
+        jobs = affected_checks.affected(checks, ["scripts/compose_images.py"])
+        for job in ("chart-install", "image-run"):
+            self.assertIn(job, jobs)
+
     def test_shared_locale_checker_triggers_its_consumers(self) -> None:
         checks = affected_checks.load_map(ROOT)
         jobs = affected_checks.affected(checks, ["apps/app/scripts/i18n-check-lib.ts"])

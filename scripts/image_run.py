@@ -33,6 +33,8 @@ from collections.abc import Callable, Mapping, Sequence
 from http.client import HTTPException
 from pathlib import Path
 
+from compose_images import COMPOSE, postgres_image
+
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = "inbox-agent"
 IMAGE = f"localhost/{PROGRAM}-api:check"
@@ -49,11 +51,6 @@ REQUIRED_LABELS = (
 HEALTH_WAIT_SECONDS = 20
 NETWORK = f"{PROGRAM}-check"
 DATABASE = f"{PROGRAM}-check-postgres"
-# The image of compose.yaml.
-DATABASE_IMAGE = (
-    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
-)
 # The two roles and the owner of the database, the files that compose.yaml runs too.
 INIT_FILES = {"roles.sql": "10-roles.sql", "owner.sql": "20-owner.sql"}
 # The settings the server needs to start. The values are made up: the check signs nobody in.
@@ -107,7 +104,7 @@ def hardened_run_command(
     return [*command, image, *arguments]
 
 
-def database_command(engine: str) -> list[str]:
+def database_command(engine: str, database: str) -> list[str]:
     command = [
         engine, "run", "--detach", "--name", DATABASE, "--network", NETWORK,
         "--env", "POSTGRES_USER=postgres", "--env", "POSTGRES_PASSWORD=postgres",
@@ -116,7 +113,7 @@ def database_command(engine: str) -> list[str]:
     for source, target in INIT_FILES.items():
         path = ROOT / "build" / "postgres" / source
         command += ["--volume", f"{path}:/docker-entrypoint-initdb.d/{target}:ro,z"]
-    return [*command, DATABASE_IMAGE]
+    return [*command, database]
 
 
 def image_findings(config: Mapping[str, object]) -> list[str]:
@@ -334,7 +331,7 @@ def check_published(engine: str, container: str) -> list[str]:
     )
 
 
-def check_image(engine: str, image: str) -> list[str]:
+def check_image(engine: str, image: str, database: str) -> list[str]:
     """Runs the image against a database of its own."""
     findings = image_findings(_config(inspect_json(engine, "image", image)))
     shell = run(
@@ -352,7 +349,7 @@ def check_image(engine: str, image: str) -> list[str]:
         run(command, check=False)
     try:
         run([engine, "network", "create", NETWORK])
-        run(database_command(engine))
+        run(database_command(engine, database))
         # The migration waits for the database itself.
         run(hardened_run_command(engine, migration, image, ["migrate"]))
         if run([engine, "wait", migration]).stdout.strip() != "0":
@@ -373,16 +370,18 @@ def _config(inspected: Mapping[str, object]) -> Mapping[str, object]:
     return config if isinstance(config, dict) else {}
 
 
-def main(argv: Sequence[str]) -> int:
+def main(argv: Sequence[str], compose: Path = COMPOSE) -> int:
     if len(argv) != 1:
         print("usage: image_run.py <compose command>", file=sys.stderr)
         return 2
     engine = engine_of(argv[0])
     try:
+        # Validate the Compose pin before even building the API.
+        database = postgres_image(compose)
         run(build_command(engine))
-        findings = check_image(engine, IMAGE)
+        findings = check_image(engine, IMAGE, database)
         check_stack(argv[0])
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         print(f"image run: {error}", file=sys.stderr)
         return 1
     for finding in findings:
