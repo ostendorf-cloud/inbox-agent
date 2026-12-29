@@ -14,6 +14,7 @@ test('settings preserve a draft and follow a card link across reloads', async ({
   const zone = page.getByRole('combobox', { name: 'Time zone' })
   await zone.selectOption('America/New_York')
   await tabs.last().click()
+  await expect(tabs.last()).toHaveAttribute('aria-current', 'page')
   await page.goBack()
   await expect(zone).toHaveValue('America/New_York')
   await page.goto('/en-US/settings?tab=ai#time-zone')
