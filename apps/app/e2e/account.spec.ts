@@ -71,6 +71,7 @@ test.describe('signed in', () => {
     await connect.getByLabel('Password', { exact: true }).fill('secret')
     await expectAccessible(page)
     await connect.getByRole('button', { name: 'Connect mailbox' }).click()
+    await expect(connect).toHaveCount(0)
     await expect(page.getByRole('heading', { name })).toBeVisible()
     for (const action of ['Choose folders', 'Replies', 'Change password', 'Remove mailbox']) {
       const button = page.getByRole('button', { name: action + ' ' + name })
@@ -81,7 +82,7 @@ test.describe('signed in', () => {
       await expect(dialog).toContainText(name)
       expect.soft(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth), action).toBe(0)
       await page.keyboard.press('Escape')
-      await expect(dialog).toBeHidden()
+      await expect(dialog).toHaveCount(0)
     }
     await expectNoSidewaysScroll(page)
   })
