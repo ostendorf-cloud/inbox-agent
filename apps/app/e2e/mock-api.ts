@@ -153,6 +153,13 @@ createServer(async (request, response) => {
       if (message.state === 'summarized') message.summary = 'Confirm your workshop seat.'
       publish('messages')
     }
+    if (action === 'switch-account') {
+      state.me = { ...state.me, id: id(3), name: 'Sam Example', email: 'sam@example.com' }
+      state.messages = []
+    }
+    if (action === 'disconnect') {
+      for (const stream of streams) stream.end()
+    }
     if (action === 'empty') state = { ...state, mailboxes: [], messages: [] }
     if (action === 'sign-in-failed') {
       state.mailboxes[0]!.state = 'sign_in_failed'

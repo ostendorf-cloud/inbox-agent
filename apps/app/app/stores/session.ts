@@ -14,11 +14,21 @@ export const useSessionStore = defineStore('session', () => {
 
   async function read(): Promise<Me | null> {
     const { $api } = useNuxtApp()
+    const before = me.value?.id
     try {
       const { data } = await $api.GET('/v1/me')
+      if (before !== me.value?.id) return me.value
+      if (before && data?.id !== before) {
+        // A different tab changed the cookies. Drop open dialogs and local page state too.
+        await expire()
+        location.reload()
+        return null
+      }
       me.value = data ?? null
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) throw error
+      // The client handles expiry for an open session. A fresh page has no person yet.
+      if (!before) await endSubscription()
       me.value = null
     }
     loaded.value = true
@@ -56,20 +66,6 @@ export const useSessionStore = defineStore('session', () => {
     loaded.value = false
   }
 
-  /**
-   * Asks the API again. When the person is another one or gone, the data of the one before goes, and
-   * so do the notifications of this browser.
-   */
-  async function refresh(): Promise<Me | null> {
-    const before = me.value?.id
-    const next = await read()
-    if (before && next?.id !== before) {
-      clearCache()
-      await endSubscription()
-    }
-    return next
-  }
-
   /** The API said that the session is over. */
   async function expire() {
     clear()
@@ -89,5 +85,5 @@ export const useSessionStore = defineStore('session', () => {
     clear()
   }
 
-  return { me, load, set, clear, forget, refresh, expire, signOut }
+  return { me, load, set, clear, forget, refresh: read, expire, signOut }
 })

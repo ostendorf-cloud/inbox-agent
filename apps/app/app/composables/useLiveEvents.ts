@@ -21,7 +21,6 @@ const collectFor = 1000
  * stream has no replay.
  */
 export function useLiveEvents() {
-  const { $api } = useNuxtApp()
   const session = useSessionStore()
   const cache = useQueryCache()
   let stream: EventSource | null = null
@@ -29,6 +28,7 @@ export function useLiveEvents() {
   let flush: ReturnType<typeof setTimeout> | undefined
   const waiting = new Set<StreamEvent>()
   let lost = false
+  let generation = 0
 
   function refresh(event: StreamEvent) {
     waiting.add(event)
@@ -42,9 +42,28 @@ export function useLiveEvents() {
   }
 
   function close() {
+    generation++
+    clearTimeout(flush)
+    flush = undefined
+    waiting.clear()
     clearTimeout(retry)
     stream?.close()
     stream = null
+  }
+
+  // Every reconnect needs a fresh identity check, including those EventSource would
+  // otherwise attempt on its own. Never reopen after the layout or session went away.
+  async function resume() {
+    close()
+    lost = true
+    if (document.hidden || !session.me) return
+    const current = generation
+    try {
+      const person = await session.refresh()
+      if (current === generation && person) open()
+    } catch {
+      if (current === generation) retry = setTimeout(resume, retryAfter)
+    }
   }
 
   function open() {
@@ -62,22 +81,14 @@ export function useLiveEvents() {
       lost = false
     }
     stream.onerror = () => {
-      lost = true
-      // The browser reconnects by itself, except after an answer that is not a stream.
-      if (stream?.readyState !== EventSource.CLOSED) return
-      retry = setTimeout(() => {
-        // Ask once, so that an ended session leads to the sign-in page.
-        $api
-          .GET('/v1/me')
-          .catch(() => undefined)
-          .finally(() => {
-            if (session.me) open()
-          })
-      }, retryAfter)
+      close()
+      retry = setTimeout(resume, retryAfter)
     }
   }
 
   onMounted(() => {
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('focus', resume)
     watch(
       () => session.me?.id,
       (id) => (id ? open() : close()),
@@ -85,7 +96,8 @@ export function useLiveEvents() {
     )
   })
   onUnmounted(() => {
+    document.removeEventListener('visibilitychange', resume)
+    window.removeEventListener('focus', resume)
     close()
-    clearTimeout(flush)
   })
 }

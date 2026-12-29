@@ -144,3 +144,32 @@ test('without a key there is no card and no switch', async ({ page, request }) =
   await expect(page.getByRole('dialog', { name: 'New rule' }).getByLabel('Then')).toBeVisible()
   await expect(page.getByRole('switch')).toHaveCount(0)
 })
+
+test.describe('a subscription saved before the app opens', () => {
+  test.use({ allowStatuses: [401, 503] })
+
+  test('a failed session check keeps it until expiry is confirmed', async ({ context, page }) => {
+    await page.goto('/en-US/settings')
+    const toggle = page.getByRole('switch', { name: 'Notifications in this browser' })
+    await toggle.click()
+    await expect(toggle).toBeChecked()
+    await context.clearCookies()
+    await page.route(
+      '**/v1/me',
+      (route) =>
+        route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          json: { title: 'unavailable', status: 503, code: 'unavailable' },
+        }),
+      { times: 1 },
+    )
+    const failed = page.waitForResponse((response) => response.status() === 503)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await failed
+    expect(await subscribed(page)).not.toBeNull()
+    await page.reload()
+    await expect(page).toHaveURL(/sign-in/)
+    await expect.poll(() => subscribed(page)).toBeNull()
+  })
+})
