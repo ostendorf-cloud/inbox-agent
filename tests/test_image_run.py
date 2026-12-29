@@ -242,6 +242,18 @@ class StackTest(unittest.TestCase):
                     self.assertGreater(invocation.kwargs["timeout"], 0)
                     self.assertEqual(invocation.kwargs["env"]["COMPOSE_PROJECT_NAME"], project)
                 ready.assert_called_once()
+                self.assertEqual(
+                    calls[-2].args[0],
+                    [
+                        "pnpm",
+                        "--filter",
+                        "@inbox-agent/app",
+                        "exec",
+                        "playwright",
+                        "test",
+                        "--config=playwright.image.ts",
+                    ],
+                )
                 guide = "01.getting-started/1.run-inbox-agent.md"
                 for path in ("README.md", f"docs/{guide}", f"docs/de/{guide}"):
                     lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
@@ -284,10 +296,20 @@ else:
         for reason, results in (
             ("startup timed out", [subprocess.TimeoutExpired([], 900)]),
             ("startup failed", [subprocess.CompletedProcess([], 1, b"private")]),
+            (
+                "browser failed",
+                [
+                    ok,
+                    migration,
+                    subprocess.CompletedProcess([], 0, b"0"),
+                    subprocess.CompletedProcess([], 1, b"private"),
+                ],
+            ),
             ("migration failed", [ok, migration, subprocess.CompletedProcess([], 0, b"1")]),
         ):
             with (
                 self.subTest(reason),
+                patch("image_run.wait_stack"),
                 patch("image_run.run_stack_command", side_effect=[*results, ok]) as run,
             ):
                 with self.assertRaisesRegex(RuntimeError, reason) as error:

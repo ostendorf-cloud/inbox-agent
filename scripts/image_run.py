@@ -301,6 +301,19 @@ def check_stack(compose: str) -> None:
         if execute([engine, "wait", migration], "migration", 60) != "0":
             raise RuntimeError("Compose migration failed")
         wait_stack(fetch, time.monotonic, time.sleep)
+        execute(
+            [
+                "pnpm",
+                "--filter",
+                "@inbox-agent/app",
+                "exec",
+                "playwright",
+                "test",
+                "--config=playwright.image.ts",
+            ],
+            "browser",
+            180,
+        )
     finally:
         execute(compose_command(compose, "down", "--volumes"), "cleanup", 90)
 
