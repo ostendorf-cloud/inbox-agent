@@ -20,5 +20,5 @@ Inbox Agent liest deine Postfächer per IMAP und zeigt jeden Tag sortiert: was d
 ## Grenzen
 
 - Es ist kein Mailprogramm. Du kannst nicht verschicken, suchen oder Ordner durchsehen. Die einzige Mail, die du schreiben kannst, ist ein Entwurf für eine Antwort.
-- Es verschickt nie eine Mail. Gelöscht wird nur, wenn du ein Aufräumen bestätigst, und dann wandern die Mails in den Papierkorb deines Postfachs.
+- Es verschickt keine Mail aus deinem Postfach. Der Betreiber kann E-Mails zur Kontolöschung einschalten. Gelöscht wird nur, wenn du ein Aufräumen bestätigst, und dann wandern die Mails in den Papierkorb deines Postfachs.
 - Was aus einer Mail abgeleitet wurde, bleibt 90 Tage. Ältere Tage sind leer.
