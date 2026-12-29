@@ -45,6 +45,10 @@ type Options struct {
 	NoDrafts bool
 	// NoArchive marks no folder as the archive.
 	NoArchive bool
+	// DotNamespace places the archive below INBOX with a dot delimiter.
+	DotNamespace bool
+	// FlatArchive advertises that the archive cannot contain child folders.
+	FlatArchive bool
 	// Junk adds a folder that is marked for junk.
 	Junk bool
 	// Addr is where the server listens, 127.0.0.1:0 when empty.
@@ -221,6 +225,9 @@ func Start(o Options) (*Server, error) {
 	s := &Server{CA: ca, TLSCertificate: cert, user: imapmemserver.NewUser(o.Username, o.Password), options: o}
 	s.password.Store(o.Password)
 	folders := []string{Inbox, Archive, Invoices}
+	if o.DotNamespace {
+		folders[1] = "INBOX.Archive"
+	}
 	if !o.NoTrash {
 		folders = append(folders, Trash)
 	}
@@ -431,11 +438,17 @@ func (s *session) List(w *imapserver.ListWriter, _ string, patterns []string, _ 
 	defer s.stub.mu.Unlock()
 	for _, name := range s.stub.folders {
 		data := &imap.ListData{Mailbox: name, Delim: '/'}
+		if s.stub.options.DotNamespace {
+			data.Delim = '.'
+		}
 		switch {
 		case slices.Contains(s.stub.junk, name):
 			data.Attrs = []imap.MailboxAttr{imap.MailboxAttrJunk}
-		case name == Archive && !s.stub.options.NoArchive:
+		case (name == Archive || name == "INBOX.Archive") && !s.stub.options.NoArchive:
 			data.Attrs = []imap.MailboxAttr{imap.MailboxAttrArchive}
+			if s.stub.options.FlatArchive {
+				data.Attrs = append(data.Attrs, imap.MailboxAttrNoInferiors)
+			}
 		case name == Trash:
 			data.Attrs = []imap.MailboxAttr{imap.MailboxAttrTrash}
 		case name == Drafts:
@@ -446,4 +459,12 @@ func (s *session) List(w *imapserver.ListWriter, _ string, patterns []string, _ 
 		}
 	}
 	return nil
+}
+
+// Namespace advertises the same personal hierarchy as LIST.
+func (s *session) Namespace() (*imap.NamespaceData, error) {
+	if s.stub.options.DotNamespace {
+		return &imap.NamespaceData{Personal: []imap.NamespaceDescriptor{{Prefix: "INBOX.", Delim: '.'}}}, nil
+	}
+	return s.UserSession.Namespace()
 }

@@ -1049,3 +1049,38 @@ func TestServiceSplitJoin(t *testing.T) {
 		t.Fatal("join lost observations")
 	}
 }
+
+func TestArchiveHierarchies(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		options   mailstub.Options
+		supported bool
+	}{
+		{"flat", mailstub.Options{FlatArchive: true}, false}, {"dot", mailstub.Options{DotNamespace: true}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, options{mail: tc.options})
+			c := e.signIn(ada)
+			e.old("news@linkedin.com", 5, 0)
+			box := c.connectMailbox()
+			e.drain()
+			path := "/v1/mailboxes/" + box.Id.String()
+			if !tc.supported {
+				c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusConflict, nil)
+				return
+			}
+			c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+			m := c.messages()["Private subject 0"]
+			const target = "INBOX.Archive.LinkedIn"
+			if m.Done == nil || m.Done.Folder != target {
+				t.Fatalf("wrong dot preview %+v", m.Done)
+			}
+			c.call(http.MethodPost, "/v1/messages/"+m.Id.String()+"/actions", map[string]any{"kind": "archive", "expected_archive": gen.ExpectedArchive{Folder: target, Create: true}}, http.StatusCreated, nil)
+			e.drain()
+			if e.mail.Count(target) != 1 {
+				t.Fatal("missing nested archive folder")
+			}
+		})
+	}
+}
