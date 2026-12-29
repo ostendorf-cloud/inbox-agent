@@ -647,3 +647,32 @@ func TestDeletionDeliveryFailure(t *testing.T) {
 		t.Fatal("unexpected deletion")
 	}
 }
+
+func TestVerifiedDeletionConfirmedConcurrently(t *testing.T) {
+	t.Parallel()
+	var messages capturedMail
+	e := newEnv(t, options{delivery: &accounts.MailConfig{Mail: &messages, Submit: func(work func(context.Context)) bool { work(t.Context()); return true }}})
+	c := e.signIn(ada)
+	if _, err := e.admin.Exec(t.Context(), "UPDATE accounts_go.accounts SET email_verified_at=now() WHERE email=$1", ada); err != nil {
+		t.Fatal(err)
+	}
+	c.requestDeletion()
+	if len(messages) != 1 || messages[0].Purpose != accounts.DeletionConfirmation {
+		t.Fatal("expected just the deletion link")
+	}
+	link := map[string]string{"token": messages[0].Token}
+	results := make(chan int, 2)
+	for range 2 {
+		go func() { results <- e.newBrowser().request("POST", "/auth/v1/account-deletions/confirm", link).Code }()
+	}
+	a, b := <-results, <-results
+	if min(a, b) != http.StatusAccepted || max(a, b) != http.StatusBadRequest {
+		t.Fatalf("confirmation statuses %d and %d", a, b)
+	}
+	if err := e.auth.Clean(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 2 || messages[1].Purpose != accounts.DeletionCompleted {
+		t.Fatal("expected one notice")
+	}
+}
