@@ -506,3 +506,11 @@ for (const resume of ['tab', 'stream']) {
     await expect(previous).toHaveCount(0)
   })
 }
+
+test('the model link on the day opens the AI tab', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/no-model`)
+  await page.goto('/en-US')
+  await page.getByRole('link', { name: /Check model availability/ }).click()
+  await expect(page).toHaveURL('/en-US/settings?tab=ai')
+  await expect(page.getByRole('combobox', { name: 'Protocol', exact: true })).toBeVisible()
+})

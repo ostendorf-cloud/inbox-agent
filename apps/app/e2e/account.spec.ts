@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { apiOrigin, expect, expectAccessible, provider, signIn, test } from './fixtures.ts'
+import {
+  apiOrigin,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  provider,
+  signIn,
+  test,
+} from './fixtures.ts'
 
 test.describe('signed in', () => {
   test.beforeEach(async ({ context }) => {
@@ -168,4 +176,23 @@ test('the sign-in logo loads in both color modes', async ({ page }) => {
       .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0)
   }
+})
+
+test('the phone menu keeps the language after a reload', async ({ page, context, request }) => {
+  await signIn(context)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/en-US/settings')
+  await page.getByRole('button', { name: 'Toggle the sidebar' }).first().click()
+  await page.getByRole('button', { name: /Open your menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Language' }).click()
+  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+  await expect(page).toHaveURL('/de-DE/settings')
+  await expect
+    .poll(async () =>
+      (await (await request.get(apiOrigin + '/__mock/calls')).json()).map((c: { body: unknown }) => c.body),
+    )
+    .toEqual([{ locale: 'de-DE' }])
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen')
+  await expectNoSidewaysScroll(page)
 })
