@@ -2,6 +2,8 @@
 
 ## Set up
 
+Install [mise](https://mise.jdx.dev), trust the checkout and activate mise in your shell. Install Task with `mise install task` before the first setup.
+
 ```sh
 task setup
 ```

@@ -11,11 +11,14 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/dbtest"
 )
@@ -187,4 +190,39 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.w.Write(p)
+}
+
+func TestDocumentedCommands(t *testing.T) {
+	t.Parallel()
+	_, choices, ok := strings.Cut(usage, "<")
+	if !ok || choices == ">" {
+		t.Fatal("no commands in usage")
+	}
+	want := strings.Split(strings.TrimSuffix(choices, ">"), "|")
+	for _, locale := range []string{"en", "de"} {
+		t.Run(locale, func(t *testing.T) {
+			t.Parallel()
+			root := "../../docs"
+			if locale == "de" {
+				root = filepath.Join(root, locale)
+			}
+			page, err := os.ReadFile(filepath.Join(root, "04.reference", "2.commands.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for line := range strings.SplitSeq(string(page), "\n") {
+				if !strings.HasPrefix(line, "| `") {
+					continue
+				}
+				cell, _, _ := strings.Cut(line[2:], " |")
+				for item := range strings.SplitSeq(cell, ", ") {
+					got = append(got, strings.TrimPrefix(strings.Trim(item, "`"), program+" "))
+				}
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("commands (-usage +reference):\n%s", diff)
+			}
+		})
+	}
 }

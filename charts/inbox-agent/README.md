@@ -258,7 +258,7 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyMetricsFrom | list | `[]` | Peers that may reach the metrics port of the API, in the form of `NetworkPolicy` `from` entries. Empty creates no rule for the port, so no source may reach it. |
 | networkPolicyOidcTo | list | `[]` | Peers of the sign-in provider on the port of `api.oidcIssuer`. Empty allows every destination. |
 | networkPolicyOwnAiPort | int | `443` | TCP port for those peers. |
-| networkPolicyOwnAiTo | list | `[]` | Additional peers for personal HTTPS providers. Empty adds no egress rule. |
+| networkPolicyOwnAiTo | list | `[]` | Additional peers for personal HTTPS providers when `api.aiAllowOwn` is true. Empty adds no egress rule. |
 | networkPolicyPushTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","224.0.0.0/4"]}},{"ipBlock":{"cidr":"2000::/3"}}]` | Peers of the egress rule to the push services of the browser vendors, port 443. The rule exists only with `api.vapidPrivateKeySecretName`. The default is every public address. |
 | networkPolicySmtpTo | list | `[]` | Peers of the SMTP server. The rule exists only with api.smtpHost. Empty allows every destination on api.smtpPort. |
 | operator.city | string | `""` | City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |

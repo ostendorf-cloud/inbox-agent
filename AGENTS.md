@@ -11,7 +11,7 @@ See `CONCEPT.md` for the scope of this self-hosted mailbox service.
 - `task setup`: install the pinned tools and enable the git hooks.
 - `task check`: every check, in parallel. `task --list` names them, one `check:<name>` each.
 - `task dev`, `task up`: run it locally, see `docs/01.getting-started`.
-- `task generate`: the Go server code, the queries and the TypeScript client.
+- `task generate`: the Go server code, the queries, the chart README and the TypeScript client.
 - `task model-check`: ask a configured model about invented mails. Not part of `check`.
 
 ## Components

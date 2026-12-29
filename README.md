@@ -26,7 +26,7 @@
 
 ## ✨ What it is
 
-Inbox Agent is a self-hosted service for people with a full inbox. It reads your mailboxes by IMAP and shows each day sorted: what needs you, what is good to know, what is advertising and what programs sent. A model of your choice writes a short summary of each mail and may propose to archive it, move it or mark it as read. Rules you write do the same by fixed conditions, without asking the model. A rule can also notify you by web push when a mail arrives. On request it proposes a reply, which you edit and save as a draft in your mailbox. A rule that you switch on does this for new mail without a click, and you can undo it. Everything else happens after your click. For a full inbox it lists who fills it, and archives, moves or deletes all mail of a sender after you have seen the number.
+Inbox Agent is a self-hosted service for people with a full inbox. It reads your mailboxes by IMAP and shows each day sorted: what needs you, what is good to know, what is advertising and what programs sent. Once you enable processing, your model summarizes individual messages outside mailing lists and may propose to archive them, move them or mark them as read. Rules you write do the same by fixed conditions, without asking the model. A rule can also notify you by web push when a mail arrives. A rule you switch on can archive, move or mark new mail as read automatically. You can undo these actions. On request the model proposes a reply. You edit it and choose whether to save it as a draft. Everything else happens after your click. For a full inbox it lists who fills it, and archives, moves or deletes all mail of a sender after you have seen the number.
 
 It is not a mail client, and a mail client is the better tool to read, search and send. The only thing Inbox Agent writes is a draft of a reply. It keeps no copy of your mail and never sends from your mailbox. The operator can enable account deletion messages through a separate SMTP server. It deletes only when you confirm a cleanup, by moving the mails to your trash.
 
@@ -65,7 +65,7 @@ The [documentation](docs/index.md) covers the first run, mailboxes, models, sett
 
 ## 🛠️ Development
 
-Install [mise](https://mise.jdx.dev). Run `task setup` once, then `task check` before every push. CONTRIBUTING.md has the rest.
+See [Contributing](CONTRIBUTING.md) for setup, development and checks.
 
 ## 📄 License
 

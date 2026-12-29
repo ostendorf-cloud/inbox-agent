@@ -60,7 +60,7 @@ networkPolicySmtpTo: []
 networkPolicyOidcTo: []
 # -- Peers of the model on the port of `api.aiBaseUrl`. Used only with that address. Empty allows every destination.
 networkPolicyAiTo: []
-# -- Additional peers for personal HTTPS providers. Empty adds no egress rule.
+# -- Additional peers for personal HTTPS providers when `api.aiAllowOwn` is true. Empty adds no egress rule.
 networkPolicyOwnAiTo: []
 # -- TCP port for those peers.
 networkPolicyOwnAiPort: 443

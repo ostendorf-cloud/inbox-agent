@@ -4,7 +4,7 @@ description: Dein Postfach als eine Seite pro Tag, mit Zusammenfassungen und Vor
 icon: lucide:house
 ---
 
-Inbox Agent liest deine Postfächer per IMAP und zeigt jeden Tag sortiert: was dich braucht, was gut zu wissen ist, was Werbung ist und was Programme geschickt haben. Ein Modell fasst jede Mail kurz zusammen und darf eine Aktion vorschlagen. Auf Wunsch schlägt es eine Antwort vor, die du bearbeitest und als Entwurf in deinem Postfach speicherst. Mail ändert sich erst nach deinem Klick oder durch eine Regel, die du eingeschaltet hast.
+Inbox Agent liest deine Postfächer per IMAP und zeigt jeden Tag sortiert: was dich braucht, was gut zu wissen ist, was Werbung ist und was Programme geschickt haben. Wenn du die Verarbeitung einschaltest, fasst ein Modell einzelne Mails außerhalb von Mailinglisten zusammen und darf eine Aktion vorschlagen. Auf Wunsch schlägt es eine Antwort vor, die du bearbeitest und als Entwurf in deinem Postfach speicherst. Mail ändert sich erst nach deinem Klick oder durch eine Regel, die du eingeschaltet hast.
 
 - [Inbox Agent starten](/getting-started/run-inbox-agent), auf deinem Rechner mit Compose.
 - [Mit Helm installieren](/getting-started/install-with-helm), in einem Kubernetes-Cluster.

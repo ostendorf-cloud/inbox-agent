@@ -66,11 +66,31 @@ paths:
     get:
       tags: [me]
       operationId: getModel
-      summary: Read the model and approval for this session
-      description: Read the model and approval for this session for the signed-in person.
+      summary: Read the current model and account approval
+      description: Returns the account’s current selection and approval across sessions. A personal model takes priority.
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": false,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "model.example.com",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              }
+            }
+            ```
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ModelState" }
@@ -78,18 +98,49 @@ paths:
     put:
       tags: [me]
       operationId: saveModel
-      summary: Save a personal model without enabling it
-      description: Save a personal model without enabling it for the signed-in person.
+      summary: Save a personal model
+      description: Changing the selection clears approval. Updating only its key preserves approval.
       security:
         - session: []
       requestBody:
+        description: |
+          Personal endpoint and credentials. Set retain to true only to reuse the existing key for the same protocol and endpoint.
+
+          ```json
+          {
+            "protocol": "openai",
+            "endpoint": "https://model.example.com/v1",
+            "name": "sample",
+            "retain": true
+          }
+          ```
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ModelEntry" }
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": false,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "model.example.com",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              }
+            }
+            ```
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ModelState" }
@@ -98,7 +149,7 @@ paths:
       tags: [me]
       operationId: removeModel
       summary: Clear the personal model, key and approval
-      description: Clear the personal model, key and approval for the signed-in person.
+      description: Removes personal credentials and clears approval even when a shared model is available.
       security:
         - session: []
       responses:
@@ -106,6 +157,7 @@ paths:
           description: The current settings without credentials.
           content:
             application/json:
+              example: { allowOwn: true, enabled: false, exhausted: false }
               schema: { $ref: "#/components/schemas/ModelState" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/me/model/test:
@@ -113,17 +165,40 @@ paths:
       tags: [me]
       operationId: testModel
       summary: Test a selection or draft with invented data and possible charges
-      description: Test a selection or draft with invented data and possible charges for the signed-in person.
+      description: Uses invented mail without approving the model. The provider may charge for the request. Each instance allows ten tests per person in ten minutes, then returns 429.
       security:
         - session: []
       requestBody:
+        description: Supply either a draft entry or the current effective selection ID.
         required: true
         content:
           application/json:
+            example: { selection: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
             schema: { $ref: "#/components/schemas/ModelTest" }
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": false,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "model.example.com",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              },
+              "diagnostic": "success"
+            }
+            ```
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ModelState" }
@@ -133,17 +208,39 @@ paths:
       tags: [me]
       operationId: approveModel
       summary: Enable mail processing for the displayed selection
-      description: Enable mail processing for the displayed selection for the signed-in person.
+      description: Approves the current model for summaries and replies. A stale selection returns 409. Review the current selection before retrying.
       security:
         - session: []
       requestBody:
+        description: The effective selection ID you reviewed.
         required: true
         content:
           application/json:
+            example: { selection: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
             schema: { $ref: "#/components/schemas/ModelApproval" }
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": true,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "model.example.com",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              }
+            }
+            ```
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ModelState" }
@@ -152,12 +249,32 @@ paths:
       tags: [me]
       operationId: disableModel
       summary: Stop new mail requests
-      description: Stop new mail requests for the signed-in person.
+      description: Stops new summaries and reply requests without removing saved credentials.
       security:
         - session: []
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": false,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "model.example.com",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              }
+            }
+            ```
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ModelState" }
@@ -183,6 +300,7 @@ paths:
       security:
         - session: []
       requestBody:
+        description: Settings to change.
         required: true
         content:
           application/json:
@@ -213,6 +331,7 @@ paths:
               schema: { type: string, example: "attachment; filename=\"inbox-agent-account.json\"" }
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, email: user@example.com, locale: en-US, time_zone: Europe/Berlin, sign_in: { password_set: true, totp_enabled: false, passkeys: [] }, identities: [], api_keys: [] }
               schema: { $ref: "#/components/schemas/AccountExport" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/mailboxes:
@@ -226,6 +345,7 @@ paths:
           description: The mailboxes.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/MailboxList" }
         default: { $ref: "#/components/responses/Problem" }
     post:
@@ -238,6 +358,7 @@ paths:
       security:
         - session: []
       requestBody:
+        description: IMAP connection and credentials.
         required: true
         content:
           application/json:
@@ -274,6 +395,7 @@ paths:
       security:
         - session: []
       requestBody:
+        description: Mailbox settings to change.
         required: true
         content:
           application/json:
@@ -323,6 +445,7 @@ paths:
           description: The folders.
           content:
             application/json:
+              example: { move_supported: true, items: [{ name: Archive, archive: true, trash: false, drafts: false }] }
               schema: { $ref: "#/components/schemas/FolderList" }
         default: { $ref: "#/components/responses/Problem" }
     post:
@@ -335,6 +458,7 @@ paths:
         Creates a folder at the server and subscribes to it. A folder that exists already counts as
         created. No folder is renamed or deleted.
       requestBody:
+        description: Name of the new folder.
         required: true
         content:
           application/json:
@@ -414,6 +538,7 @@ paths:
           description: A page of senders.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/SenderPage" }
         default: { $ref: "#/components/responses/Problem" }
     post:
@@ -422,6 +547,7 @@ paths:
       summary: Remember selected Done folders
       description: Saves choices for later clicks without moving mail.
       requestBody:
+        description: Sender IDs and their Done destinations.
         required: true
         content:
           application/json:
@@ -469,6 +595,7 @@ paths:
           description: The cleanups.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/CleanupList" }
         default: { $ref: "#/components/responses/Problem" }
     post:
@@ -478,6 +605,7 @@ paths:
       description: >-
         Counts the mails of the finished scan that are still in the inbox and returns their number and a sample. Nothing changes in the mailbox. It replaces an older preview of the mailbox.
       requestBody:
+        description: Action and sender or date filter to count.
         required: true
         content:
           application/json:
@@ -487,6 +615,7 @@ paths:
           description: The preview.
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, kind: mark_read, older_than: "2026-09-01", state: preview, total_count: 2, processed_count: 0, skipped_count: 0, created_at: "2026-12-25T08:00:00Z" }
               schema: { $ref: "#/components/schemas/Cleanup" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/cleanups/{cleanup_id}/confirm:
@@ -505,6 +634,7 @@ paths:
           description: The cleanup.
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, kind: mark_read, older_than: "2026-09-01", state: running, total_count: 2, processed_count: 0, skipped_count: 0, created_at: "2026-12-25T08:00:00Z" }
               schema: { $ref: "#/components/schemas/Cleanup" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/cleanups/{cleanup_id}/stop:
@@ -521,6 +651,7 @@ paths:
           description: The cleanup.
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, kind: mark_read, older_than: "2026-09-01", state: stopped, total_count: 2, processed_count: 0, skipped_count: 0, created_at: "2026-12-25T08:00:00Z" }
               schema: { $ref: "#/components/schemas/Cleanup" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/days/{date}:
@@ -543,6 +674,7 @@ paths:
           description: The day.
           content:
             application/json:
+              example: { date: "2026-12-25", counts: { needs_you: 0, info: 0, newsletter: 0, automated: 0, not_summarized: 0 }, lists: [], mailboxes: [], automatic: [] }
               schema: { $ref: "#/components/schemas/Day" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/messages:
@@ -596,6 +728,7 @@ paths:
           description: A page of messages.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/MessagePage" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/messages/{message_id}:
@@ -662,6 +795,7 @@ paths:
         to 100 seconds, so a proxy in front of the API has to wait at least that long. At most 10
         proposals in 10 minutes for one person.
       requestBody:
+        description: Optional instructions for the reply.
         required: true
         content:
           application/json:
@@ -687,6 +821,7 @@ paths:
       security:
         - session: []
       requestBody:
+        description: The reviewed text to save.
         required: true
         content:
           application/json:
@@ -709,6 +844,7 @@ paths:
       summary: An action of your own choice
       description: The action is confirmed at once. An open proposal of the message is dismissed.
       requestBody:
+        description: Action for this message.
         required: true
         content:
           application/json:
@@ -731,15 +867,18 @@ paths:
         For a list of up to 100 messages, for example all of one mailing list. Every action is
         confirmed at once, and each message has its own result.
       requestBody:
+        description: Message IDs and the action to apply.
         required: true
         content:
           application/json:
+            example: { message_ids: [01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71], kind: mark_read }
             schema: { $ref: "#/components/schemas/ActionsCreate" }
       responses:
         "200":
           description: One result per message.
           content:
             application/json:
+              example: { items: [{ id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, result: confirmed }] }
               schema: { $ref: "#/components/schemas/ResultList" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/actions/confirm:
@@ -751,6 +890,7 @@ paths:
       summary: Confirm proposals
       description: Confirms up to 100 proposals. Each one has its own result.
       requestBody:
+        description: Proposal IDs to confirm.
         required: true
         content:
           application/json:
@@ -760,6 +900,7 @@ paths:
           description: One result per id.
           content:
             application/json:
+              example: { items: [{ id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, result: confirmed }] }
               schema: { $ref: "#/components/schemas/ResultList" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/actions/dismiss:
@@ -769,6 +910,7 @@ paths:
       summary: Dismiss proposals
       description: Dismisses up to 100 proposals. Nothing changes in the mailbox.
       requestBody:
+        description: Proposal IDs to dismiss.
         required: true
         content:
           application/json:
@@ -778,6 +920,7 @@ paths:
           description: One result per id.
           content:
             application/json:
+              example: { items: [{ id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, result: dismissed }] }
               schema: { $ref: "#/components/schemas/ResultList" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/actions/undo:
@@ -786,11 +929,13 @@ paths:
         - session: []
       tags: [actions]
       operationId: undoActions
-      summary: Undo what a rule did by itself
+      summary: Undo Done or an automatic rule action
       description: >-
-        Puts up to 100 mails back into the inbox, unread again when the rule made them read. A rule
-        does not touch them again by itself. not_open means that there is nothing to undo.
+        Requests undo for up to 100 completed actions. Only the latest action on each message qualifies.
+        Undo restores unread status if the action marked the mail as read. A result of undo_requested
+        means the work is queued. A result of not_open means there is nothing to undo.
       requestBody:
+        description: Completed action IDs to undo.
         required: true
         content:
           application/json:
@@ -800,6 +945,7 @@ paths:
           description: One result per id.
           content:
             application/json:
+              example: { items: [{ id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, result: undo_requested }] }
               schema: { $ref: "#/components/schemas/ResultList" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules:
@@ -815,6 +961,7 @@ paths:
           description: The rules.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/RuleList" }
         default: { $ref: "#/components/responses/Problem" }
     post:
@@ -827,15 +974,18 @@ paths:
       security:
         - session: []
       requestBody:
+        description: Conditions, result and position of the new rule.
         required: true
         content:
           application/json:
+            example: { sender: news@example.com, category: newsletter, action: archive, place: last }
             schema: { $ref: "#/components/schemas/RuleCreate" }
       responses:
         "201":
           description: The rule.
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, sender: news@example.com, category: newsletter, action: archive, automatic: false }
               schema: { $ref: "#/components/schemas/Rule" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules/preview:
@@ -847,15 +997,18 @@ paths:
         Counts the mail of the last 7 days that is still in the inbox and not decided. Send a place
         for a new rule, or the rule_id of the rule you change. Nothing is stored.
       requestBody:
+        description: Rule and position to evaluate without saving.
         required: true
         content:
           application/json:
+            example: { sender: news@example.com, category: newsletter, action: archive, place: last }
             schema: { $ref: "#/components/schemas/RulePreviewRequest" }
       responses:
         "200":
           description: The numbers and the newest matches.
           content:
             application/json:
+              example: { matches: 0, decided_earlier: 0, sample: [] }
               schema: { $ref: "#/components/schemas/RulePreview" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules/{rule_id}:
@@ -871,6 +1024,7 @@ paths:
         Replaces the conditions, the category and the action. The place in the order stays. The trash
         is refused as the folder of a move. A rule that acts by itself is switched off.
       requestBody:
+        description: Replacement conditions and result.
         required: true
         content:
           application/json:
@@ -880,6 +1034,7 @@ paths:
           description: The rule after the change.
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, sender: news@example.com, category: newsletter, action: archive, automatic: false }
               schema: { $ref: "#/components/schemas/Rule" }
         default: { $ref: "#/components/responses/Problem" }
     delete:
@@ -902,6 +1057,7 @@ paths:
       summary: Change the order
       description: Puts the rule at a place of the list.
       requestBody:
+        description: New position in the rule list.
         required: true
         content:
           application/json:
@@ -911,6 +1067,10 @@ paths:
           description: The rules in their new order.
           content:
             application/json:
+              example:
+                items:
+                  - { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72, subject: News, category: needs_you, action: keep, automatic: false }
+                  - { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, sender: news@example.com, category: newsletter, action: archive, automatic: false }
               schema: { $ref: "#/components/schemas/RuleList" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules/{rule_id}/preview:
@@ -928,6 +1088,7 @@ paths:
           description: The number and the newest mails.
           content:
             application/json:
+              example: { matches: 0, items: [] }
               schema: { $ref: "#/components/schemas/RuleEffect" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules/{rule_id}/switch-on:
@@ -948,6 +1109,7 @@ paths:
           description: The rule.
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, sender: news@example.com, category: newsletter, action: archive, automatic: true }
               schema: { $ref: "#/components/schemas/Rule" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules/{rule_id}/switch-off:
@@ -963,6 +1125,7 @@ paths:
           description: The rule.
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, sender: news@example.com, category: newsletter, action: archive, automatic: false }
               schema: { $ref: "#/components/schemas/Rule" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules/{rule_id}/continue:
@@ -982,6 +1145,7 @@ paths:
           description: The rule.
           content:
             application/json:
+              example: { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, sender: news@example.com, category: newsletter, action: archive, automatic: true }
               schema: { $ref: "#/components/schemas/Rule" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules/{rule_id}/runs:
@@ -997,6 +1161,7 @@ paths:
         the event stream. Nothing changes before you confirm. It replaces a count of the mailbox that
         is not confirmed.
       requestBody:
+        description: Mailbox to count.
         required: true
         content:
           application/json:
@@ -1019,6 +1184,7 @@ paths:
           description: The runs.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/RuleRunList" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rule-runs/{run_id}/sample:
@@ -1034,6 +1200,7 @@ paths:
           description: The mails.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/RuleRunSample" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rule-runs/{run_id}/confirm:
@@ -1105,6 +1272,7 @@ paths:
           description: The suggestions, the newest decision first.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/RuleSuggestionList" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rule-suggestions/{suggestion_id}/dismiss:
@@ -1139,6 +1307,7 @@ paths:
           description: The browsers, the oldest first.
           content:
             application/json:
+              example: { items: [] }
               schema: { $ref: "#/components/schemas/PushSubscriptionList" }
         default: { $ref: "#/components/responses/Problem" }
     post:
@@ -1152,6 +1321,7 @@ paths:
       security:
         - session: []
       requestBody:
+        description: Browser subscription and device label.
         required: true
         content:
           application/json:
@@ -1254,47 +1424,52 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
     ModelEntry:
+      description: Personal HTTPS model. Supply a key or set retain to reuse the stored key.
       type: object
       required: [protocol, endpoint, name, retain]
       properties:
-        protocol: { type: string, enum: [openai, claude] }
-        endpoint: { type: string, maxLength: 2048 }
-        name: { type: string, maxLength: 200 }
-        retain: { type: boolean }
-        key: { type: string, writeOnly: true, minLength: 1, maxLength: 8192 }
+        protocol: { type: string, enum: [openai, claude], example: openai }
+        endpoint: { type: string, maxLength: 2048, example: "https://model.example.com/v1" }
+        name: { type: string, maxLength: 200, example: sample }
+        retain: { type: boolean, example: true }
+        key: { type: string, writeOnly: true, minLength: 1, maxLength: 8192, example: example-only }
     ModelApproval:
+      description: Approval for the displayed selection.
       type: object
       required: [selection]
       properties:
-        selection: { type: string, minLength: 64, maxLength: 64 }
+        selection: { type: string, minLength: 64, maxLength: 64, example: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
     ModelTest:
+      description: An unsaved entry or the ID of the current model.
       type: object
       properties:
-        selection: { type: string }
+        selection: { type: string, example: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
         entry: { $ref: "#/components/schemas/ModelEntry" }
     ModelSelection:
+      description: A model and its disclosure details. The ID identifies the choice for approval.
       type: object
       required: [id, protocol, endpoint, name, provider, country, eligible, hasKey]
       properties:
         id: { type: string }
-        protocol: { type: string, enum: [openai, claude] }
-        endpoint: { type: string }
-        name: { type: string }
+        protocol: { type: string, enum: [openai, claude], example: openai }
+        endpoint: { type: string, example: "https://model.example.com/v1" }
+        name: { type: string, example: sample }
         provider: { type: string }
         country: { type: string }
         eligible: { type: boolean }
         hasKey: { type: boolean }
     ModelState:
+      description: Account settings without credentials. When present, effective is the ID to review before approval.
       type: object
       required: [allowOwn, enabled, exhausted]
       properties:
-        allowOwn: { type: boolean }
-        enabled: { type: boolean }
-        exhausted: { type: boolean }
+        allowOwn: { type: boolean, example: true }
+        enabled: { type: boolean, example: false }
+        exhausted: { type: boolean, example: false }
         operator: { $ref: "#/components/schemas/ModelSelection" }
         own: { $ref: "#/components/schemas/ModelSelection" }
-        effective: { type: string }
-        diagnostic: { type: string, enum: [success, refused, unknown, invalidAddress, unreachable, schema, tools, limited, truncated, budget, inconclusive] }
+        effective: { type: string, example: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
+        diagnostic: { type: string, enum: [success, refused, unknown, invalidAddress, unreachable, schema, tools, limited, truncated, budget, inconclusive], example: success }
     Problem:
       type: object
       description: An error with a stable code.
@@ -1387,10 +1562,12 @@ components:
         sign_in: { $ref: "#/components/schemas/ExportedSignIn" }
         identities:
           type: array
+          example: []
           description: The linked accounts at the provider.
           items: { $ref: "#/components/schemas/ExportedIdentity" }
         api_keys:
           type: array
+          example: []
           description: The API keys, without the keys themselves.
           items: { $ref: "#/components/schemas/ExportedKey" }
     ExportedSignIn:
@@ -1473,6 +1650,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The mailboxes.
           items: { $ref: "#/components/schemas/Mailbox" }
     MailboxCreate:
@@ -1519,6 +1697,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The folders.
           items: { $ref: "#/components/schemas/Folder" }
         move_supported: { type: boolean, description: Whether the server can move mail., example: true }
@@ -1561,20 +1740,24 @@ components:
       properties:
         finished:
           type: array
+          example: []
           description: Done moves for this day.
           items: { $ref: "#/components/schemas/Finished" }
         date: { type: string, format: date, description: The day., example: "2026-12-25" }
         counts: { $ref: "#/components/schemas/DayCounts" }
         lists:
           type: array
+          example: []
           description: The lists, the largest first.
           items: { $ref: "#/components/schemas/DayList" }
         mailboxes:
           type: array
+          example: []
           description: The mailboxes with their state.
           items: { $ref: "#/components/schemas/Mailbox" }
         automatic:
           type: array
+          example: []
           description: What the rules did by themselves with the mail of the day, one entry per rule.
           items: { $ref: "#/components/schemas/DayAutomatic" }
     DayAutomatic:
@@ -1614,7 +1797,7 @@ components:
         undo_error_code: { type: string, description: Why the undo failed., example: message_gone }
     UndoState:
       type: string
-      description: The undo of an action of a rule.
+      description: Undo status for Done or an automatic rule action.
       enum: [requested, done, failed]
       example: done
     ActionCreate:
@@ -1631,6 +1814,7 @@ components:
       properties:
         done:
           type: array
+          example: [{ folder: Archive }]
           maxItems: 100
           minItems: 1
           description: For Done use move with one choice per message in order.
@@ -1711,6 +1895,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The results in the order of the request.
           items: { $ref: "#/components/schemas/Result" }
     MessageState:
@@ -1757,6 +1942,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The messages.
           items: { $ref: "#/components/schemas/Message" }
         next_cursor: { type: string, description: Left out on the last page., example: MTc5ODE5MjgwMDAwMDAwMCww }
@@ -1847,6 +2033,7 @@ components:
         matches: { type: integer, description: Mails the rule decides., example: 120 }
         items:
           type: array
+          example: []
           description: The newest 100 of them.
           items: { $ref: "#/components/schemas/PreviewMessage" }
     PushSubscription:
@@ -1868,6 +2055,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The browsers.
           items: { $ref: "#/components/schemas/PushSubscription" }
     PushSubscriptionCreate:
@@ -1890,6 +2078,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The rules.
           items: { $ref: "#/components/schemas/Rule" }
     RuleMove:
@@ -1917,6 +2106,7 @@ components:
         decided_earlier: { type: integer, description: Those of them that an earlier rule decides., example: 2 }
         sample:
           type: array
+          example: []
           description: The newest 5 matches.
           items: { $ref: "#/components/schemas/PreviewMessage" }
     RuleDecision:
@@ -1948,6 +2138,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The suggestions.
           items: { $ref: "#/components/schemas/RuleSuggestion" }
     ScanState:
@@ -1993,6 +2184,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The senders.
           items: { $ref: "#/components/schemas/Sender" }
         next_cursor: { type: string, description: Left out on the last page., example: MTIsMDE5NDVjNmUtN2IzYS03YzFlLTlkMmYtMWEyYjNjNGQ1ZTcy }
@@ -2055,6 +2247,7 @@ components:
         error_code: { type: string, description: Why it failed., example: scan_needed }
         sample:
           type: array
+          example: []
           description: Up to ten of the newest mails, only in the answer to a new preview.
           items: { $ref: "#/components/schemas/CleanupSample" }
     CleanupList:
@@ -2064,6 +2257,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The cleanups, the newest first.
           items: { $ref: "#/components/schemas/Cleanup" }
     RuleRunCreate:
@@ -2113,6 +2307,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The runs, the newest first.
           items: { $ref: "#/components/schemas/RuleRun" }
     RuleRunSample:
@@ -2122,6 +2317,7 @@ components:
       properties:
         items:
           type: array
+          example: []
           description: The newest first.
           items: { $ref: "#/components/schemas/CleanupSample" }
     ReplyProposalCreate:

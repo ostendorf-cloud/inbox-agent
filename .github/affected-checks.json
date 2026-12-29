@@ -167,6 +167,10 @@
     ".golangci.yaml"
   ],
   "go-test": [
+    "docs/04.reference/2.commands.md",
+    "docs/de/04.reference/2.commands.md",
+    "docs/05.operations/2.metrics.md",
+    "docs/de/05.operations/2.metrics.md",
     "**/*.go",
     "go.mod",
     "go.sum",

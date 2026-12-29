@@ -4,7 +4,7 @@ description: Your mailbox as one page per day, with summaries and proposals that
 icon: lucide:house
 ---
 
-Inbox Agent reads your mailboxes by IMAP and shows each day sorted: what needs you, what is good to know, what is advertising and what programs sent. A model writes a short summary of each mail and may propose an action. On request it proposes a reply, which you edit and save as a draft in your mailbox. Mail changes after your click, or by a rule that you switched on.
+Inbox Agent reads your mailboxes by IMAP and shows each day sorted: what needs you, what is good to know, what is advertising and what programs sent. After you enable processing, a model summarizes individual messages outside mailing lists and may propose an action. On request it proposes a reply, which you edit and save as a draft in your mailbox. Mail changes after your click, or by a rule that you switched on.
 
 - [Run Inbox Agent](/getting-started/run-inbox-agent) on your machine with Compose.
 - [Install it with Helm](/getting-started/install-with-helm) in a Kubernetes cluster.
