@@ -167,8 +167,6 @@ func TestImportKeepsEverythingAndEndsTheOldSessions(t *testing.T) {
 	}
 }
 
-// The step before the import only adds: the previous release goes on reading and writing, and the
-// import waits until its last connection is gone.
 func TestRollbackCountsFirstProfileAfterImport(t *testing.T) {
 	t.Parallel()
 	database, owner := previousRelease(t)
@@ -215,6 +213,8 @@ func TestRollbackCountsFirstProfileAfterImport(t *testing.T) {
 	check(1)
 }
 
+// The step before the import only adds: the previous release goes on reading and writing, and the
+// import waits until its last connection is gone.
 func TestImportWaitsForThePreviousRelease(t *testing.T) {
 	t.Parallel()
 	database, owner := previousRelease(t)
