@@ -819,7 +819,7 @@
     "verify": "Verify your identity",
     "unknownProvider": "Unavailable provider",
     "secondFactor": "Enter the code of your authenticator app or a recovery code.",
-    "emptyKeys": "An API key lets a program read your mail summaries or act for you. You have none yet.",
+    "emptyKeys": "An API key lets a program read your mail summaries. You have none yet.",
     "emptyPasskeys": "A passkey signs you in with your device. You have none yet.",
     "signedOut": "Signed out",
     "problems": {

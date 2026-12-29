@@ -819,7 +819,7 @@
     "verify": "Identität bestätigen",
     "unknownProvider": "Anbieter nicht verfügbar",
     "secondFactor": "Gib den Code deiner Authentifikator-App oder einen Ersatzcode ein.",
-    "emptyKeys": "Mit einem API-Schlüssel liest ein Programm deine Zusammenfassungen oder handelt für dich. Du hast noch keinen.",
+    "emptyKeys": "Mit einem API-Schlüssel liest ein Programm deine Zusammenfassungen. Du hast noch keinen.",
     "emptyPasskeys": "Mit einem Passkey meldest du dich über dein Gerät an. Du hast noch keinen.",
     "signedOut": "Abgemeldet",
     "problems": {

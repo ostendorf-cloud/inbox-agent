@@ -322,6 +322,8 @@ paths:
               schema: { $ref: "#/components/schemas/FolderList" }
         default: { $ref: "#/components/responses/Problem" }
     post:
+      security:
+        - session: []
       tags: [mailboxes]
       operationId: createFolder
       summary: Create a folder
@@ -696,6 +698,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/MessageID"
     post:
+      security:
+        - session: []
       tags: [actions]
       operationId: createAction
       summary: An action of your own choice
@@ -714,6 +718,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
   /v1/actions:
     post:
+      security:
+        - session: []
       tags: [actions]
       operationId: createActions
       summary: The same action of your own choice for several messages
@@ -734,6 +740,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
   /v1/actions/confirm:
     post:
+      security:
+        - session: []
       tags: [actions]
       operationId: confirmActions
       summary: Confirm proposals
@@ -770,6 +778,8 @@ paths:
         default: { $ref: "#/components/responses/Problem" }
   /v1/actions/undo:
     post:
+      security:
+        - session: []
       tags: [actions]
       operationId: undoActions
       summary: Undo what a rule did by itself
@@ -848,6 +858,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/RuleID"
     put:
+      security:
+        - session: []
       tags: [rules]
       operationId: updateRule
       summary: Change a rule
@@ -953,6 +965,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/RuleID"
     post:
+      security:
+        - session: []
       tags: [rules]
       operationId: continueRule
       summary: Carry out what a held rule waits with
@@ -1058,6 +1072,8 @@ paths:
     parameters:
       - $ref: "#/components/parameters/RunID"
     post:
+      security:
+        - session: []
       tags: [rules]
       operationId: undoRuleRun
       summary: Undo a run

@@ -118,6 +118,29 @@ func TestKeys(t *testing.T) {
 	}
 }
 
+func TestWriteKeyCannotActOnMail(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	_, value := e.signIn(ada).key("write")
+	keyed := &browser{e: e, bearer: value}
+	id := uuid.NewString()
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, "/v1/mailboxes/" + id + "/folders"},
+		{http.MethodPost, "/v1/messages/" + id + "/actions"},
+		{http.MethodPost, "/v1/actions"},
+		{http.MethodPost, "/v1/actions/confirm"},
+		{http.MethodPost, "/v1/actions/undo"},
+		{http.MethodPut, "/v1/rules/" + id},
+		{http.MethodPost, "/v1/rules/" + id + "/continue"},
+		{http.MethodPost, "/v1/rule-runs/" + id + "/undo"},
+	} {
+		w := keyed.request(route.method, route.path, nil)
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "This needs a session of the web app.") {
+			t.Errorf("%s %s: got %d %s", route.method, route.path, w.Code, w.Body)
+		}
+	}
+}
+
 // Every operation that api/openapi.yaml gives to a session alone refuses a key, and no other one.
 func TestBrowserOnlyRoutesMatchTheContract(t *testing.T) {
 	t.Parallel()
