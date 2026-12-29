@@ -2,11 +2,14 @@
 """Tests of the chart install check, with every command replaced."""
 
 import base64
+import io
 import json
 import sys
 import unittest
 from collections.abc import Sequence
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -49,13 +52,85 @@ class Recorder:
     def write(self, path: str, text: str) -> None:
         self.written[path] = text
 
-    def go(self, engine: str = "docker") -> int:
+    def go(self, engine: str = "docker", compose: Path = ROOT / "compose.yaml") -> int:
         return chart_install.run_install(
-            engine, "c1", "/tmp/x", 40000, self, self.capture, self.write, self.pauses.append
+            engine,
+            "c1",
+            "/tmp/x",
+            40000,
+            self,
+            self.capture,
+            self.write,
+            self.pauses.append,
+            compose,
         )
 
     def flat(self) -> list[str]:
         return [" ".join(c) for c in self.commands]
+
+
+class DatabaseTest(unittest.TestCase):
+    def test_bad_compose_runs_nothing(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "compose.yaml"
+            for content in (
+                None,
+                "services:",
+                "services:\n  postgres:\n    image: bad",
+                "services:\nservices:",
+            ):
+                if content:
+                    path.write_text(content, encoding="utf-8")
+                with (
+                    patch("chart_install.subprocess.run") as run,
+                    patch("sys.stderr", new_callable=io.StringIO) as stderr,
+                ):
+                    self.assertEqual(
+                        chart_install.main(["chart_install.py", "docker compose"], path), 1
+                    )
+                    run.assert_not_called()
+                    self.assertEqual(len(stderr.getvalue().splitlines()), 1)
+                    self.assertIn(str(path), stderr.getvalue())
+
+    def test_database_follows_compose(self) -> None:
+        root = ROOT / "compose.yaml"
+        # Read the real pin independently of the script under test.
+        real = (
+            root.read_text(encoding="utf-8")
+            .split("\n  postgres:\n", 1)[1]
+            .split("image:", 1)[1]
+            .split()[0]
+        )
+        with TemporaryDirectory() as directory:
+            fixture = Path(directory) / "compose.yaml"
+            for engine in ("docker", "podman"):
+                previous = None
+                for pin in (
+                    real,
+                    "postgres:one@sha256:" + "1" * 64,
+                    "postgres:two@sha256:" + "2" * 64,
+                ):
+                    path = root if pin == real else fixture
+                    if path == fixture:
+                        path.write_text(
+                            f"services:\n  api:\n    image: other\n  postgres:\n    image: {pin}\n",
+                            encoding="utf-8",
+                        )
+                    source = "docker.io/library/" + pin
+                    recorder = Recorder()
+                    with patch("chart_install.secrets.token_bytes", return_value=bytes(32)):
+                        self.assertEqual(recorder.go(engine, path), 0)
+                    commands = recorder.commands
+                    self.assertIn([engine, "pull", source], commands)
+                    self.assertIn(
+                        [engine, "tag", source, "localhost/inbox-agent-ci-postgres:local"], commands
+                    )
+                    normalized = [
+                        [arg if arg != source else "PIN" for arg in command] for command in commands
+                    ]
+                    if previous is not None:
+                        self.assertEqual(normalized, previous)
+                    previous = normalized
 
 
 class EngineTest(unittest.TestCase):

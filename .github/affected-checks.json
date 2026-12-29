@@ -73,6 +73,7 @@
     "compose.yaml",
     ".dockerignore",
     "scripts/chart_install.py",
+    "scripts/compose_images.py",
     "build/oidc-stub/**",
     "build/mail-stub/**",
     "build/postgres/**",
@@ -215,6 +216,7 @@
     "go.mod",
     "go.sum",
     ".dockerignore",
+    "scripts/compose_images.py",
     "scripts/image_run.py"
   ],
   "landing-build": [

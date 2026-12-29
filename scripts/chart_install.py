@@ -49,6 +49,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from compose_images import COMPOSE, postgres_image
+
 ROOT = Path(__file__).resolve().parent.parent
 CHART = ROOT / "charts" / "inbox-agent"
 POSTGRES_INIT = ROOT / "build" / "postgres"
@@ -77,11 +79,7 @@ BUILT_IMAGES = (
 IMAGE, WEB_IMAGE, LANDING_IMAGE, DOCS_IMAGE, STUB_IMAGE, MAIL_IMAGE = (
     f"localhost/{built}" for built in BUILT_IMAGES
 )
-# The other images of the cluster, pinned: the database of compose.yaml and a client with curl.
-POSTGRES_SOURCE = (
-    "docker.io/library/postgres:18.7-alpine3.25@sha256:"
-    "5a7b763f3942d5a6fb42d1d966db8b86de69dfb6ebe7a95670231bc110622a9d"
-)
+# Tag the Compose database locally for the cluster.
 POSTGRES_IMAGE = "localhost/inbox-agent-ci-postgres:local"
 CURL_SOURCE = (
     "docker.io/curlimages/curl:8.24.0@sha256:"
@@ -384,7 +382,7 @@ def image_steps(engine: str, name: str, archive_dir: str, image: str) -> list[St
     ]  # fmt: skip
 
 
-def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def setup_steps(engine: str, name: str, archive_dir: str, port: int, database: str) -> list[Step]:
     """The cluster, the images, the namespaces, the Secrets and the backing services."""
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
     certificate = str(Path(archive_dir) / "ca.crt")
@@ -396,8 +394,8 @@ def setup_steps(engine: str, name: str, archive_dir: str, port: int) -> list[Ste
             Step(f"tag localhost/{built}", [engine, "tag", built, f"localhost/{built}"])
             for built in BUILT_IMAGES
         ),
-        Step("pull the database", [engine, "pull", POSTGRES_SOURCE]),
-        Step("tag the database", [engine, "tag", POSTGRES_SOURCE, POSTGRES_IMAGE]),
+        Step("pull the database", [engine, "pull", database]),
+        Step("tag the database", [engine, "tag", database, POSTGRES_IMAGE]),
         Step("pull curl", [engine, "pull", CURL_SOURCE]),
         Step("tag curl", [engine, "tag", CURL_SOURCE, CURL_IMAGE]),
     ]
@@ -575,9 +573,9 @@ def helm_steps(kubeconfig: str) -> list[Step]:
     ]
 
 
-def steps(engine: str, name: str, archive_dir: str, port: int) -> list[Step]:
+def steps(engine: str, name: str, archive_dir: str, port: int, database: str) -> list[Step]:
     kubeconfig = str(Path(archive_dir) / "kubeconfig")
-    return [*setup_steps(engine, name, archive_dir, port), *helm_steps(kubeconfig)]
+    return [*setup_steps(engine, name, archive_dir, port, database), *helm_steps(kubeconfig)]
 
 
 def diagnose_commands(engine: str, name: str, archive_dir: str) -> list[list[str]]:
@@ -661,10 +659,16 @@ def run_install(
     capture: Capture,
     write: Writer,
     pause: Callable[[float], None] = time.sleep,
+    compose: Path = COMPOSE,
 ) -> int:
-    """Runs the plan and always deletes the cluster. Returns the exit code."""
+    # Validate Compose before any command, including cleanup.
     try:
-        for step in steps(engine, name, archive_dir, port):
+        plan = steps(engine, name, archive_dir, port, postgres_image(compose))
+    except ValueError as error:
+        print(f"chart_install: {error}", file=sys.stderr)
+        return 1
+    try:
+        for step in plan:
             if not run_step(step, run, capture, write, pause):
                 print(f"chart_install: failed to {step.label}", file=sys.stderr)
                 for diagnose in diagnose_commands(engine, name, archive_dir):
@@ -677,7 +681,7 @@ def run_install(
         run([engine, "rm", "--force", "--volumes", name])
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], compose: Path = COMPOSE) -> int:
     if len(argv) != 2:
         print("usage: chart_install.py <compose command>", file=sys.stderr)
         return 2
@@ -698,7 +702,14 @@ def main(argv: list[str]) -> int:
 
     with tempfile.TemporaryDirectory() as archive_dir:
         return run_install(
-            engine, cluster_name(os.getpid()), archive_dir, free_port(), run, capture, write
+            engine,
+            cluster_name(os.getpid()),
+            archive_dir,
+            free_port(),
+            run,
+            capture,
+            write,
+            compose=compose,
         )
 
 
