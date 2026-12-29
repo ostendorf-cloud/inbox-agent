@@ -158,6 +158,7 @@ function find() {
           >{{ t('services.save') }}</UiButton
         >
       </form>
+      <ArchiveSort :key="box.id" :mailbox-id="box.id" :enabled="!!box.sort_by_service && !!page?.supported" />
       <h2 class="text-lg font-semibold">{{ t('services.preview') }}</h2>
       <form class="grid gap-2" @submit.prevent="find">
         <UiInput v-model="search" type="search" :aria-label="t('services.search')" maxlength="320" />

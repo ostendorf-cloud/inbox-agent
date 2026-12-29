@@ -9,6 +9,24 @@
   "a11y": {
     "skip": "Skip to content"
   },
+  "sort": {
+    "title": "Sort existing mail",
+    "scope": "Scan only the archive itself. Review the folders before moving mail. Starting another scan replaces the previous undo option.",
+    "start": "Scan archive",
+    "confirm": "Move these messages",
+    "stop": "Stop",
+    "undo": "Undo moves",
+    "scan": "Scanning the archive.",
+    "resolving": "Checking destinations.",
+    "running": "Moving mail.",
+    "preview": "Review these destinations.",
+    "failed": "The sort failed. Check the folders before scanning again.",
+    "done": "Sorting finished.",
+    "stopped": "Sorting stopped.",
+    "undoing": "Returning mail to the archive.",
+    "undone": "Undo finished.",
+    "counts": "Scanned {total}, moved {moved}, skipped {skipped}, returned {returned}."
+  },
   "services": {
     "mailbox": "Mailbox",
     "enable": "Sort the archive by service",

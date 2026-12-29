@@ -9,6 +9,24 @@
   "a11y": {
     "skip": "Zum Inhalt springen"
   },
+  "sort": {
+    "title": "Vorhandene Mails sortieren",
+    "scope": "Die Suche umfasst nur das Archiv selbst. Prüfe die Ordner vor dem Verschieben. Mit einer neuen Suche entfällt die Möglichkeit, die vorherige Sortierung rückgängig zu machen.",
+    "start": "Archiv durchsuchen",
+    "confirm": "Diese Mails verschieben",
+    "stop": "Stoppen",
+    "undo": "Verschieben rückgängig machen",
+    "scan": "Das Archiv wird durchsucht.",
+    "resolving": "Die Zielordner werden geprüft.",
+    "running": "Die Mails werden verschoben.",
+    "preview": "Prüfe die Zielordner.",
+    "failed": "Die Sortierung ist fehlgeschlagen. Prüfe die Ordner vor einer neuen Suche.",
+    "done": "Die Sortierung ist abgeschlossen.",
+    "stopped": "Die Sortierung wurde gestoppt.",
+    "undoing": "Die Mails werden zurück ins Archiv verschoben.",
+    "undone": "Das Zurückverschieben ist abgeschlossen.",
+    "counts": "Geprüft {total}, verschoben {moved}, übersprungen {skipped}, zurückverschoben {returned}."
+  },
   "services": {
     "mailbox": "Postfach",
     "enable": "Archiv nach Diensten sortieren",
