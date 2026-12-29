@@ -247,8 +247,10 @@ func (s *Session) MoveSupported() bool {
 
 // Folder is a folder besides the inbox.
 type Folder struct {
-	Separator string
-	Name      string
+	All         bool
+	NoInferiors bool
+	Separator   string
+	Name        string
 	// Archive marks the folder with the special use \Archive.
 	Archive bool
 	// Trash marks the folder with the special use \Trash.
@@ -289,7 +291,7 @@ func (s *Session) Folders() ([]Folder, error) {
 			if l.Delim != 0 {
 				sep = string(l.Delim)
 			}
-			folders = append(folders, Folder{Separator: sep, Name: l.Mailbox, Archive: archive, Trash: trash, Drafts: drafts, Junk: junk})
+			folders = append(folders, Folder{All: slices.Contains(l.Attrs, imap.MailboxAttrAll), NoInferiors: slices.Contains(l.Attrs, imap.MailboxAttrNoInferiors), Separator: sep, Name: l.Mailbox, Archive: archive, Trash: trash, Drafts: drafts, Junk: junk})
 		}
 		if len(folders) > 2*maxFolders {
 			break
