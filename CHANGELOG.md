@@ -1,5 +1,19 @@
 # Changelog
 
+## [v0.6.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.5.0...v0.6.0) (2026-12-29)
+
+### Breaking Changes
+
+- take sign-in and accounts from accounts-go ([#32](https://github.com/ostendorf-cloud/inbox-agent/pull/32))
+
+### Features
+
+- use shared settings, user menu and email-confirmed deletion ([#37](https://github.com/ostendorf-cloud/inbox-agent/pull/37))
+
+### Bug Fixes
+
+- **docs:** refresh navigation and redirects on language switch ([#30](https://github.com/ostendorf-cloud/inbox-agent/pull/30))
+
 ## [v0.5.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.4.0...v0.5.0) (2026-12-28)
 
 ### Features
