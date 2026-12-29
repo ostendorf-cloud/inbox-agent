@@ -903,8 +903,12 @@ func TestArchiveSortLeaseAndExpiry(t *testing.T) {
 		if err := q.ExpireSorts(ctx, sqlcgen.ExpireSortsParams{Before: now.Add(-time.Hour), Previews: now.Add(time.Hour)}); err != nil {
 			t.Fatal(err)
 		}
-		if got := column(t, owner, "SELECT id::text FROM archive_sort_mails"); len(got) != want {
-			t.Fatalf("kept %d mail records, want %d", len(got), want)
+		var got int
+		if err := owner.QueryRow(ctx, "SELECT count(*) FROM archive_sort_mails").Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("kept %d mail records, want %d", got, want)
 		}
 	}
 	expire(1)
