@@ -71,7 +71,10 @@ async function stop(cleanup: Cleanup) {
           }}
         </p>
         <p v-if="cleanup.skipped_count">
-          {{ t('cleanup.list.skipped', cleanup.skipped_count) }}
+          <template v-if="cleanup.returned !== undefined">{{
+            t('cleanup.list.unmatched', cleanup.skipped_count)
+          }}</template>
+          <template v-else>{{ t('cleanup.list.skipped', cleanup.skipped_count) }}</template>
         </p>
         <UiButton v-if="cleanup.can_undo" variant="outline" @click="undo(cleanup)">{{
           t('sort.undo')

@@ -3062,7 +3062,7 @@ export interface components {
              */
             processed_count: number;
             /**
-             * @description Of those, mails that had left the inbox before.
+             * @description Processed mails that had left the inbox or could not be matched uniquely.
              * @example 2
              */
             skipped_count: number;

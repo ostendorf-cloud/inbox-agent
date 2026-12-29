@@ -251,6 +251,7 @@
     "list": {
       "title": "Cleanups",
       "progress": "{done} of {total} mails done",
+      "unmatched": "{count} message was missing or had several matches. | {count} messages were missing or had several matches.",
       "skipped": "{count} mail had left the inbox before. | {count} mails had left the inbox before."
     },
     "unsubscribe": {

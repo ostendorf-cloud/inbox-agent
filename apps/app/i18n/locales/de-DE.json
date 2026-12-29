@@ -251,6 +251,7 @@
     "list": {
       "title": "Aufräumläufe",
       "progress": "{done} von {total} Mails bearbeitet",
+      "unmatched": "Für {count} Mail gab es keinen eindeutigen Treffer. | Für {count} Mails gab es keinen eindeutigen Treffer.",
       "skipped": "{count} Mail lag schon nicht mehr im Posteingang. | {count} Mails lagen schon nicht mehr im Posteingang."
     },
     "unsubscribe": {

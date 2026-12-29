@@ -1059,7 +1059,7 @@ type Cleanup struct {
 	// Example: news@example.com
 	SenderAddress *string `json:"sender_address,omitempty"`
 
-	// SkippedCount Of those, mails that had left the inbox before.
+	// SkippedCount Processed mails that had left the inbox or could not be matched uniquely.
 	//
 	// Example: 2
 	SkippedCount int `json:"skipped_count"`

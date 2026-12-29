@@ -2512,7 +2512,7 @@ components:
         state: { $ref: "#/components/schemas/CleanupState" }
         total_count: { type: integer, description: The counted mails., example: 120 }
         processed_count: { type: integer, description: Mails that are done., example: 100 }
-        skipped_count: { type: integer, description: "Of those, mails that had left the inbox before.", example: 2 }
+        skipped_count: { type: integer, description: "Processed mails that had left the inbox or could not be matched uniquely.", example: 2 }
         created_at: { type: string, format: date-time, description: When the preview was made., example: "2026-12-25T08:00:00Z" }
         finished_at: { type: string, format: date-time, description: When it ended., example: "2026-12-25T08:01:00Z" }
         error_code: { type: string, description: Why it failed., example: scan_needed }
