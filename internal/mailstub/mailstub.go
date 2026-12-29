@@ -310,10 +310,15 @@ func (s *Server) Append(folder string, raw []byte, received time.Time, flags ...
 
 // ResetInbox empties the inbox and gives it a new UIDVALIDITY.
 func (s *Server) ResetInbox() error {
-	if err := s.user.Delete(Inbox); err != nil {
+	return s.ResetFolder(Inbox)
+}
+
+// ResetFolder replaces the folder with an empty one with new UIDVALIDITY.
+func (s *Server) ResetFolder(folder string) error {
+	if err := s.user.Delete(folder); err != nil {
 		return err
 	}
-	return s.user.Create(Inbox, nil)
+	return s.user.Create(folder, nil)
 }
 
 // Count is the number of mails of a folder.

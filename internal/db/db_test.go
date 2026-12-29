@@ -983,6 +983,16 @@ func rollbackRoutes(t *testing.T, p, app *pgxpool.Pool, ids person, version int6
 			}
 			return
 		}
+		// Earlier migration fixtures can be due first. Isolate this claim
+		// without changing their state after the transaction.
+		ownerTx, err := p.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ownerTx.Rollback(t.Context()) }()
+		if _, err = ownerTx.Exec(t.Context(), "SELECT id FROM "+table+" WHERE user_id<>$1 FOR UPDATE", ids.user); err != nil {
+			t.Fatal(err)
+		}
 		tx, err := app.Begin(t.Context())
 		if err != nil {
 			t.Fatal(err)

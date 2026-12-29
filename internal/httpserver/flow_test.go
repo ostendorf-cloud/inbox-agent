@@ -1213,3 +1213,37 @@ func TestConflictingServiceDestinations(t *testing.T) {
 		})
 	}
 }
+
+func TestArchiveSortUIDValidity(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{mail: mailstub.Options{DotNamespace: true}})
+	c := e.signIn(ada)
+	box := c.connectMailbox()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+	const archive = "INBOX.Archive"
+	raw := []byte("From: Updates <news@github.com>\nSubject: Notice\nMessage-ID: <notice@test.example>\n\nMail")
+	if _, err := e.mail.Append(archive, raw, e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	path += "/archive-sorts"
+	c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	e.drain()
+	var jobs []gen.ArchiveSort
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	if len(jobs) != 1 || jobs[0].State != "preview" || len(jobs[0].Destinations) != 1 {
+		t.Fatalf("bad preview %+v", jobs)
+	}
+	if err := e.mail.ResetFolder(archive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.mail.Append(archive, raw, e.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c.call(http.MethodPost, path+"/"+jobs[0].Id.String()+"/confirm", nil, http.StatusAccepted, nil)
+	e.drain()
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	if jobs[0].State != "failed" || deref(jobs[0].ErrorCode) != "destination_changed" || e.mail.Unseen(archive) != 1 || e.mail.Count(archive+".GitHub") != -1 {
+		t.Fatalf("stale sort %+v", jobs)
+	}
+}
