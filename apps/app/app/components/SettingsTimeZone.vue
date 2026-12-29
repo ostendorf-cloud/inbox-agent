@@ -5,14 +5,19 @@ const session = useSessionStore()
 const notify = useNotify()
 const { updateMe } = useMutations()
 
-const zone = ref(session.me?.time_zone ?? 'UTC')
-const options = computed(() =>
-  timeZones(session.me?.time_zone ?? 'UTC').map((value) => ({ value, label: value })),
-)
+const savedZone = computed(() => session.me?.time_zone ?? 'UTC')
+const zone = ref(savedZone.value)
+watch(savedZone, (current, previous) => {
+  if (zone.value === previous) zone.value = current
+})
+const options = computed(() => timeZones(savedZone.value).map((value) => ({ value, label: value })))
 
 async function save() {
   try {
-    session.set(await updateMe.mutateAsync({ time_zone: zone.value }))
+    const submitted = zone.value
+    const person = await updateMe.mutateAsync({ time_zone: submitted })
+    session.set(person)
+    if (zone.value === submitted) zone.value = person.time_zone
     notify.success(t('settings.timeZone.done'))
   } catch (error) {
     notify.failure(error)
