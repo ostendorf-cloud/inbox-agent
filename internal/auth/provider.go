@@ -354,8 +354,13 @@ func (p *provider) verify(w http.ResponseWriter, r *http.Request, result *accoun
 	case err != nil:
 		p.warn(w, r, "the answer of the provider is not valid", err)
 		result.Phase = "failed"
-	case !got.Admitted:
-		p.warn(w, r, "the address is not verified or not allowed", nil)
+	case !got.Verified:
+		p.warn(w, r, "the address is not verified", nil)
+	case !p.Allowed(got.Email):
+		// Record a verified change even if the browser never asks for the refused result.
+		identity := accounts.Identity{Issuer: got.Issuer, Subject: got.Subject}
+		err := p.reconcile(r.Context(), identity, got.Email, a.CreatedAt)
+		p.warn(w, r, "the address is not allowed", err)
 	default:
 		result.Phase = "ready"
 		result.Identity = accounts.Identity{Issuer: got.Issuer, Subject: got.Subject}
@@ -476,43 +481,54 @@ func (p *provider) ensureUser(ctx context.Context, id uuid.UUID, i accounts.Iden
 	return nil
 }
 
-// owner finds the account of an identity and takes over an address that changed at the provider.
-// The identity decides who it is, never the address: one that another account has is refused.
+// owner finds the account of an identity and takes over a changed address before sign-in.
 func (p *provider) owner(ctx context.Context, result accounts.OIDCReturn) (accounts.Credential, error) {
-	i := result.Identity
-	err := db.InTx(ctx, p.o.Pool, func(q *sqlcgen.Queries) error {
-		row, err := q.LockIdentityAccount(ctx, sqlcgen.LockIdentityAccountParams{Issuer: i.Issuer, Subject: i.Subject})
+	if err := p.reconcile(ctx, result.Identity, result.Email, result.Attempt.CreatedAt); err != nil {
+		return accounts.Credential{}, fmt.Errorf("find the account of the identity: %w", err)
+	}
+	return p.store.Owner(ctx, result.Identity)
+}
+
+// reconcile updates an existing account by identity, never by address.
+func (p *provider) reconcile(ctx context.Context, i accounts.Identity, email string, started time.Time) error {
+	return db.InTx(ctx, p.o.Pool, func(q *sqlcgen.Queries) error {
+		id, err := q.LockIdentityAccount(ctx, sqlcgen.LockIdentityAccountParams{Issuer: i.Issuer, Subject: i.Subject})
 		if db.IsNoRows(err) {
 			return accounts.ErrUnauthorized
 		}
 		if err != nil {
 			return err
 		}
-		if row.IdentityEmail != nil && *row.IdentityEmail == result.Email {
+		row, err := q.IdentityAddress(ctx, sqlcgen.IdentityAddressParams{Issuer: i.Issuer, Subject: i.Subject, AccountID: id})
+		if db.IsNoRows(err) {
+			return accounts.ErrForbidden
+		}
+		if err != nil {
+			return err
+		}
+		if row.IdentityEmail != nil && *row.IdentityEmail == email {
 			return nil
 		}
 		// An older attempt that ends late must not bring an old address back.
-		if row.IdentityUpdatedAt != nil && result.Attempt.CreatedAt.Before(*row.IdentityUpdatedAt) {
+		if row.IdentityUpdatedAt != nil && started.Before(*row.IdentityUpdatedAt) {
 			return accounts.ErrForbidden
 		}
 		// The address of a second linked identity is not the one of the account.
-		if row.IdentityEmail == nil || db.AddressKey(*row.IdentityEmail) == row.EmailKey {
-			err := q.UpdateAccountAddress(ctx, sqlcgen.UpdateAccountAddressParams{ID: row.ID, Email: result.Email, EmailKey: db.AddressKey(result.Email)})
+		if row.PrimaryIdentity {
+			err := q.UpdateAccountAddress(ctx, sqlcgen.UpdateAccountAddressParams{ID: id, Email: email, EmailKey: db.AddressKey(email)})
 			if db.IsUniqueViolation(err) {
 				return accounts.ErrConflict
 			}
 			if err != nil {
 				return err
 			}
+		} else if !p.Allowed(email) {
+			return accounts.ErrForbidden
 		}
 		return q.SaveIdentityAddress(ctx, sqlcgen.SaveIdentityAddressParams{
-			ID: uuid.Must(uuid.NewV7()), Issuer: i.Issuer, Subject: i.Subject, Email: result.Email, At: p.o.Now().UTC(),
+			ID: uuid.Must(uuid.NewV7()), Issuer: i.Issuer, Subject: i.Subject, Email: email, At: p.o.Now().UTC(),
 		})
 	})
-	if err != nil {
-		return accounts.Credential{}, fmt.Errorf("find the account of the identity: %w", err)
-	}
-	return p.store.Owner(ctx, i)
 }
 
 // finish ends a link, or turns the repeated sign-in into a challenge for one change.

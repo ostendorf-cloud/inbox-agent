@@ -51,8 +51,8 @@ func (o *openID) oauth(p *oidc.Provider) *oauth2.Config {
 // claims are what a checked ID token says about the person.
 type claims struct {
 	Issuer, Subject, Email string
-	// Admitted says that the provider verified the address and that it is on the list.
-	Admitted bool
+	// Verified says the provider verified a valid address.
+	Verified bool
 }
 
 // exchange trades the code for an ID token and checks it. since is when a repeated sign-in began,
@@ -99,6 +99,6 @@ func (o *openID) exchange(ctx context.Context, verifier string, nonce [32]byte, 
 	verified := body.EmailVerified == true || body.EmailVerified == "true"
 	return claims{
 		Issuer: id.Issuer, Subject: id.Subject, Email: email,
-		Admitted: verified && db.ValidAddress(email) && o.Allowed(email),
+		Verified: verified && db.ValidAddress(email),
 	}, nil
 }

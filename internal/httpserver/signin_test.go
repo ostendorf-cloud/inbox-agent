@@ -189,6 +189,8 @@ func TestHostHeadersAndLimits(t *testing.T) {
 // The address of a person changes at the provider. The identity finds the account, never the address.
 func TestAddressChangesAtTheProvider(t *testing.T) {
 	t.Parallel()
+	t.Run("the primary address leaves the list", addressLeavesList)
+
 	const renamed = "ada.new@example.com"
 	e := newEnv(t, options{allowed: []string{ada, grace, renamed}})
 	c := e.signIn(ada)
@@ -237,6 +239,67 @@ func TestAddressChangesAtTheProvider(t *testing.T) {
 	if n := e.count("SELECT count(*) FROM users"); n != 2 {
 		t.Errorf("%d people", n)
 	}
+}
+
+func addressLeavesList(t *testing.T) {
+	e, c := notifying(t)
+	c.call(http.MethodPost, "/auth/v1/accounts/current/password", map[string]any{
+		"new_password": passphrase, "challenge": c.prove(ada, "change_password"),
+	}, http.StatusNoContent, nil)
+	c = e.newBrowser()
+	w := c.request(http.MethodPost, "/auth/v1/sessions", map[string]any{"email": ada, "password": passphrase})
+	c.keep(w)
+	if w.Code >= 300 || c.cookie("_session") == "" {
+		t.Fatalf("sign-in with the password: %d", w.Code)
+	}
+	_, key := c.key("read")
+	reader := &browser{e: e, bearer: key}
+	proof := c.prove(ada, "link_oidc")
+	e.oidc.SetClaims(e.claims(grace))
+	if w := c.atProvider("/accounts/current/oidc/start", map[string]any{"challenge": proof}); w.Code != http.StatusNoContent {
+		t.Fatalf("link: %d", w.Code)
+	}
+	e.deliver("1", "Release v2", "x")
+	e.sync()
+	e.expect("Sender Person / Release v2")
+
+	const gone = "gone@example.com"
+	change := func(identity string, verified bool) {
+		t.Helper()
+		claims := e.claims(identity)
+		claims["email"], claims["email_verified"] = gone, verified
+		e.oidc.SetClaims(claims)
+		if w := e.newBrowser().atProvider(loginPath, nil); w.Code != http.StatusForbidden || code(w) != "oidc_refused" {
+			t.Fatalf("address outside the list: %d", w.Code)
+		}
+	}
+	change(ada, false)
+	// Two subjects can report the same address. Only the original one owns it.
+	linked := e.claims(grace)
+	linked["email"] = ada
+	e.oidc.SetClaims(linked)
+	if w := e.newBrowser().atProvider(loginPath, nil); w.Code != http.StatusOK {
+		t.Fatalf("shared address: %d", w.Code)
+	}
+	change(grace, true)
+	c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
+	reader.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
+
+	change(ada, true)
+	c.call(http.MethodGet, "/v1/me", nil, http.StatusUnauthorized, nil)
+	reader.call(http.MethodGet, "/v1/me", nil, http.StatusUnauthorized, nil)
+	for email, status := range map[string]int{ada: http.StatusUnauthorized, gone: http.StatusForbidden} {
+		e.newBrowser().call(http.MethodPost, "/auth/v1/sessions", map[string]any{
+			"email": email, "password": passphrase,
+		}, status, nil)
+	}
+	e.oidc.SetClaims(e.claims(grace))
+	if w := e.newBrowser().atProvider(loginPath, nil); w.Code != http.StatusForbidden || code(w) != "oidc_refused" {
+		t.Errorf("linked identity: %d", w.Code)
+	}
+	e.deliver("2", "Release v3", "x")
+	e.sync()
+	e.expect()
 }
 
 func TestFirstSignInsAtOnce(t *testing.T) {

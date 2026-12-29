@@ -30,13 +30,24 @@ UPDATE users SET mark_read_on_done = coalesce(sqlc.narg(mark_read_on_done)::bool
 DELETE FROM users WHERE id = @id;
 
 -- name: LockIdentityAccount :one
--- The account of an identity, with the address the provider gave last.
-SELECT a.id, a.email, a.email_key, e.email AS identity_email, e.updated_at AS identity_updated_at
+-- Read the identity in a second statement so a wait for this lock cannot leave an old snapshot.
+SELECT a.id
 FROM accounts_go.oidc_identities i
 JOIN accounts_go.accounts a ON a.id = i.account_id AND a.deleted_at IS NULL
-LEFT JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
 WHERE i.issuer = @issuer AND i.subject = @subject
 FOR UPDATE OF a;
+
+-- name: IdentityAddress :one
+-- The original issuer and subject distinguish two links with the same address. Before EnsureUser
+-- or when it had to use the account ID, the original link was created together with the account.
+SELECT e.email AS identity_email, e.updated_at AS identity_updated_at,
+       (CASE WHEN u.id IS NULL OR u.issuer = 'accounts-go' THEN i.created_at = a.created_at
+             ELSE u.issuer = i.issuer AND u.subject = i.subject END)::boolean AS primary_identity
+FROM accounts_go.oidc_identities i
+JOIN accounts_go.accounts a ON a.id = i.account_id
+LEFT JOIN users u ON u.id = a.id
+LEFT JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
+WHERE i.issuer = @issuer AND i.subject = @subject AND i.account_id = @account_id;
 
 -- name: UpdateAccountAddress :exec
 UPDATE accounts_go.accounts SET email = @email, email_key = @email_key, updated_at = now() WHERE id = @id;

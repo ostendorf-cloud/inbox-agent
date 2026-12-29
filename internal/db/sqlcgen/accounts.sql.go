@@ -90,11 +90,42 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (GetUserRow, error)
 	return i, err
 }
 
+const identityAddress = `-- name: IdentityAddress :one
+SELECT e.email AS identity_email, e.updated_at AS identity_updated_at,
+       (CASE WHEN u.id IS NULL OR u.issuer = 'accounts-go' THEN i.created_at = a.created_at
+             ELSE u.issuer = i.issuer AND u.subject = i.subject END)::boolean AS primary_identity
+FROM accounts_go.oidc_identities i
+JOIN accounts_go.accounts a ON a.id = i.account_id
+LEFT JOIN users u ON u.id = a.id
+LEFT JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
+WHERE i.issuer = $1 AND i.subject = $2 AND i.account_id = $3
+`
+
+type IdentityAddressParams struct {
+	Issuer    string
+	Subject   string
+	AccountID uuid.UUID
+}
+
+type IdentityAddressRow struct {
+	IdentityEmail     *string
+	IdentityUpdatedAt *time.Time
+	PrimaryIdentity   bool
+}
+
+// The original issuer and subject distinguish two links with the same address. Before EnsureUser
+// or when it had to use the account ID, the original link was created together with the account.
+func (q *Queries) IdentityAddress(ctx context.Context, arg IdentityAddressParams) (IdentityAddressRow, error) {
+	row := q.db.QueryRow(ctx, identityAddress, arg.Issuer, arg.Subject, arg.AccountID)
+	var i IdentityAddressRow
+	err := row.Scan(&i.IdentityEmail, &i.IdentityUpdatedAt, &i.PrimaryIdentity)
+	return i, err
+}
+
 const lockIdentityAccount = `-- name: LockIdentityAccount :one
-SELECT a.id, a.email, a.email_key, e.email AS identity_email, e.updated_at AS identity_updated_at
+SELECT a.id
 FROM accounts_go.oidc_identities i
 JOIN accounts_go.accounts a ON a.id = i.account_id AND a.deleted_at IS NULL
-LEFT JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
 WHERE i.issuer = $1 AND i.subject = $2
 FOR UPDATE OF a
 `
@@ -104,26 +135,12 @@ type LockIdentityAccountParams struct {
 	Subject string
 }
 
-type LockIdentityAccountRow struct {
-	ID                uuid.UUID
-	Email             string
-	EmailKey          string
-	IdentityEmail     *string
-	IdentityUpdatedAt *time.Time
-}
-
-// The account of an identity, with the address the provider gave last.
-func (q *Queries) LockIdentityAccount(ctx context.Context, arg LockIdentityAccountParams) (LockIdentityAccountRow, error) {
+// Read the identity in a second statement so a wait for this lock cannot leave an old snapshot.
+func (q *Queries) LockIdentityAccount(ctx context.Context, arg LockIdentityAccountParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockIdentityAccount, arg.Issuer, arg.Subject)
-	var i LockIdentityAccountRow
-	err := row.Scan(
-		&i.ID,
-		&i.Email,
-		&i.EmailKey,
-		&i.IdentityEmail,
-		&i.IdentityUpdatedAt,
-	)
-	return i, err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const lockUser = `-- name: LockUser :exec
