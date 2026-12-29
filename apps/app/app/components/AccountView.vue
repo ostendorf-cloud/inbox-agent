@@ -5,7 +5,7 @@ import { accountClient, type AccountConfig, type ProfileAccount, type ProviderRe
 // The shared account view: sign-in, profile, sign-in methods, API keys and deletion. `returnTo` is
 // the page after a sign-in, `providerReturn` the result of the provider on its landing page.
 const props = defineProps<{ returnTo?: string; providerReturn?: ProviderReturn }>()
-const { $accounts } = useNuxtApp()
+const { $accounts, $api } = useNuxtApp()
 const labels = useAccountLabels()
 const { languages, language } = useAppearance()
 const session = useSessionStore()
@@ -33,7 +33,7 @@ const config: AccountConfig = {
     if (!request.url.endsWith('/accounts/current/deletion')) return send(request)
     if (request.method === 'GET') {
       try {
-        const [response, me] = await Promise.all([send(request), session.refresh()])
+        const [response, { data: me }] = await Promise.all([send(request), $api.GET('/v1/me')])
         const status = await response.clone().json()
         if (
           !response.ok ||
@@ -78,7 +78,17 @@ function checkReturn() {
 }
 onMounted(() => document.addEventListener('visibilitychange', checkReturn))
 onUnmounted(() => document.removeEventListener('visibilitychange', checkReturn))
-const actions = { confirmationMail: false }
+// Other provider returns must leave the session check to the destination.
+const actions = { confirmationMail: false, deletion: !props.returnTo && !props.providerReturn }
+const resumed: ProviderReturn | undefined = props.providerReturn
+  ? {
+      consume(current) {
+        const handoff = props.providerReturn!.consume(current)
+        actions.deletion = handoff.intent?.action === 'deletion'
+        return handoff
+      },
+    }
+  : undefined
 
 // The view also drops the account while it reads again, so the API says whether the session ended.
 async function changed(account?: ProfileAccount) {
@@ -111,7 +121,7 @@ async function refresh() {
     :labels="labels"
     :locale="language"
     :locales="languages"
-    :provider-return="providerReturn"
+    :provider-return="resumed"
     @locale="language = $event"
     @account="changed"
     @profile="refresh"
