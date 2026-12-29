@@ -242,3 +242,15 @@ for (const locale of ['en-US', 'de-DE']) {
     await expect(page.getByText(/account is locked|Konto ist gesperrt/)).toBeVisible()
   })
 }
+
+test('verification can retry after a temporary outage', async ({ page, request, allowStatuses }) => {
+  await request.post(apiOrigin + '/__mock/accounts', { data: { verification: true } })
+  allowStatuses.push(503)
+  await page.route('**/email-confirmations/confirm', (route) => route.fulfill({ status: 503, json: {} }), {
+    times: 1,
+  })
+  await page.goto('/account/verify#' + 'v'.repeat(43))
+  await page.getByRole('button', { name: 'Verify email address' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /still active/ })).toBeVisible()
+})

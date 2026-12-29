@@ -1,6 +1,12 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { accountClient, type AccountConfig, type ProfileAccount, type ProviderReturn } from '#ui/accounts'
+import {
+  useAccounts,
+  accountClient,
+  type AccountConfig,
+  type ProfileAccount,
+  type ProviderReturn,
+} from '#ui/accounts'
 
 // The shared account view: sign-in, profile, sign-in methods, API keys and deletion. `returnTo` is
 // the page after a sign-in, `providerReturn` the result of the provider on its landing page.
@@ -72,9 +78,18 @@ async function verify() {
     sending.value = false
   }
 }
-const revision = ref(0)
+async function checkDeletion() {
+  const snapshot = state.snapshot
+  if (!snapshot?.deletion || state.pending) return
+  try {
+    const { data } = await accountClient(config).GET('/v1/accounts/current/deletion')
+    if (data && state.snapshot === snapshot) state.snapshot = { ...snapshot, deletion: data }
+  } catch {
+    notice.value = 'error'
+  }
+}
 function checkReturn() {
-  if (mode.value === 'verify' && document.visibilityState === 'visible') revision.value++
+  if (mode.value === 'verify' && document.visibilityState === 'visible') void checkDeletion()
 }
 onMounted(() => document.addEventListener('visibilitychange', checkReturn))
 onUnmounted(() => document.removeEventListener('visibilitychange', checkReturn))
@@ -89,6 +104,15 @@ const resumed: ProviderReturn | undefined = props.providerReturn
       },
     }
   : undefined
+
+const state = useAccounts(
+  config,
+  () => labels.value,
+  () => actions,
+  undefined,
+  resumed,
+  () => language.value,
+)
 
 // The view also drops the account while it reads again, so the API says whether the session ended.
 async function changed(account?: ProfileAccount) {
@@ -113,11 +137,10 @@ async function refresh() {
 
 <template>
   <CustomAccounts
-    :key="revision"
+    :state="state"
     class="max-w-none"
     :config="config"
     :actions="actions"
-    :deletion="{ consequences: labels.warning, blocked }"
     :labels="labels"
     :locale="language"
     :locales="languages"
@@ -125,15 +148,27 @@ async function refresh() {
     @locale="language = $event"
     @account="changed"
     @profile="refresh"
+  />
+  <CustomAccountDeletion
+    :state="state"
+    :labels="labels"
+    :locale="language"
+    :consequences="labels.warning"
+    :blocked="blocked"
   >
-    <template #deletion-export
+    <template #export
       ><a class="underline" href="/v1/me/export" download>{{ t('settings.account.download') }}</a>
       <p>{{ t('settings.account.dataText') }}</p></template
     >
-  </CustomAccounts>
-  <div v-if="mode === 'verify' && !returnTo" class="space-y-2">
+  </CustomAccountDeletion>
+  <div
+    v-if="(mode === 'verify' || (mode === 'unknown' && state.snapshot?.deletion)) && !returnTo"
+    class="space-y-2"
+  >
     <p v-if="notice" role="status">{{ t(`accounts.${notice}`) }}</p>
-    <UiButton :disabled="sending" @click="verify">{{ t('accounts.sendVerification') }}</UiButton>
-    <UiButton variant="outline" @click="revision++">{{ labels.retry }}</UiButton>
+    <UiButton v-if="mode === 'verify'" :disabled="sending" @click="verify">{{
+      t('accounts.sendVerification')
+    }}</UiButton>
+    <UiButton variant="outline" @click="checkDeletion">{{ labels.retry }}</UiButton>
   </div>
 </template>

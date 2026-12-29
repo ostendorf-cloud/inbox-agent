@@ -364,3 +364,63 @@ test('the account view fits a phone', async ({ page, context }) => {
   await settings(page, context)
   await expectNoSidewaysScroll(page)
 })
+
+for (const kind of ['oidc', 'unknown']) {
+  test('the neutral provider key for ' + kind, async ({ page }) => {
+    await page.route('**/auth/v1/sign-in-methods', async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.providers[0].kind = kind
+      await route.fulfill({ response, json })
+    })
+    await page.goto('/en-US/sign-in')
+    await expect(
+      page.getByRole('button', { name: words['en-US'].via }).locator('.lucide-key-round'),
+    ).toBeVisible()
+  })
+}
+
+test('returning to settings preserves drafts and one-time keys', async ({ page, context, request }) => {
+  await request.post(apiOrigin + '/__mock/smtp')
+  const account = await settings(page, context)
+  const name = account.getByRole('textbox', { name: 'Display name' })
+  const revisit = async () => {
+    const read = page.waitForResponse((r) => r.url().endsWith('/accounts/current/deletion'))
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await read
+  }
+  await name.fill('Draft')
+  await revisit()
+  await expect(name).toHaveValue('Draft')
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(name).toHaveValue('Draft')
+  await account.getByRole('button', { name: 'Create API key' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: 'Key name' }).fill('Calendar')
+  await dialog.getByRole('textbox', { name: 'Scope: read or write' }).fill('read')
+  await dialog.getByRole('button', { name: 'Create API key' }).click()
+  const key = 'ia_' + 'k'.repeat(43)
+  await expect(dialog).toContainText(key)
+  await revisit()
+  await expect(dialog).toContainText(key)
+})
+
+test('cancel and back close deletion without a request', async ({ page, context }) => {
+  await signIn(context)
+  await page.goto('/en-US/settings?tab=data')
+  await page.getByRole('link', { name: 'General', exact: true }).click()
+  const writes: string[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' && r.url().includes('/deletion')) writes.push(r.method())
+  })
+  const open = page.getByRole('button', { name: 'Delete account' })
+  const dialog = page.getByRole('dialog')
+  await open.click()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await open.click()
+  await expect(dialog).toBeVisible()
+  await page.goBack()
+  await expect(dialog).toBeHidden()
+  expect(writes).toEqual([])
+})
