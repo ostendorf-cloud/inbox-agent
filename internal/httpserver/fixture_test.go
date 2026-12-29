@@ -202,14 +202,15 @@ type env struct {
 }
 
 type options struct {
-	delivery      *accounts.MailConfig
-	limitAccounts func(string) bool
-	policy        *config.AI
-	daily         int
-	allowed       []string
-	mail          mailstub.Options
-	noModel       bool
-	noPush        bool
+	providerName, providerKind string
+	delivery                   *accounts.MailConfig
+	limitAccounts              func(string) bool
+	policy                     *config.AI
+	daily                      int
+	allowed                    []string
+	mail                       mailstub.Options
+	noModel                    bool
+	noPush                     bool
 	// limit is the most mails a rule changes by itself per look.
 	limit       int
 	imapTimeout time.Duration
@@ -286,7 +287,8 @@ func newEnv(t *testing.T, o options) *env {
 	}
 	e.bus = events.NewBus(e.app, logger)
 	e.auth, err = auth.New(auth.Options{
-		Mail: o.delivery,
+		Mail:         o.delivery,
+		ProviderName: o.providerName, ProviderKind: o.providerKind,
 		Pool: e.app, Logger: logger, EncryptionKey: make([]byte, seal.KeySize), Limit: o.limitAccounts, Issuer: issuer.URL, ClientID: "inbox-agent", ClientSecret: "browser-secret",
 		AllowedEmails: o.allowed, AppURL: appURL, SessionTTL: 10000 * time.Hour, Now: e.clock.Now,
 	})

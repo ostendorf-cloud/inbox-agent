@@ -676,3 +676,17 @@ func TestVerifiedDeletionConfirmedConcurrently(t *testing.T) {
 		t.Fatal("expected one notice")
 	}
 }
+
+func TestPublicProvider(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{providerName: "Example ID", providerKind: "keycloak"})
+	var offered struct{ Providers []map[string]string }
+	e.newBrowser().call(http.MethodGet, "/auth/v1/sign-in-methods", nil, http.StatusOK, &offered)
+	if len(offered.Providers) != 1 {
+		t.Fatal("expected one provider")
+	}
+	p := offered.Providers[0]
+	if len(p) != 3 || p["id"] != "openid" || p["display_name"] != "Example ID" || p["kind"] != "keycloak" {
+		t.Fatal("unexpected public provider fields")
+	}
+}
