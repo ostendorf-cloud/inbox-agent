@@ -2925,7 +2925,7 @@ export interface operations {
              *         "protocol": "openai",
              *         "endpoint": "https://model.example.com/v1",
              *         "name": "sample",
-             *         "provider": "",
+             *         "provider": "model.example.com",
              *         "country": "",
              *         "eligible": true,
              *         "hasKey": true
@@ -2983,7 +2983,7 @@ export interface operations {
              *         "protocol": "openai",
              *         "endpoint": "https://model.example.com/v1",
              *         "name": "sample",
-             *         "provider": "",
+             *         "provider": "model.example.com",
              *         "country": "",
              *         "eligible": true,
              *         "hasKey": true
@@ -3063,7 +3063,7 @@ export interface operations {
              *         "protocol": "openai",
              *         "endpoint": "https://model.example.com/v1",
              *         "name": "sample",
-             *         "provider": "",
+             *         "provider": "model.example.com",
              *         "country": "",
              *         "eligible": true,
              *         "hasKey": true
@@ -3116,7 +3116,7 @@ export interface operations {
              *         "protocol": "openai",
              *         "endpoint": "https://model.example.com/v1",
              *         "name": "sample",
-             *         "provider": "",
+             *         "provider": "model.example.com",
              *         "country": "",
              *         "eligible": true,
              *         "hasKey": true
@@ -3158,7 +3158,7 @@ export interface operations {
              *         "protocol": "openai",
              *         "endpoint": "https://model.example.com/v1",
              *         "name": "sample",
-             *         "provider": "",
+             *         "provider": "model.example.com",
              *         "country": "",
              *         "eligible": true,
              *         "hasKey": true
@@ -4460,7 +4460,22 @@ export interface operations {
                 content: {
                     /**
                      * @example {
-                     *       "items": []
+                     *       "items": [
+                     *         {
+                     *           "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72",
+                     *           "subject": "News",
+                     *           "category": "needs_you",
+                     *           "action": "keep",
+                     *           "automatic": false
+                     *         },
+                     *         {
+                     *           "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *           "sender": "news@example.com",
+                     *           "category": "newsletter",
+                     *           "action": "archive",
+                     *           "automatic": false
+                     *         }
+                     *       ]
                      *     }
                      */
                     "application/json": components["schemas"]["RuleList"];

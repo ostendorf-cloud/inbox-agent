@@ -84,7 +84,7 @@ paths:
                 "protocol": "openai",
                 "endpoint": "https://model.example.com/v1",
                 "name": "sample",
-                "provider": "",
+                "provider": "model.example.com",
                 "country": "",
                 "eligible": true,
                 "hasKey": true
@@ -134,7 +134,7 @@ paths:
                 "protocol": "openai",
                 "endpoint": "https://model.example.com/v1",
                 "name": "sample",
-                "provider": "",
+                "provider": "model.example.com",
                 "country": "",
                 "eligible": true,
                 "hasKey": true
@@ -191,7 +191,7 @@ paths:
                 "protocol": "openai",
                 "endpoint": "https://model.example.com/v1",
                 "name": "sample",
-                "provider": "",
+                "provider": "model.example.com",
                 "country": "",
                 "eligible": true,
                 "hasKey": true
@@ -234,7 +234,7 @@ paths:
                 "protocol": "openai",
                 "endpoint": "https://model.example.com/v1",
                 "name": "sample",
-                "provider": "",
+                "provider": "model.example.com",
                 "country": "",
                 "eligible": true,
                 "hasKey": true
@@ -268,7 +268,7 @@ paths:
                 "protocol": "openai",
                 "endpoint": "https://model.example.com/v1",
                 "name": "sample",
-                "provider": "",
+                "provider": "model.example.com",
                 "country": "",
                 "eligible": true,
                 "hasKey": true
@@ -1067,7 +1067,10 @@ paths:
           description: The rules in their new order.
           content:
             application/json:
-              example: { items: [] }
+              example:
+                items:
+                  - { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72, subject: News, category: needs_you, action: keep, automatic: false }
+                  - { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, sender: news@example.com, category: newsletter, action: archive, automatic: false }
               schema: { $ref: "#/components/schemas/RuleList" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules/{rule_id}/preview:
