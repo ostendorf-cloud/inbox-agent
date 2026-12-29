@@ -22,6 +22,7 @@ func TestResolve(t *testing.T) {
 		{"reuse", []mailbox.Folder{{Name: "Archive/Git Hub"}}, services.Destination{Folder: "Archive/Git Hub"}, nil},
 		{"ambiguous", []mailbox.Folder{{Name: "Archive/Git Hub"}, {Name: "Archive/git-hub"}}, services.Destination{}, services.ErrAmbiguous},
 		{"exact", []mailbox.Folder{{Name: "Archive/GitHub"}, {Name: "Archive/git-hub"}}, services.Destination{Folder: "Archive/GitHub"}, nil},
+		{"unselectable", []mailbox.Folder{{Name: "Archive/Git-Hub", NoSelect: true}}, services.Destination{}, services.ErrUnsafe},
 		{"junk", []mailbox.Folder{{Name: "Archive/GitHub", Junk: true}}, services.Destination{}, services.ErrUnsafe},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -59,7 +59,7 @@ func (l Layout) safe(path string) bool {
 		}
 		ancestor := l.Prefix + strings.Join(parts[:i+1], l.Separator)
 		for _, f := range l.Folders {
-			if f.Name == ancestor && (f.Trash || f.Junk || f.Drafts || (i < len(parts)-1 && f.NoInferiors)) {
+			if f.Name == ancestor && (f.Trash || f.Junk || f.Drafts || f.NoSelect || (i < len(parts)-1 && f.NoInferiors)) {
 				return false
 			}
 		}
@@ -108,7 +108,7 @@ func (l Layout) Resolve(archive, name string) (Destination, error) {
 	if match == "" {
 		return Destination{Folder: path, Create: true}, nil
 	}
-	if !l.safe(match) || match == archive {
+	if !l.safe(match) || !mailbox.CanFile(l.Folders, match) || match == archive {
 		return Destination{}, ErrUnsafe
 	}
 	return Destination{Folder: match}, nil
@@ -116,6 +116,7 @@ func (l Layout) Resolve(archive, name string) (Destination, error) {
 
 // Inspect uses the delimiter of the selected archive, never a global default.
 func Inspect(s *mailbox.Session, folders []mailbox.Folder, archive string) (Layout, error) {
+	folders = s.ServiceFolders(folders)
 	for _, f := range folders {
 		if f.Name != archive || f.NoInferiors || f.Separator == "" {
 			continue
@@ -146,7 +147,7 @@ func (l Layout) Route(archive, folder, source, kind, name, override, people stri
 			folder, source = override, "service"
 		}
 	}
-	if !mailbox.CanFile(l.Folders, folder) {
+	if !mailbox.CanFile(l.Folders, folder) || !l.safe(folder) {
 		return Destination{}, source, ErrUnsafe
 	}
 	return Destination{Folder: folder}, source, nil

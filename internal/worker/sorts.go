@@ -330,6 +330,7 @@ func (r *sortBatch) file(ctx context.Context, layout services.Layout, page []sql
 			if err != nil {
 				return err
 			}
+			layout.Folders = r.s.ServiceFolders(layout.Folders)
 			after, e := layout.Resolve(deref(r.box.ArchiveFolder), name)
 			if e != nil || created != folder || after.Folder != folder || after.Create {
 				return services.ErrUnsafe

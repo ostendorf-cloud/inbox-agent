@@ -410,7 +410,7 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 			if err != nil {
 				return w.give(ctx, c, err)
 			}
-			layout.Folders = *folders
+			layout.Folders = session.ServiceFolders(*folders)
 			after, _, e := ArchiveDestination(layout, sorting, message)
 			if e != nil || after.Create || after.Folder != *target || created != *target {
 				return w.finish(ctx, c, "failed", "destination_changed", nil)
