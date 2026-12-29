@@ -15,6 +15,49 @@ test.describe('signed in', () => {
     await signIn(context)
   })
 
+  for (const archiveFirst of [true, false]) {
+    test(`independent folder edits survive two tabs (archive first: ${archiveFirst})`, async ({
+      page,
+      context,
+    }) => {
+      const other = await context.newPage()
+      for (const tab of [page, other]) {
+        await tab.goto('/en-US/mailboxes')
+        await tab.getByRole('button', { name: 'Choose folders Private' }).click()
+        await expect(tab.getByRole('combobox', { name: 'Archive folder' })).toHaveValue('Archive')
+      }
+      await page.getByRole('combobox', { name: 'Archive folder' }).selectOption('')
+      await other.getByRole('checkbox', { name: archiveFirst ? 'Travel' : 'Invoices' }).click()
+      const proposals = archiveFirst ? ['Invoices', 'Travel'] : []
+      for (const tab of archiveFirst ? [page, other] : [other, page]) {
+        const patch = tab.waitForRequest(
+          (request) => request.method() === 'PATCH' && request.url().includes('/v1/mailboxes/'),
+        )
+        await tab.getByRole('button', { name: 'Save folders' }).click()
+        await expect(tab.getByRole('dialog')).toBeHidden()
+        expect
+          .soft((await patch).postDataJSON())
+          .toEqual(tab === page ? { archive_folder: '' } : { proposal_folders: proposals })
+      }
+      await page.reload()
+      await page.getByRole('button', { name: 'Choose folders Private' }).click()
+      await expect(page.getByRole('combobox', { name: 'Archive folder' })).toHaveValue('')
+      await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(proposals.length)
+      if (archiveFirst) {
+        const invoices = page.getByRole('checkbox', { name: 'Invoices' })
+        await invoices.click()
+        await invoices.click()
+        const writes: string[] = []
+        page.on('request', (request) => {
+          if (request.method() === 'PATCH') writes.push(request.url())
+        })
+        await page.getByRole('button', { name: 'Save folders' }).click()
+        await expect(page.getByRole('dialog')).toBeHidden()
+        expect(writes).toEqual([])
+      }
+    })
+  }
+
   test('an empty start leads to connecting a mailbox', async ({ page, request }) => {
     await request.post(`${apiOrigin}/__mock/empty`)
     await page.goto('/en-US')
