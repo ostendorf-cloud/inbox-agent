@@ -1727,8 +1727,6 @@ type ModelApproval struct {
 }
 
 // ModelEntry Personal HTTPS model. Supply a key or set retain to reuse the stored key.
-//
-// Example: {"endpoint":"https://model.example.com/v1","name":"sample","protocol":"openai","retain":true}
 type ModelEntry struct {
 	// Endpoint Example: https://model.example.com/v1
 	Endpoint string `json:"endpoint"`
@@ -1750,8 +1748,6 @@ type ModelEntry struct {
 type ModelEntryProtocol string
 
 // ModelSelection A model and its disclosure details. The ID identifies the choice for approval.
-//
-// Example: {"country":"","eligible":true,"endpoint":"https://model.example.com/v1","hasKey":true,"id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","name":"sample","protocol":"openai","provider":""}
 type ModelSelection struct {
 	Country  string `json:"country"`
 	Eligible bool   `json:"eligible"`
@@ -1790,13 +1786,9 @@ type ModelState struct {
 	Exhausted bool `json:"exhausted"`
 
 	// Operator A model and its disclosure details. The ID identifies the choice for approval.
-	//
-	// Example: {"country":"","eligible":true,"endpoint":"https://model.example.com/v1","hasKey":true,"id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","name":"sample","protocol":"openai","provider":""}
 	Operator *ModelSelection `json:"operator,omitempty"`
 
 	// Own A model and its disclosure details. The ID identifies the choice for approval.
-	//
-	// Example: {"country":"","eligible":true,"endpoint":"https://model.example.com/v1","hasKey":true,"id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","name":"sample","protocol":"openai","provider":""}
 	Own *ModelSelection `json:"own,omitempty"`
 }
 
@@ -1806,8 +1798,6 @@ type ModelStateDiagnostic string
 // ModelTest An unsaved entry or the ID of the current model.
 type ModelTest struct {
 	// Entry Personal HTTPS model. Supply a key or set retain to reuse the stored key.
-	//
-	// Example: {"endpoint":"https://model.example.com/v1","name":"sample","protocol":"openai","retain":true}
 	Entry *ModelEntry `json:"entry,omitempty"`
 
 	// Selection Example: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef

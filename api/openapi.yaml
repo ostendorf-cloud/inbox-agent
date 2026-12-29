@@ -70,10 +70,29 @@ paths:
       description: Returns the account’s current selection and approval across sessions. A personal model takes priority.
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": false,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              }
+            }
+            ```
           content:
             application/json:
-              example: { allowOwn: true, enabled: false, exhausted: false, effective: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", own: { id: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", protocol: openai, endpoint: "https://model.example.com/v1", name: sample, provider: "", country: "", eligible: true, hasKey: true } }
               schema: { $ref: "#/components/schemas/ModelState" }
         default: { $ref: "#/components/responses/Problem" }
     put:
@@ -84,18 +103,46 @@ paths:
       security:
         - session: []
       requestBody:
-        description: Personal endpoint and credentials. Set retain to true only to reuse the existing key for the same protocol and endpoint.
+        description: |
+          Personal endpoint and credentials. Set retain to true only to reuse the existing key for the same protocol and endpoint.
+
+          ```json
+          {
+            "protocol": "openai",
+            "endpoint": "https://model.example.com/v1",
+            "name": "sample",
+            "retain": true
+          }
+          ```
         required: true
         content:
           application/json:
-            example: { protocol: openai, endpoint: "https://model.example.com/v1", name: sample, retain: true }
             schema: { $ref: "#/components/schemas/ModelEntry" }
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": false,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              }
+            }
+            ```
           content:
             application/json:
-              example: { allowOwn: true, enabled: false, exhausted: false, effective: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", own: { id: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", protocol: openai, endpoint: "https://model.example.com/v1", name: sample, provider: "", country: "", eligible: true, hasKey: true } }
               schema: { $ref: "#/components/schemas/ModelState" }
         default: { $ref: "#/components/responses/Problem" }
     delete:
@@ -130,10 +177,30 @@ paths:
             schema: { $ref: "#/components/schemas/ModelTest" }
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": false,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              },
+              "diagnostic": "success"
+            }
+            ```
           content:
             application/json:
-              example: { allowOwn: true, enabled: false, exhausted: false, effective: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", own: { id: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", protocol: openai, endpoint: "https://model.example.com/v1", name: sample, provider: "", country: "", eligible: true, hasKey: true }, diagnostic: success }
               schema: { $ref: "#/components/schemas/ModelState" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/me/model/approval:
@@ -153,10 +220,29 @@ paths:
             schema: { $ref: "#/components/schemas/ModelApproval" }
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": true,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              }
+            }
+            ```
           content:
             application/json:
-              example: { allowOwn: true, enabled: true, exhausted: false, effective: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", own: { id: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", protocol: openai, endpoint: "https://model.example.com/v1", name: sample, provider: "", country: "", eligible: true, hasKey: true } }
               schema: { $ref: "#/components/schemas/ModelState" }
         default: { $ref: "#/components/responses/Problem" }
     delete:
@@ -168,10 +254,29 @@ paths:
         - session: []
       responses:
         "200":
-          description: The current settings without credentials.
+          description: |
+            The current settings without credentials.
+
+            ```json
+            {
+              "allowOwn": true,
+              "enabled": false,
+              "exhausted": false,
+              "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "own": {
+                "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                "protocol": "openai",
+                "endpoint": "https://model.example.com/v1",
+                "name": "sample",
+                "provider": "",
+                "country": "",
+                "eligible": true,
+                "hasKey": true
+              }
+            }
+            ```
           content:
             application/json:
-              example: { allowOwn: true, enabled: false, exhausted: false, effective: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", own: { id: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", protocol: openai, endpoint: "https://model.example.com/v1", name: sample, provider: "", country: "", eligible: true, hasKey: true } }
               schema: { $ref: "#/components/schemas/ModelState" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/me:
@@ -1317,7 +1422,6 @@ components:
   schemas:
     ModelEntry:
       description: Personal HTTPS model. Supply a key or set retain to reuse the stored key.
-      example: { protocol: openai, endpoint: "https://model.example.com/v1", name: sample, retain: true }
       type: object
       required: [protocol, endpoint, name, retain]
       properties:
@@ -1339,7 +1443,6 @@ components:
         selection: { type: string, example: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }
         entry: { $ref: "#/components/schemas/ModelEntry" }
     ModelSelection:
-      example: { id: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", protocol: openai, endpoint: "https://model.example.com/v1", name: sample, provider: "", country: "", eligible: true, hasKey: true }
       description: A model and its disclosure details. The ID identifies the choice for approval.
       type: object
       required: [id, protocol, endpoint, name, provider, country, eligible, hasKey]

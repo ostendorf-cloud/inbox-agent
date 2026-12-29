@@ -1175,15 +1175,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * @description Personal HTTPS model. Supply a key or set retain to reuse the stored key.
-         * @example {
-         *       "protocol": "openai",
-         *       "endpoint": "https://model.example.com/v1",
-         *       "name": "sample",
-         *       "retain": true
-         *     }
-         */
+        /** @description Personal HTTPS model. Supply a key or set retain to reuse the stored key. */
         ModelEntry: {
             /**
              * @example openai
@@ -1210,19 +1202,7 @@ export interface components {
             selection?: string;
             entry?: components["schemas"]["ModelEntry"];
         };
-        /**
-         * @description A model and its disclosure details. The ID identifies the choice for approval.
-         * @example {
-         *       "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-         *       "protocol": "openai",
-         *       "endpoint": "https://model.example.com/v1",
-         *       "name": "sample",
-         *       "provider": "",
-         *       "country": "",
-         *       "eligible": true,
-         *       "hasKey": true
-         *     }
-         */
+        /** @description A model and its disclosure details. The ID identifies the choice for approval. */
         ModelSelection: {
             id: string;
             /**
@@ -2931,30 +2911,33 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The current settings without credentials. */
+            /**
+             * @description The current settings without credentials.
+             *
+             *     ```json
+             *     {
+             *       "allowOwn": true,
+             *       "enabled": false,
+             *       "exhausted": false,
+             *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *       "own": {
+             *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *         "protocol": "openai",
+             *         "endpoint": "https://model.example.com/v1",
+             *         "name": "sample",
+             *         "provider": "",
+             *         "country": "",
+             *         "eligible": true,
+             *         "hasKey": true
+             *       }
+             *     }
+             *     ```
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "allowOwn": true,
-                     *       "enabled": false,
-                     *       "exhausted": false,
-                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *       "own": {
-                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *         "protocol": "openai",
-                     *         "endpoint": "https://model.example.com/v1",
-                     *         "name": "sample",
-                     *         "provider": "",
-                     *         "country": "",
-                     *         "eligible": true,
-                     *         "hasKey": true
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -2968,45 +2951,51 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description Personal endpoint and credentials. Set retain to true only to reuse the existing key for the same protocol and endpoint. */
+        /**
+         * @description Personal endpoint and credentials. Set retain to true only to reuse the existing key for the same protocol and endpoint.
+         *
+         *     ```json
+         *     {
+         *       "protocol": "openai",
+         *       "endpoint": "https://model.example.com/v1",
+         *       "name": "sample",
+         *       "retain": true
+         *     }
+         *     ```
+         */
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "protocol": "openai",
-                 *       "endpoint": "https://model.example.com/v1",
-                 *       "name": "sample",
-                 *       "retain": true
-                 *     }
-                 */
                 "application/json": components["schemas"]["ModelEntry"];
             };
         };
         responses: {
-            /** @description The current settings without credentials. */
+            /**
+             * @description The current settings without credentials.
+             *
+             *     ```json
+             *     {
+             *       "allowOwn": true,
+             *       "enabled": false,
+             *       "exhausted": false,
+             *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *       "own": {
+             *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *         "protocol": "openai",
+             *         "endpoint": "https://model.example.com/v1",
+             *         "name": "sample",
+             *         "provider": "",
+             *         "country": "",
+             *         "eligible": true,
+             *         "hasKey": true
+             *       }
+             *     }
+             *     ```
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "allowOwn": true,
-                     *       "enabled": false,
-                     *       "exhausted": false,
-                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *       "own": {
-                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *         "protocol": "openai",
-                     *         "endpoint": "https://model.example.com/v1",
-                     *         "name": "sample",
-                     *         "provider": "",
-                     *         "country": "",
-                     *         "eligible": true,
-                     *         "hasKey": true
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -3060,31 +3049,34 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The current settings without credentials. */
+            /**
+             * @description The current settings without credentials.
+             *
+             *     ```json
+             *     {
+             *       "allowOwn": true,
+             *       "enabled": false,
+             *       "exhausted": false,
+             *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *       "own": {
+             *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *         "protocol": "openai",
+             *         "endpoint": "https://model.example.com/v1",
+             *         "name": "sample",
+             *         "provider": "",
+             *         "country": "",
+             *         "eligible": true,
+             *         "hasKey": true
+             *       },
+             *       "diagnostic": "success"
+             *     }
+             *     ```
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "allowOwn": true,
-                     *       "enabled": false,
-                     *       "exhausted": false,
-                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *       "own": {
-                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *         "protocol": "openai",
-                     *         "endpoint": "https://model.example.com/v1",
-                     *         "name": "sample",
-                     *         "provider": "",
-                     *         "country": "",
-                     *         "eligible": true,
-                     *         "hasKey": true
-                     *       },
-                     *       "diagnostic": "success"
-                     *     }
-                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -3110,30 +3102,33 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The current settings without credentials. */
+            /**
+             * @description The current settings without credentials.
+             *
+             *     ```json
+             *     {
+             *       "allowOwn": true,
+             *       "enabled": true,
+             *       "exhausted": false,
+             *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *       "own": {
+             *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *         "protocol": "openai",
+             *         "endpoint": "https://model.example.com/v1",
+             *         "name": "sample",
+             *         "provider": "",
+             *         "country": "",
+             *         "eligible": true,
+             *         "hasKey": true
+             *       }
+             *     }
+             *     ```
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "allowOwn": true,
-                     *       "enabled": true,
-                     *       "exhausted": false,
-                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *       "own": {
-                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *         "protocol": "openai",
-                     *         "endpoint": "https://model.example.com/v1",
-                     *         "name": "sample",
-                     *         "provider": "",
-                     *         "country": "",
-                     *         "eligible": true,
-                     *         "hasKey": true
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -3149,30 +3144,33 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The current settings without credentials. */
+            /**
+             * @description The current settings without credentials.
+             *
+             *     ```json
+             *     {
+             *       "allowOwn": true,
+             *       "enabled": false,
+             *       "exhausted": false,
+             *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *       "own": {
+             *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+             *         "protocol": "openai",
+             *         "endpoint": "https://model.example.com/v1",
+             *         "name": "sample",
+             *         "provider": "",
+             *         "country": "",
+             *         "eligible": true,
+             *         "hasKey": true
+             *       }
+             *     }
+             *     ```
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    /**
-                     * @example {
-                     *       "allowOwn": true,
-                     *       "enabled": false,
-                     *       "exhausted": false,
-                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *       "own": {
-                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                     *         "protocol": "openai",
-                     *         "endpoint": "https://model.example.com/v1",
-                     *         "name": "sample",
-                     *         "provider": "",
-                     *         "country": "",
-                     *         "eligible": true,
-                     *         "hasKey": true
-                     *       }
-                     *     }
-                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
