@@ -21,7 +21,7 @@ test.beforeEach(async ({ context, page, request }) => {
   await signIn(context)
   await answerPermission(page, 'granted')
   await request.post(`${apiOrigin}/__mock/push`)
-  await page.addInitScript((key) => {
+  await context.addInitScript((key) => {
     const subscription = (endpoint: string) =>
       ({
         endpoint,
@@ -103,6 +103,34 @@ test('signing out removes the entry of this browser before the logout', async ({
   expect(deleted).toBeGreaterThan(-1)
   expect(made.indexOf('DELETE /auth/v1/sessions/current')).toBeGreaterThan(deleted)
   expect(await subscribed(page)).toBeNull()
+})
+
+test('an old tab keeps the new account’s subscription', async ({ context, page, request }) => {
+  const second = await context.newPage()
+  await page.goto('/en-US/settings')
+  await expect(page.getByRole('button', { name: 'Alex Example' })).toBeVisible()
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await request.post(`${apiOrigin}/__mock/switch-account`)
+  await answerPermission(second, 'granted')
+  await second.goto('/en-US/settings')
+  await expect(second.getByRole('button', { name: 'Sam Example' })).toBeVisible()
+  const toggle = second.getByRole('switch', { name: 'Notifications in this browser' })
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+
+  await expect(page.getByRole('button', { name: 'Alex Example' })).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: false })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByRole('button', { name: 'Sam Example' })).toBeVisible()
+  expect(await subscribed(second)).not.toBeNull()
+  await second.reload()
+  await expect(toggle).toBeChecked()
 })
 
 test('the subscription of another person ends', async ({ page }) => {

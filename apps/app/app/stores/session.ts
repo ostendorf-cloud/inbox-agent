@@ -19,8 +19,8 @@ export const useSessionStore = defineStore('session', () => {
       const { data } = await $api.GET('/v1/me')
       if (before !== me.value?.id) return me.value
       if (before && data?.id !== before) {
-        // A different tab changed the cookies. Drop open dialogs and local page state too.
-        await expire()
+        // The new account may already own the subscription. Check it after reload.
+        clear()
         location.reload()
         return null
       }
