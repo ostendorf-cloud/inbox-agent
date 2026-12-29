@@ -49,9 +49,10 @@ const (
 
 // Options are the inputs of a Worker.
 type Options struct {
-	Pool   *pgxpool.Pool
-	Cipher *seal.Cipher
-	Dialer *mailbox.Dialer
+	Pool       *pgxpool.Pool
+	MailWrites *db.MailWrites
+	Cipher     *seal.Cipher
+	Dialer     *mailbox.Dialer
 	// Triage asks the model. Without it every mail is listed as not summarized.
 	Triage  *triage.Triage
 	Logger  *slog.Logger
@@ -75,6 +76,9 @@ type Worker struct{ Options }
 
 // New builds a Worker.
 func New(o Options) *Worker {
+	if o.MailWrites == nil && o.Pool != nil {
+		o.MailWrites = db.NewMailWrites(o.Pool)
+	}
 	if o.Now == nil {
 		o.Now = time.Now
 	}
@@ -198,7 +202,7 @@ func (w *Worker) connect(ctx context.Context, box sqlcgen.Mailbox) (*mailbox.Ses
 		return nil, err
 	}
 	session, err := w.Dialer.Connect(ctx, mailbox.Login{
-		Dispatch: db.Dispatch(ctx, w.Pool, box.UserID),
+		Dispatch: w.MailWrites.Dispatch(ctx, box.UserID),
 		Host:     box.Host, Port: int(box.Port), Security: box.Security, Username: box.Username, Password: password,
 	})
 	if errors.Is(err, mailbox.ErrSignIn) {

@@ -61,10 +61,43 @@ func InActiveTx(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(*
 	})
 }
 
-// Dispatch guards each write on a live mailbox connection, including later batch items.
-func Dispatch(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) func(func() error) error {
+// MailWrites shares the pool's write allowance between the API and the worker.
+type MailWrites struct {
+	pool   *pgxpool.Pool
+	slots  chan struct{}
+	active sync.Map // account ID to a channel closed when its write ends
+}
+
+// NewMailWrites reserves at least half the pool for other work when possible.
+func NewMailWrites(pool *pgxpool.Pool) *MailWrites {
+	return &MailWrites{pool: pool, slots: make(chan struct{}, max(1, pool.Stat().MaxConns()/2))}
+}
+
+// Dispatch waits for the account before taking a slot, and for a slot before
+// borrowing a connection. Deletion can take the lock between chunks.
+func (m *MailWrites) Dispatch(ctx context.Context, id uuid.UUID) func(func() error) error {
 	return func(write func() error) error {
-		return InActiveTx(ctx, pool, id, func(*sqlcgen.Queries) error { return write() })
+		done := make(chan struct{})
+		for {
+			current, busy := m.active.LoadOrStore(id, done)
+			if !busy {
+				break
+			}
+			select {
+			case <-current.(chan struct{}):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		defer close(done)
+		defer m.active.Delete(id)
+		select {
+		case m.slots <- struct{}{}:
+			defer func() { <-m.slots }()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return InActiveTx(ctx, m.pool, id, func(*sqlcgen.Queries) error { return write() })
 	}
 }
 

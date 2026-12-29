@@ -276,7 +276,7 @@ type probed struct {
 func (a *api) probe(ctx context.Context, l mailbox.Login) (probed, error) {
 	ctx, cancel := context.WithTimeout(ctx, liveTimeout)
 	defer cancel()
-	l.Dispatch = db.Dispatch(ctx, a.s.Pool, a.user(ctx))
+	l.Dispatch = a.s.MailWrites.Dispatch(ctx, a.user(ctx))
 	session, err := a.s.Dialer.Connect(ctx, l)
 	if err != nil {
 		return probed{}, mailError(err)
@@ -511,7 +511,7 @@ func (a *api) live(ctx context.Context, box sqlcgen.Mailbox) (*mailbox.Session, 
 		return nil, err
 	}
 	session, err := a.s.Dialer.Connect(ctx, mailbox.Login{
-		Dispatch: db.Dispatch(ctx, a.s.Pool, box.UserID),
+		Dispatch: a.s.MailWrites.Dispatch(ctx, box.UserID),
 		Host:     box.Host, Port: int(box.Port), Security: box.Security, Username: box.Username, Password: password,
 	})
 	if errors.Is(err, mailbox.ErrSignIn) {

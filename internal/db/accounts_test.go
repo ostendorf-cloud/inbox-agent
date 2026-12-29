@@ -6,12 +6,15 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -490,6 +493,71 @@ func TestModelPreparationLeavesConnectionsForOtherUsers(t *testing.T) {
 	other, stop := context.WithTimeout(ctx, time.Second)
 	defer stop()
 	if err := db.InActiveTx(other, app, bob.user, func(*sqlcgen.Queries) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStalledDraftsLeaveConnectionsForOtherAccounts(t *testing.T) {
+	t.Parallel()
+	database, owner := previousRelease(t)
+	alice, bob := seed(t, owner, "alice"), seed(t, owner, "bob")
+	carol, dan := seed(t, owner, "carol"), seed(t, owner, "dan")
+	if err := db.Migrate(t.Context(), database.Owner, quiet); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgxpool.ParseConfig(database.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.MaxConns = 4
+	app, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	writes := db.NewMailWrites(app)
+	var active, aliceWrites atomic.Int32
+	started := make(chan struct{}, 6)
+	writer, reader := net.Pipe()
+	defer func() { _ = writer.Close() }()
+
+	for _, id := range []uuid.UUID{alice.user, alice.user, alice.user, alice.user, bob.user, carol.user} {
+		wg.Go(func() {
+			err := writes.Dispatch(ctx, id)(func() error {
+				if active.Add(1) > 2 {
+					t.Error("more than half the pool held by mail writes")
+				}
+				defer active.Add(-1)
+				if id == alice.user {
+					if aliceWrites.Add(1) > 1 {
+						t.Error("concurrent writes for one account")
+					}
+					defer aliceWrites.Add(-1)
+				}
+				started <- struct{}{}
+				_, err := writer.Write(make([]byte, 250000))
+				return err
+			})
+			if !errors.Is(err, io.ErrClosedPipe) {
+				t.Errorf("draft write: %v", err)
+			}
+		})
+	}
+	defer wg.Wait()
+	defer func() { _ = reader.Close() }()
+	for range 2 {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("two accounts could not start writing")
+		}
+	}
+	other, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	if err := db.InActiveTx(other, app, dan.user, func(*sqlcgen.Queries) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 }
