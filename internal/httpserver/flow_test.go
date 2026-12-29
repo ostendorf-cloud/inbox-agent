@@ -1084,3 +1084,56 @@ func TestArchiveHierarchies(t *testing.T) {
 		})
 	}
 }
+
+func TestArchiveSortInterruption(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		count int
+		drop  bool
+	}{
+		{"stop between pages", 101, false}, {"lost response", 1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, options{})
+			c := e.signIn(ada)
+			box := c.connectMailbox()
+			path := "/v1/mailboxes/" + box.Id.String()
+			c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true, "service_minimum": 1}, http.StatusOK, nil)
+			for i := range tc.count {
+				raw := fmt.Sprintf("From: Updates <news@github.com>\nSubject: Notice\nMessage-ID: <%d@test.example>\n\nMail", i)
+				if _, err := e.mail.Append(mailstub.Archive, []byte(raw), e.clock.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path += "/archive-sorts"
+			c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+			e.drain()
+			var jobs []gen.ArchiveSort
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			action := path + "/" + jobs[0].Id.String()
+			c.call(http.MethodPost, action+"/confirm", nil, http.StatusAccepted, nil)
+			if tc.drop {
+				e.mail.DropAfterMove()
+			}
+			if ok, err := e.worker.SortNext(t.Context()); !ok || err != nil {
+				t.Fatalf("sort step %v %v", ok, err)
+			}
+			if tc.drop {
+				e.clock.Advance(5 * time.Minute)
+			} else {
+				c.call(http.MethodPost, action+"/stop", nil, http.StatusAccepted, nil)
+			}
+			e.drain()
+			c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+			if jobs[0].Moved != int64(min(100, tc.count)) || e.mail.Count("Archive/GitHub") != min(100, tc.count) {
+				t.Fatalf("incorrect progress %+v", jobs)
+			}
+			c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)
+			e.drain()
+			if e.mail.Count("Archive/GitHub") != 0 || e.mail.Unseen(mailstub.Archive) != tc.count {
+				t.Fatal("wrong location after undo")
+			}
+		})
+	}
+}

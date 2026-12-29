@@ -372,6 +372,31 @@ func (r *sortBatch) reconcile(ctx context.Context, m *sqlcgen.SortPageRow) error
 	return r.record(ctx, []sqlcgen.SortPageRow{*m})
 }
 
+// matches asks for two copies of each identity to distinguish a unique UID
+// from an ambiguous result, with one search per folder.
+func (r *sortBatch) matches(folder string, page []sqlcgen.SortPageRow) (map[string][]mailbox.Found, error) {
+	selected, err := r.s.SelectFolder(folder, false)
+	if err != nil {
+		return nil, err
+	}
+	if folder == r.source && r.release.UidValidity != 0 && int64(selected.UIDValidity) != r.release.UidValidity {
+		return nil, errScanNeeded
+	}
+	var wanted [][]byte
+	for _, m := range page {
+		wanted = append(wanted, m.MessageIDHash, m.MessageIDHash)
+	}
+	out := map[string][]mailbox.Found{}
+	err = r.s.Find(wanted, func(batch []mailbox.Found) error {
+		for _, f := range batch {
+			k := string(f.Hash)
+			out[k] = append(out[k], f)
+		}
+		return nil
+	})
+	return out, err
+}
+
 func (r *sortBatch) undo(ctx context.Context, folders []mailbox.Folder) error {
 	page, err := r.page(ctx, []string{"moved", "moving"})
 	if err != nil {
@@ -381,41 +406,62 @@ func (r *sortBatch) undo(ctx context.Context, folders []mailbox.Folder) error {
 		r.release.State = "undone"
 		return nil
 	}
-	for i, m := range page {
-		if !mailbox.CanFile(folders, deref(m.Target)) {
-			page[i].State = "missing"
-			continue
-		}
-		original, err := r.find(r.source, m.MessageIDHash)
-		if err != nil {
-			return err
-		}
-		target, err := r.find(*m.Target, m.MessageIDHash)
-		if err != nil {
-			return err
-		}
-		switch {
-		case len(original) == 1 && len(target) == 0:
-			page[i].State = "returned"
-		case len(original) == 0 && len(target) == 1:
-			uid := []uint32{target[0].UID}
-			if target[0].Seen == m.WasUnread {
-				if m.WasUnread {
-					err = r.s.MarkUnread(uid)
-				} else {
-					err = r.s.MarkRead(uid)
-				}
-				if err != nil {
-					return err
-				}
-			}
-			if err := r.s.Move(uid, r.source); err != nil {
+	original, err := r.matches(r.source, page)
+	if err != nil {
+		return err
+	}
+	groups := map[string][]sqlcgen.SortPageRow{}
+	for _, m := range page {
+		f := deref(m.Target)
+		groups[f] = append(groups[f], m)
+	}
+	for folder, group := range groups {
+		matches := map[string][]mailbox.Found{}
+		if mailbox.CanFile(folders, folder) {
+			matches, err = r.matches(folder, group)
+			if err != nil {
 				return err
 			}
-			page[i].State = "returned"
-		default:
-			page[i].State = "missing"
+		}
+		var read, unread, move []uint32
+		for i, m := range group {
+			key := string(m.MessageIDHash)
+			found := matches[key]
+			group[i].State = "missing"
+			switch {
+			case len(original[key]) == 1 && len(found) == 0 && mailbox.CanFile(folders, folder):
+				group[i].State = "returned"
+			case len(original[key]) == 0 && len(found) == 1:
+				f := found[0]
+				if f.Seen == m.WasUnread {
+					if m.WasUnread {
+						unread = append(unread, f.UID)
+					} else {
+						read = append(read, f.UID)
+					}
+				}
+				move = append(move, f.UID)
+				group[i].State = "returned"
+			}
+		}
+		if len(read) > 0 {
+			if err := r.s.MarkRead(read); err != nil {
+				return err
+			}
+		}
+		if len(unread) > 0 {
+			if err := r.s.MarkUnread(unread); err != nil {
+				return err
+			}
+		}
+		if len(move) > 0 {
+			if err := r.s.Move(move, r.source); err != nil {
+				return err
+			}
+		}
+		if err := r.record(ctx, group); err != nil {
+			return err
 		}
 	}
-	return r.record(ctx, page)
+	return nil
 }
