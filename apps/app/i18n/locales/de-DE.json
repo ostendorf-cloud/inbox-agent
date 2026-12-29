@@ -382,10 +382,6 @@
       "save": "Zeitzone speichern",
       "done": "Die Zeitzone ist gespeichert."
     },
-    "appearance": {
-      "title": "Sprache und Darstellung",
-      "text": "Wähle die Sprache deines Kontos und den Farbmodus dieses Browsers. System folgt der Einstellung deines Geräts."
-    },
     "notifications": {
       "title": "Benachrichtigungen",
       "text": "Wähle die Browser, die Absender und Betreff als Benachrichtigung bekommen, wenn eine neue Mail zu einer Regel mit „Benachrichtige mich“ passt. Eine Mail fällt beim nächsten Abruf neuer Mails auf.",
@@ -413,6 +409,11 @@
         "text": "Dieser Browser bekommt keine Benachrichtigung mehr. Um sie wieder zu bekommen, schalte sie in dem Browser ein.",
         "done": "Der Browser ist entfernt."
       }
+    },
+    "mail": "Tag und Mail",
+    "done": {
+      "title": "Erledigt",
+      "text": "Lege fest, was mit einer Mail passiert, wenn du sie als erledigt markierst."
     }
   },
   "errors": {

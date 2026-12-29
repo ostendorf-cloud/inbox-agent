@@ -56,10 +56,11 @@ test('the browser follows system changes and the saved color mode', async ({ pag
   await expect(color).toHaveAttribute('content', '#a8b6fb')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(color).toHaveAttribute('content', '#444cb2')
-  await page.locator('#color-mode-dark').click()
+  await page.getByTitle('Theme').click()
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
   await expect(color).toHaveAttribute('content', '#a8b6fb')
   await page.reload()
-  await expect(page.locator('#color-mode-dark')).toBeChecked()
+  await expect(page.getByTitle('Theme')).toContainText('Dark')
   await expect(color).toHaveAttribute('content', '#a8b6fb')
 })
 
@@ -259,10 +260,14 @@ test.describe('at 360 px, in German and English', () => {
       await expect(page.getByRole('heading', { level: 2, name: 'Private' })).toBeVisible()
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
-      await page.goto(`/${locale}/settings`)
-      await expect(page.getByRole('combobox', { name: protocol, exact: true })).toBeVisible()
-      await expectNoSidewaysScroll(page)
-      await expectAccessible(page)
+      for (const tab of ['general', 'mail', 'data', 'ai']) {
+        await page.goto(`/${locale}/settings?tab=${tab}`)
+        await expect(page.getByRole('link', { name: /General|Allgemein/, exact: true }).first()).toBeVisible()
+        if (tab === 'ai')
+          await expect(page.getByRole('combobox', { name: protocol, exact: true })).toBeVisible()
+        await expectNoSidewaysScroll(page)
+        await expectAccessible(page)
+      }
     })
   }
 })
@@ -391,7 +396,7 @@ test('Done keeps a refused message selected and refreshes its destination', asyn
 test('Done in German on a phone and the read setting', async ({ page, request }) => {
   await request.post(apiOrigin + '/__mock/done')
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/de-DE/settings')
+  await page.goto('/de-DE/settings?tab=mail')
   const toggle = page.getByRole('switch', { name: 'Beim Erledigen als gelesen markieren' })
   await toggle.click()
   await expect(toggle).not.toBeChecked()

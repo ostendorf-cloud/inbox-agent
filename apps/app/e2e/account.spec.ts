@@ -72,11 +72,14 @@ test.describe('signed in', () => {
     await page.goto('/en-US/settings')
     await expect(page.getByRole('main')).toContainText('alex@example.com')
     await expectAccessible(page)
+    await page.getByRole('link', { name: 'Day and mail', exact: true }).click()
     await page.getByRole('combobox', { name: 'Time zone' }).selectOption('America/New_York')
     await page.getByRole('button', { name: 'Save time zone' }).click()
     await expect(page.getByText('The time zone is saved.')).toBeVisible()
-    await page.getByRole('radio', { name: 'Deutsch' }).click()
-    await expect(page).toHaveURL(/\/de-DE\/settings$/)
+    await page.getByRole('link', { name: 'General', exact: true }).click()
+    await page.getByRole('main').getByTitle('Language', { exact: true }).click()
+    await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
+    await expect(page).toHaveURL(/\/de-DE\/settings\?tab=general$/)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen')
     await expect
       .poll(async () =>

@@ -166,7 +166,7 @@ for (const locale of ['en-US', 'de-DE'] as const) {
 
   test(`the account data downloads as a file, in ${locale}`, async ({ page, context }) => {
     await signIn(context)
-    await page.goto(`/${locale}/settings`)
+    await page.goto(`/${locale}/settings?tab=data`)
     const waiting = page.waitForEvent('download')
     await page.getByRole('link', { name: t.download }).click()
     expect((await waiting).suggestedFilename()).toBe('inbox-agent-account.json')

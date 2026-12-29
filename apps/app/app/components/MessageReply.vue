@@ -138,7 +138,11 @@ async function save() {
       <CircleAlert />
       <UiAlertDescription>
         <p>{{ t(errorMessageKey(failure)) }}</p>
-        <NuxtLink v-if="toSettings" :to="localePath('/settings')" class="underline">
+        <NuxtLink
+          v-if="toSettings"
+          :to="localePath({ path: '/settings', query: { tab: 'ai' } })"
+          class="underline"
+        >
           {{ t('nav.settings') }}
         </NuxtLink>
         <NuxtLink v-if="toMailboxes" :to="localePath('/mailboxes')" class="underline">

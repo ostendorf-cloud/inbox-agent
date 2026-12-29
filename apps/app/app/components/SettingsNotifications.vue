@@ -121,6 +121,13 @@ function confirmed() {
     notify.success(t('settings.notifications.remove.done'))
   })
 }
+const props = defineProps<{ active: boolean }>()
+watch(
+  () => props.active,
+  (active) => {
+    if (!active) asking.value = false
+  },
+)
 </script>
 
 <template>

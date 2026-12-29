@@ -92,6 +92,17 @@ test('a new proposal asks before it replaces an edited text', async ({ page }) =
 test.describe('a failure', () => {
   test.use({ allowStatuses: [401, 409, 502] })
 
+  test('a disabled model leads to the AI tab', async ({ page }) => {
+    await open(page, 'en-US', 'Invoice 42')
+    await page.route(`${apiOrigin}/v1/messages/*/reply-proposals`, (route) =>
+      route.fulfill({ status: 409, headers, json: { title: 'x', status: 409, code: 'model_disabled' } }),
+    )
+    await page.getByRole('button', { name: 'Propose reply' }).click()
+    await page.getByRole('main').getByRole('link', { name: 'Settings' }).click()
+    await expect(page).toHaveURL('/en-US/settings?tab=ai')
+    await expect(page.getByRole('combobox', { name: 'Protocol', exact: true })).toBeVisible()
+  })
+
   test('keeps note and text, and leads to the mailboxes', async ({ page }) => {
     await open(page, 'en-US', 'Invoice 42')
     await page.getByLabel('Note for the model').fill('Accept it.')

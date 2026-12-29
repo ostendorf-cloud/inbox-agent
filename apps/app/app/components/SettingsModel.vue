@@ -129,4 +129,7 @@ const disclosure = computed(() => {
       @remove="remove"
     />
   </section>
+  <div v-else role="status">
+    <span class="sr-only">{{ t('states.loading') }}</span><UiSkeleton class="h-48" />
+  </div>
 </template>

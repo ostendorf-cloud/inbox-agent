@@ -24,7 +24,7 @@ for (const [locale, disable, enable, save, probe, success, off] of [
 ] as const) {
   test(`model disclosure and approval in ${locale}`, async ({ page, context }) => {
     await signIn(context)
-    await page.goto('/' + locale + '/settings')
+    await page.goto('/' + locale + '/settings?tab=ai')
     const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
     await expect(page.getByText(/6000.*5000/)).toBeVisible()
     await click(disable)
@@ -49,8 +49,33 @@ test('personal models can be forbidden while the shared allowance is spent', asy
     const state = await response.json()
     await route.fulfill({ response, json: { ...state, allowOwn: false, exhausted: true } })
   })
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/settings?tab=ai')
   await expect(page.getByText('The operator has disabled personal models.')).toBeVisible()
   await expect(page.getByText(/shared allowance is used up/)).toBeVisible()
   await expect(page.getByLabel('API key')).toHaveCount(0)
+})
+
+test.describe('model availability', () => {
+  test.use({ allowStatuses: [503] })
+  test('the AI tab announces loading and lets the person retry', async ({ page, context }) => {
+    await signIn(context)
+    const path = apiOrigin + '/v1/me/model'
+    const { promise, resolve } = Promise.withResolvers<undefined>()
+    await page.route(
+      path,
+      async (route) => {
+        await promise
+        await route.fulfill({ status: 503 })
+      },
+      { times: 1 },
+    )
+    await page.goto('/en-US/settings?tab=ai')
+    try {
+      await expect(page.getByRole('main').getByRole('status')).toContainText('Loading')
+    } finally {
+      resolve(undefined)
+    }
+    await page.getByRole('button', { name: 'Reload model settings' }).click()
+    await expect(page.getByRole('combobox', { name: 'Protocol', exact: true })).toBeVisible()
+  })
 })
