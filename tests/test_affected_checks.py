@@ -61,6 +61,14 @@ class Affected(unittest.TestCase):
 
 
 class CheckJobs(unittest.TestCase):
+    def test_reference_pages_trigger_go_test(self) -> None:
+        checks = affected_checks.load_map(ROOT)
+        for root in ("docs", "docs/de"):
+            for page in ("04.reference/2.commands.md", "05.operations/2.metrics.md"):
+                path = f"{root}/{page}"
+                with self.subTest(path=path):
+                    self.assertIn("go-test", affected_checks.affected(checks, [path]))
+
     def test_compose_images_triggers_both_consumers(self) -> None:
         checks = affected_checks.load_map(ROOT)
         jobs = affected_checks.affected(checks, ["scripts/compose_images.py"])
