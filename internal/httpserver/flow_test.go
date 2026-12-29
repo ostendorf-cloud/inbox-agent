@@ -3,6 +3,7 @@
 package httpserver_test
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -732,5 +733,63 @@ func TestRetryDuringLease(t *testing.T) {
 	e.sync()
 	if c.messages()["One"].State != gen.MessageStateSummarized {
 		t.Fatal("lease release lost the requested sync")
+	}
+}
+
+func TestConcurrentMailboxUpdates(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	box := c.connectMailbox()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{
+		"proposal_folders": []string{"Invoices"}, "sender_address": "alias@example.com", "drafts_folder": "Drafts",
+	}, http.StatusOK, &box)
+
+	// Let both requests read the original settings before either can write.
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	tx, err := e.admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	var locked uuid.UUID
+	if err := tx.QueryRow(ctx, "SELECT id FROM mailboxes WHERE id = $1 FOR UPDATE", box.Id).Scan(&locked); err != nil {
+		t.Fatal(err)
+	}
+	status := make(chan int, 2)
+	for _, changes := range []map[string]any{
+		{"archive_folder": "", "name": "Work"},
+		{"proposal_folders": []string{}, "sender_address": "", "drafts_folder": ""},
+	} {
+		go func() { status <- c.request(http.MethodPatch, path, changes).Code }()
+	}
+	for {
+		var waiting int
+		err := e.admin.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'
+			AND query LIKE '%UpdateMailboxSettings%'`).Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting == 2 {
+			break
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if code := <-status; code != http.StatusOK {
+			t.Errorf("PATCH status %d", code)
+		}
+	}
+	var list gen.MailboxList
+	c.call(http.MethodGet, "/v1/mailboxes", nil, http.StatusOK, &list)
+	got := list.Items[0]
+	if got.Name != "Work" || got.ArchiveFolder != nil || len(got.ProposalFolders) != 0 || got.DraftsFolder != nil ||
+		got.SenderAddress == nil || *got.SenderAddress != mailUser {
+		t.Fatal("an independent mailbox change was lost")
 	}
 }

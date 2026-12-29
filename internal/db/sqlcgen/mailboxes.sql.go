@@ -371,27 +371,42 @@ func (q *Queries) UpdateMailboxPassword(ctx context.Context, arg UpdateMailboxPa
 }
 
 const updateMailboxSettings = `-- name: UpdateMailboxSettings :execrows
-UPDATE mailboxes SET name = $1, archive_folder = $2, proposal_folders = $3,
-       drafts_folder = $4, sender_address = $5, updated_at = now()
-WHERE user_id = $6 AND id = $7
+UPDATE mailboxes SET
+    name = CASE WHEN $1::boolean THEN $2 ELSE name END,
+    archive_folder = CASE WHEN $3::boolean THEN $4 ELSE archive_folder END,
+    proposal_folders = CASE WHEN $5::boolean THEN $6 ELSE proposal_folders END,
+    drafts_folder = CASE WHEN $7::boolean THEN $8 ELSE drafts_folder END,
+    sender_address = CASE WHEN $9::boolean THEN $10 ELSE sender_address END,
+    updated_at = now()
+WHERE user_id = $11 AND id = $12
 `
 
 type UpdateMailboxSettingsParams struct {
-	Name            string
-	ArchiveFolder   *string
-	ProposalFolders []string
-	DraftsFolder    *string
-	SenderAddress   *string
-	UserID          uuid.UUID
-	ID              uuid.UUID
+	SetName            bool
+	Name               string
+	SetArchiveFolder   bool
+	ArchiveFolder      *string
+	SetProposalFolders bool
+	ProposalFolders    []string
+	SetDraftsFolder    bool
+	DraftsFolder       *string
+	SetSenderAddress   bool
+	SenderAddress      *string
+	UserID             uuid.UUID
+	ID                 uuid.UUID
 }
 
 func (q *Queries) UpdateMailboxSettings(ctx context.Context, arg UpdateMailboxSettingsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateMailboxSettings,
+		arg.SetName,
 		arg.Name,
+		arg.SetArchiveFolder,
 		arg.ArchiveFolder,
+		arg.SetProposalFolders,
 		arg.ProposalFolders,
+		arg.SetDraftsFolder,
 		arg.DraftsFolder,
+		arg.SetSenderAddress,
 		arg.SenderAddress,
 		arg.UserID,
 		arg.ID,

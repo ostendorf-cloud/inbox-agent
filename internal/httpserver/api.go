@@ -438,8 +438,12 @@ func (a *api) UpdateMailbox(ctx context.Context, r gen.UpdateMailboxRequestObjec
 	user := a.user(ctx)
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
 		if _, err := q.UpdateMailboxSettings(ctx, sqlcgen.UpdateMailboxSettingsParams{
-			UserID: user, ID: box.ID, Name: box.Name, ArchiveFolder: box.ArchiveFolder, ProposalFolders: box.ProposalFolders,
-			DraftsFolder: box.DraftsFolder, SenderAddress: box.SenderAddress,
+			UserID: user, ID: box.ID,
+			SetName: b.Name != nil, Name: box.Name,
+			SetArchiveFolder: b.ArchiveFolder != nil, ArchiveFolder: box.ArchiveFolder,
+			SetProposalFolders: b.ProposalFolders != nil, ProposalFolders: box.ProposalFolders,
+			SetDraftsFolder: b.DraftsFolder != nil, DraftsFolder: box.DraftsFolder,
+			SetSenderAddress: b.SenderAddress != nil, SenderAddress: box.SenderAddress,
 		}); err != nil {
 			return err
 		}
