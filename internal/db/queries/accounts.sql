@@ -70,7 +70,7 @@ SELECT EXISTS (
 );
 
 -- name: UpdateAccountAddress :exec
-UPDATE accounts_go.accounts SET email = @email, email_key = @email_key, updated_at = now() WHERE id = @id;
+UPDATE accounts_go.accounts SET email_verified_at = CASE WHEN email = @email THEN email_verified_at END, email = @email, email_key = @email_key, updated_at = now() WHERE id = @id;
 
 -- name: SaveIdentityAddress :exec
 INSERT INTO accounts_go.oidc_identity_emails (id, issuer, subject, email, created_at, updated_at)
@@ -83,3 +83,7 @@ SELECT pg_notify(@channel::text, @payload::text);
 -- name: LockUser :exec
 -- Makes the requests of one person that count and add take turns.
 SELECT id FROM users WHERE id = @id FOR UPDATE;
+
+-- name: VerifiedForDeletion :one
+SELECT (email_verified_at IS NOT NULL)::boolean FROM accounts_go.accounts
+WHERE id = @id AND deleted_at IS NULL;

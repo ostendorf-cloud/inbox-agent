@@ -1,10 +1,10 @@
 -- SPDX-License-Identifier: Elastic-2.0
 -- Input of sqlc only, never applied: the columns that queries of this app use in the tables of
--- accounts-go v0.4.0. The library creates them with its own migrations.
+-- accounts-go v0.6.0. The library creates them with its own migrations.
 CREATE SCHEMA accounts_go;
 CREATE TABLE accounts_go.accounts (
     id uuid NOT NULL, email text NOT NULL, email_key text NOT NULL,
-    deleted_at timestamptz, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL
+    email_verified_at timestamptz, deleted_at timestamptz, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL
 );
 CREATE TABLE accounts_go.account_profiles (
     id uuid NOT NULL, account_id uuid NOT NULL, display_name text, picture_version uuid,

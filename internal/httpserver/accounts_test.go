@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/ostendorf-cloud/accounts-go"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 )
@@ -501,5 +502,72 @@ func TestRelinkWithChangedAddress(t *testing.T) {
 				t.Error("lost the original account")
 			}
 		})
+	}
+}
+
+type capturedMail []accounts.Message
+
+func (m *capturedMail) Send(_ context.Context, msg accounts.Message) error {
+	if msg.Purpose != accounts.NewSignIn {
+		*m = append(*m, msg)
+	}
+	return nil
+}
+
+func TestDeletionWithMail(t *testing.T) {
+	t.Parallel()
+	var messages capturedMail
+	e := newEnv(t, options{allowed: []string{ada, grace}, delivery: &accounts.MailConfig{Mail: &messages, Submit: func(job func(context.Context)) bool { job(t.Context()); return true }}})
+	c, other, anon := e.signIn(ada), e.signIn(grace), e.newBrowser()
+	const current = "/auth/v1/accounts/current/"
+	const confirm = "/auth/v1/account-deletions/confirm"
+	const verify = "/auth/v1/email-confirmations/confirm"
+	e.oidc.SetClaims(e.claims(ada))
+	proof := challenge(t, c.atProvider("/accounts/current/deletion/oidc/start", nil))
+	c.call(http.MethodPost, current+"deletion", map[string]string{"challenge": proof}, 409, nil)
+	c.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	c.call(http.MethodPost, current+"email-confirmation", nil, 202, nil)
+	token := func(i int, purpose accounts.MailPurpose) map[string]string {
+		t.Helper()
+		if len(messages) != i+1 || messages[i].Purpose != purpose || messages[i].Recipient != ada {
+			t.Fatalf("unexpected delivery at %d, count %d", i, len(messages))
+		}
+		return map[string]string{"token": messages[i].Token}
+	}
+	first := token(0, accounts.Confirmation)
+	if anon.request(http.MethodPost, confirm, first).Code < 400 {
+		t.Fatal("verification accepted as deletion")
+	}
+	anon.call(http.MethodPost, verify, first, 204, nil)
+	if anon.request(http.MethodPost, verify, first).Code < 400 {
+		t.Fatal("verification reused")
+	}
+	c.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	c.requestDeletion()
+	old := token(1, accounts.DeletionConfirmation)
+	c.call(http.MethodDelete, current+"deletion", nil, 204, nil)
+	if anon.request(http.MethodPost, confirm, old).Code < 400 {
+		t.Fatal("withdrawn link accepted")
+	}
+	c.requestDeletion()
+	link := token(2, accounts.DeletionConfirmation)
+	anon.call(http.MethodPost, "/auth/v1/account-deletions/preview", link, 200, nil)
+	c.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	other.call(http.MethodPost, confirm, link, 202, nil)
+	if anon.request(http.MethodPost, confirm, link).Code < 400 {
+		t.Fatal("link reused")
+	}
+	c.call(http.MethodGet, "/v1/me", nil, 401, nil)
+	other.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	if len(messages) != 3 {
+		t.Fatal("early notice")
+	}
+	for range 2 {
+		if err := e.auth.Clean(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if token(3, accounts.DeletionCompleted)["token"] != "" {
+		t.Fatal("notice carries a token")
 	}
 }

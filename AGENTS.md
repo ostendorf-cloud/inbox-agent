@@ -25,7 +25,7 @@ A change to a feature touches each that applies: `api/openapi.yaml`, `internal/`
 - A rule acts alone only once switched on, never by category, never into `\Trash` or `\Junk`. A suggestion becomes a rule only after a click.
 - Every table with `user_id` needs a row-level security policy. Only `web_sessions` and the schema `accounts_go` are global: sign-in reads them first.
 - Call MOVE only when the server has the capability. Without it the library copies and expunges, which can remove other mail.
-- No code path expunges or sends a mail. A delete is a `MOVE` to the folder marked `\Trash`, exists only in `cleanups` and never comes from a model or a rule.
+- No code path expunges or sends mail through a user’s mailbox. Operator SMTP may send only address verification for deletion, the deletion link and the completion notice. A delete is a `MOVE` to the folder marked `\Trash`, exists only in `cleanups` and never comes from a model or a rule.
 - `APPEND` only writes a draft after a click. Its recipient and headers come from the server, never from the model.
 
 ## Rules

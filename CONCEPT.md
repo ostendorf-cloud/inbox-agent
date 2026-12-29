@@ -30,10 +30,10 @@ People who get many mails, much of it from programs, and who run the service the
 
 ## What it does not do
 
-- It is no mail client: no sending, no search, no folder view. The only writing is a draft that answers a mail.
+- It is no mail client: no sending from your mailbox, no search, no folder view. The only writing is a draft that answers a mail.
 - It does not administer domains or mailboxes. That belongs to the mail provider.
 - It keeps no copy of the mail. A second copy would need protection too.
-- It sends no mail. A mail in your name is sent from a mail client, also a saved draft.
+- Only the operator’s SMTP server sends account mail. It can verify the address for deletion, send the deletion link and report completion. A mail in your name is sent from a mail client, also a saved draft.
 - It never expunges. It deletes only by moving mail to the trash of the mailbox, after a click on a shown number, so that no proposal of a model and no rule can lose a mail.
 - It sends no request to unsubscribe itself. The request would show the sender the address of the server and confirm the recipient, so it only shows the link.
 - It has no open registration. An account starts only with a listed address that the provider verified.

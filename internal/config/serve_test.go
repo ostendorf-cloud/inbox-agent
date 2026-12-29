@@ -291,3 +291,23 @@ func TestProviderPresentation(t *testing.T) {
 		}
 	}
 }
+
+func TestDeletionSMTP(t *testing.T) {
+	t.Parallel()
+	env := complete()
+	env["INBOX_AGENT_SMTP_HOST"] = "smtp.example.org"
+	env["INBOX_AGENT_SMTP_FROM"] = "service@example.org"
+	s, err := load(env)
+	if err != nil || s.SMTP.From.Name != "Inbox Agent" || s.SMTP.Port != "587" || s.SMTP.Implicit {
+		t.Fatal("SMTP defaults", err)
+	}
+	for key, value := range map[string]string{"USER": "alone", "PASSWORD": "private", "TLS": "off", "PORT": "65536", "HOST": "https://example.org", "FROM": "a@example.org\r\nCc:b@example.org"} {
+		name := "INBOX_AGENT_SMTP_" + key
+		old := env[name]
+		env[name] = value
+		if _, err := load(env); err == nil || strings.Contains(err.Error(), value) {
+			t.Errorf("validation of %s", key)
+		}
+		env[name] = old
+	}
+}

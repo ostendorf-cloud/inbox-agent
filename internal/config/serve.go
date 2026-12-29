@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/seal"
@@ -68,6 +69,7 @@ type AI struct {
 
 // Service holds the settings that only the server needs.
 type Service struct {
+	SMTP     SMTP
 	Database Database
 	// AppURL is the address of the web app, without a path or a final slash. The API answers below
 	// /v1 and /auth of the same address, which is also the allowed origin.
@@ -337,6 +339,7 @@ func (r *reader) web(name string) *url.URL {
 func LoadService(getenv Getenv) (Service, error) {
 	r := &reader{getenv: getenv}
 	s := Service{
+		SMTP:               r.smtp(),
 		Database:           r.database(),
 		OIDCClientID:       r.required("OIDC_CLIENT_ID"),
 		OIDCClientSecret:   r.secret("OIDC_CLIENT_SECRET"),
@@ -425,4 +428,71 @@ func providerKind(issuer string) string {
 		}
 	}
 	return "oidc"
+}
+
+// SMTP supplies only the three messages for account deletion.
+type SMTP struct {
+	Host, Port, User string
+	Password         secret.String
+	Implicit         bool
+	From             mail.Address
+}
+
+func (r *reader) smtp() SMTP {
+	s := SMTP{Host: r.value("SMTP_HOST"), Port: r.value("SMTP_PORT"), User: r.value("SMTP_USER")}
+	if s.Host == "" {
+		return SMTP{}
+	}
+	if _, err := netip.ParseAddr(s.Host); err != nil && (strings.ContainsAny(s.Host, " /:@?#\\\t\r\n") || !validHostname(s.Host)) {
+		r.fail("SMTP_HOST", "want a host name or IP address")
+	}
+	if s.Port == "" {
+		s.Port = "587"
+	}
+	if n, err := strconv.ParseUint(s.Port, 10, 16); err != nil || n == 0 {
+		r.fail("SMTP_PORT", "want a port from 1 to 65535")
+	}
+	switch r.value("SMTP_TLS") {
+	case "", "starttls":
+	case "implicit":
+		s.Implicit = true
+	default:
+		r.fail("SMTP_TLS", "want starttls or implicit")
+	}
+	s.Password = r.optionalSecret("SMTP_PASSWORD")
+	if (s.User == "") != (s.Password == "") {
+		r.fail("SMTP_USER", "set both user and password or neither")
+	}
+	from := r.required("SMTP_FROM")
+	a, err := mail.ParseAddress(from)
+	if err != nil || strings.IndexFunc(from, unicode.IsControl) >= 0 || strings.IndexFunc(a.Name+a.Address, unicode.IsControl) >= 0 || strings.ContainsAny(a.Address, " <>") {
+		r.fail("SMTP_FROM", "want one sender")
+	} else {
+		s.From = *a
+		if s.From.Name == "" {
+			s.From.Name = "Inbox Agent"
+		}
+	}
+	return s
+}
+
+func validHostname(host string) bool {
+	if len(host) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(host, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, c := range label {
+			if c != '-' && !isHostLetter(c) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isHostLetter(c rune) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }

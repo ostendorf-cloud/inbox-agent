@@ -21,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/ostendorf-cloud/accounts-go"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	ai "github.com/ostendorf-cloud/ai-go"
@@ -201,6 +202,7 @@ type env struct {
 }
 
 type options struct {
+	delivery      *accounts.MailConfig
 	limitAccounts func(string) bool
 	policy        *config.AI
 	daily         int
@@ -284,6 +286,7 @@ func newEnv(t *testing.T, o options) *env {
 	}
 	e.bus = events.NewBus(e.app, logger)
 	e.auth, err = auth.New(auth.Options{
+		Mail: o.delivery,
 		Pool: e.app, Logger: logger, EncryptionKey: make([]byte, seal.KeySize), Limit: o.limitAccounts, Issuer: issuer.URL, ClientID: "inbox-agent", ClientSecret: "browser-secret",
 		AllowedEmails: o.allowed, AppURL: appURL, SessionTTL: 10000 * time.Hour, Now: e.clock.Now,
 	})

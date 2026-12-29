@@ -246,7 +246,7 @@ func (q *Queries) SaveIdentityAddress(ctx context.Context, arg SaveIdentityAddre
 }
 
 const updateAccountAddress = `-- name: UpdateAccountAddress :exec
-UPDATE accounts_go.accounts SET email = $1, email_key = $2, updated_at = now() WHERE id = $3
+UPDATE accounts_go.accounts SET email_verified_at = CASE WHEN email = $1 THEN email_verified_at END, email = $1, email_key = $2, updated_at = now() WHERE id = $3
 `
 
 type UpdateAccountAddressParams struct {
@@ -282,4 +282,16 @@ func (q *Queries) UpdateUserSettings(ctx context.Context, arg UpdateUserSettings
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const verifiedForDeletion = `-- name: VerifiedForDeletion :one
+SELECT (email_verified_at IS NOT NULL)::boolean FROM accounts_go.accounts
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) VerifiedForDeletion(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, verifiedForDeletion, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

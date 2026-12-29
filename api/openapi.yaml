@@ -9,11 +9,15 @@ info:
 
 
     Sign-in, sessions, the profile, sign-in methods, API keys and the deletion of an account are the
-    API of accounts-go 0.4.0, mounted at /auth. Its contract is
-    https://github.com/ostendorf-cloud/accounts-go/blob/v0.4.0/api/openapi.yaml, so its
+    API of accounts-go 0.6.0, mounted at /auth. Its contract is
+    https://github.com/ostendorf-cloud/accounts-go/blob/v0.6.0/api/openapi.yaml, so its
     POST /v1/sessions/oidc/start is POST /auth/v1/sessions/oidc/start here. The provider has the id
     openid and returns to GET /auth/v1/oidc/openid/callback. Registration with a password,
-    invitations and every operation that sends mail are off. An answer 202 of a sign-in or of a
+    invitations and password recovery are off. Under /auth/v1, GET, POST and DELETE on
+    /accounts/current/deletion read, request and withdraw deletion. POST to its /oidc/start
+    starts fresh proof. With SMTP, POST to /accounts/current/email-confirmation and
+    /email-confirmations/confirm verifies the address before deletion. POST to
+    /account-deletions/preview reads the target and POST to /account-deletions/confirm accepts it. An answer 202 of a sign-in or of a
     provider result holds a challenge, which the next request of the same step carries.
 
 
@@ -1350,7 +1354,7 @@ components:
     Me:
       type: object
       description: The signed-in person.
-      required: [id, email, name, locale, time_zone, model_configured]
+      required: [id, email, name, locale, time_zone, model_configured, smtp_enabled]
       properties:
         mark_read_on_done: { type: boolean, description: Mark mail read on Done., example: true }
         id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
@@ -1364,6 +1368,7 @@ components:
         locale: { $ref: "#/components/schemas/Locale" }
         time_zone: { type: string, description: An IANA time zone., example: Europe/Berlin }
         model_configured: { type: boolean, description: "Whether the current choice is approved and available for replies.", example: true }
+        smtp_enabled: { type: boolean, description: Whether account deletion requires mail., example: false }
         push_public_key:
           type: string
           description: The key a browser subscribes with. Left out when notifications are off.

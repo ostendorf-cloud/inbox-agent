@@ -109,6 +109,7 @@ func (a *api) me(ctx context.Context) (gen.Me, error) {
 	me := gen.Me{
 		Id: u.ID, Email: u.Email, Name: u.Name, PictureVersion: u.PictureVersion, Locale: gen.Locale(u.Locale), TimeZone: u.TimeZone, MarkReadOnDone: &u.MarkReadOnDone,
 		ModelConfigured: available,
+		SmtpEnabled:     a.s.Auth.MailEnabled(),
 	}
 	if a.s.Push != nil {
 		me.PushPublicKey = optional(a.s.Push.PublicKey())

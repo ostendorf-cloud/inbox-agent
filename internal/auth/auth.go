@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
 
@@ -66,6 +67,7 @@ var (
 
 // Options are the inputs of a Service.
 type Options struct {
+	Mail         *accounts.MailConfig
 	Pool         *pgxpool.Pool
 	Logger       *slog.Logger
 	Issuer       string
@@ -98,6 +100,7 @@ type storage interface {
 	accounts.APIKeyStore
 	accounts.OIDCReturnStore
 	accounts.DeletionStore
+	accounts.MailStore
 	accounts.PasskeyStore
 	accounts.ProfileStore
 	accounts.ProfileIdentityStore
@@ -238,8 +241,27 @@ func (s *Service) build(host string) (*accounts.Service, error) {
 	}); err != nil {
 		return nil, err
 	}
-	return svc.WithDeletion(accounts.DeletionConfig{Cleanup: s.cleanup})
+	deletion := accounts.DeletionConfig{Cleanup: s.cleanup}
+	if s.o.Mail != nil {
+		if svc, err = svc.WithMail(*s.o.Mail); err != nil {
+			return nil, err
+		}
+		deletion.Check = func(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+			verified, err := sqlcgen.New(tx).VerifiedForDeletion(ctx, id)
+			if err != nil {
+				return err
+			}
+			if !verified {
+				return accounts.DeletionRefusal("email_verification_required")
+			}
+			return nil
+		}
+	}
+	return svc.WithDeletion(deletion)
 }
+
+// MailEnabled reports whether deletion requires a link.
+func (s *Service) MailEnabled() bool { return s.o.Mail != nil }
 
 // Allowed reports whether an address is on the list.
 func (s *Service) Allowed(email string) bool {
@@ -302,7 +324,7 @@ func (s *Service) CSRFCookieName() string { return s.cookieName("csrf") }
 // ServeHTTP answers the routes below Mount for one client.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request, client string) {
 	http.StripPrefix(Mount, s.handler).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientKey{}, client)))
-	if r.Method == http.MethodPost && r.URL.Path == Mount+"/v1/accounts/current/deletion" {
+	if r.Method == http.MethodPost && (r.URL.Path == Mount+"/v1/accounts/current/deletion" || r.URL.Path == Mount+"/v1/account-deletions/confirm") {
 		select {
 		case s.wake <- struct{}{}:
 		default:

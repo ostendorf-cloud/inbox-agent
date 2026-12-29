@@ -1283,6 +1283,11 @@ export interface components {
              */
             model_configured: boolean;
             /**
+             * @description Whether account deletion requires mail.
+             * @example false
+             */
+            smtp_enabled: boolean;
+            /**
              * @description The key a browser subscribes with. Left out when notifications are off.
              * @example BNJxwH7YbXZ5ZbVv2yUEs4JOk7Lq3bX3nqXGxAQx6e3qYb0p9C4mY2lqkXw0m0J3x6Uu0m8x4yqWm1a2b3c4d5E
              */
