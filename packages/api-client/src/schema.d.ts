@@ -9,19 +9,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the model and approval for this session
-         * @description Read the model and approval for this session for the signed-in person.
+         * Read the current model and account approval
+         * @description Returns the account’s current selection and approval across sessions. A personal model takes priority.
          */
         get: operations["getModel"];
         /**
-         * Save a personal model without enabling it
-         * @description Save a personal model without enabling it for the signed-in person.
+         * Save a personal model
+         * @description Changing the selection clears approval. Updating only its key preserves approval.
          */
         put: operations["saveModel"];
         post?: never;
         /**
          * Clear the personal model, key and approval
-         * @description Clear the personal model, key and approval for the signed-in person.
+         * @description Removes personal credentials and clears approval even when a shared model is available.
          */
         delete: operations["removeModel"];
         options?: never;
@@ -40,7 +40,7 @@ export interface paths {
         put?: never;
         /**
          * Test a selection or draft with invented data and possible charges
-         * @description Test a selection or draft with invented data and possible charges for the signed-in person.
+         * @description Uses invented mail without approving the model. The provider may charge for the request. Each instance allows ten tests per person in ten minutes, then returns 429.
          */
         post: operations["testModel"];
         delete?: never;
@@ -59,13 +59,13 @@ export interface paths {
         get?: never;
         /**
          * Enable mail processing for the displayed selection
-         * @description Enable mail processing for the displayed selection for the signed-in person.
+         * @description Approves the current model for summaries and replies. A stale selection returns 409. Review the current selection before retrying.
          */
         put: operations["approveModel"];
         post?: never;
         /**
          * Stop new mail requests
-         * @description Stop new mail requests for the signed-in person.
+         * @description Stops new summaries and reply requests without removing saved credentials.
          */
         delete: operations["disableModel"];
         options?: never;
@@ -691,8 +691,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Undo what a rule did by itself
-         * @description Puts up to 100 mails back into the inbox, unread again when the rule made them read. A rule does not touch them again by itself. not_open means that there is nothing to undo.
+         * Undo Done or an automatic rule action
+         * @description Requests undo for up to 100 completed actions. Only the latest action on each message qualifies. Undo restores unread status if the action marked the mail as read. A result of undo_requested means the work is queued. A result of not_open means there is nothing to undo.
          */
         post: operations["undoActions"];
         delete?: never;
@@ -1175,40 +1175,86 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Personal HTTPS model. Supply a key or set retain to reuse the stored key.
+         * @example {
+         *       "protocol": "openai",
+         *       "endpoint": "https://model.example.com/v1",
+         *       "name": "sample",
+         *       "retain": true
+         *     }
+         */
         ModelEntry: {
-            /** @enum {string} */
+            /**
+             * @example openai
+             * @enum {string}
+             */
             protocol: "openai" | "claude";
+            /** @example https://model.example.com/v1 */
             endpoint: string;
+            /** @example sample */
             name: string;
+            /** @example true */
             retain: boolean;
+            /** @example example-only */
             key?: string;
         };
+        /** @description Approval for the displayed selection. */
         ModelApproval: {
+            /** @example 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef */
             selection: string;
         };
+        /** @description An unsaved entry or the ID of the current model. */
         ModelTest: {
+            /** @example 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef */
             selection?: string;
             entry?: components["schemas"]["ModelEntry"];
         };
+        /**
+         * @description A model and its disclosure details. The ID identifies the choice for approval.
+         * @example {
+         *       "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+         *       "protocol": "openai",
+         *       "endpoint": "https://model.example.com/v1",
+         *       "name": "sample",
+         *       "provider": "",
+         *       "country": "",
+         *       "eligible": true,
+         *       "hasKey": true
+         *     }
+         */
         ModelSelection: {
             id: string;
-            /** @enum {string} */
+            /**
+             * @example openai
+             * @enum {string}
+             */
             protocol: "openai" | "claude";
+            /** @example https://model.example.com/v1 */
             endpoint: string;
+            /** @example sample */
             name: string;
             provider: string;
             country: string;
             eligible: boolean;
             hasKey: boolean;
         };
+        /** @description Account settings without credentials. When present, effective is the ID to review before approval. */
         ModelState: {
+            /** @example true */
             allowOwn: boolean;
+            /** @example false */
             enabled: boolean;
+            /** @example false */
             exhausted: boolean;
             operator?: components["schemas"]["ModelSelection"];
             own?: components["schemas"]["ModelSelection"];
+            /** @example 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef */
             effective?: string;
-            /** @enum {string} */
+            /**
+             * @example success
+             * @enum {string}
+             */
             diagnostic?: "success" | "refused" | "unknown" | "invalidAddress" | "unreachable" | "schema" | "tools" | "limited" | "truncated" | "budget" | "inconclusive";
         };
         /** @description An error with a stable code. */
@@ -1324,9 +1370,15 @@ export interface components {
              */
             time_zone: string;
             sign_in: components["schemas"]["ExportedSignIn"];
-            /** @description The linked accounts at the provider. */
+            /**
+             * @description The linked accounts at the provider.
+             * @example []
+             */
             identities: components["schemas"]["ExportedIdentity"][];
-            /** @description The API keys, without the keys themselves. */
+            /**
+             * @description The API keys, without the keys themselves.
+             * @example []
+             */
             api_keys: components["schemas"]["ExportedKey"][];
         };
         /** @description The ways to sign in, without a secret. */
@@ -1496,7 +1548,10 @@ export interface components {
         };
         /** @description The mailboxes of the person. */
         MailboxList: {
-            /** @description The mailboxes. */
+            /**
+             * @description The mailboxes.
+             * @example []
+             */
             items: components["schemas"]["Mailbox"][];
         };
         /** @description How to reach a mailbox. */
@@ -1600,7 +1655,10 @@ export interface components {
         };
         /** @description The folders without the inbox. */
         FolderList: {
-            /** @description The folders. */
+            /**
+             * @description The folders.
+             * @example []
+             */
             items: components["schemas"]["Folder"][];
             /**
              * @description Whether the server can move mail.
@@ -1678,7 +1736,10 @@ export interface components {
         };
         /** @description One day. */
         Day: {
-            /** @description Done moves for this day. */
+            /**
+             * @description Done moves for this day.
+             * @example []
+             */
             finished?: components["schemas"]["Finished"][];
             /**
              * Format: date
@@ -1687,11 +1748,20 @@ export interface components {
              */
             date: string;
             counts: components["schemas"]["DayCounts"];
-            /** @description The lists, the largest first. */
+            /**
+             * @description The lists, the largest first.
+             * @example []
+             */
             lists: components["schemas"]["DayList"][];
-            /** @description The mailboxes with their state. */
+            /**
+             * @description The mailboxes with their state.
+             * @example []
+             */
             mailboxes: components["schemas"]["Mailbox"][];
-            /** @description What the rules did by themselves with the mail of the day, one entry per rule. */
+            /**
+             * @description What the rules did by themselves with the mail of the day, one entry per rule.
+             * @example []
+             */
             automatic: components["schemas"]["DayAutomatic"][];
         };
         /** @description What one rule did by itself with the mail of one day. */
@@ -1779,7 +1849,7 @@ export interface components {
             undo_error_code?: string;
         };
         /**
-         * @description The undo of an action of a rule.
+         * @description Undo status for Done or an automatic rule action.
          * @example done
          * @enum {string}
          */
@@ -1795,7 +1865,14 @@ export interface components {
         };
         /** @description One action for several messages. */
         ActionsCreate: {
-            /** @description For Done use move with one choice per message in order. */
+            /**
+             * @description For Done use move with one choice per message in order.
+             * @example [
+             *       {
+             *         "folder": "Archive"
+             *       }
+             *     ]
+             */
             done?: components["schemas"]["DoneChoice"][];
             /**
              * @description The messages.
@@ -1931,7 +2008,10 @@ export interface components {
         };
         /** @description One result per id. */
         ResultList: {
-            /** @description The results in the order of the request. */
+            /**
+             * @description The results in the order of the request.
+             * @example []
+             */
             items: components["schemas"]["Result"][];
         };
         /**
@@ -2036,7 +2116,10 @@ export interface components {
         };
         /** @description A page of messages. */
         MessagePage: {
-            /** @description The messages. */
+            /**
+             * @description The messages.
+             * @example []
+             */
             items: components["schemas"]["Message"][];
             /**
              * @description Left out on the last page.
@@ -2190,7 +2273,10 @@ export interface components {
              * @example 120
              */
             matches: number;
-            /** @description The newest 100 of them. */
+            /**
+             * @description The newest 100 of them.
+             * @example []
+             */
             items: components["schemas"]["PreviewMessage"][];
         };
         /** @description A browser that gets notifications. */
@@ -2220,7 +2306,10 @@ export interface components {
         };
         /** @description The browsers of the person. */
         PushSubscriptionList: {
-            /** @description The browsers. */
+            /**
+             * @description The browsers.
+             * @example []
+             */
             items: components["schemas"]["PushSubscription"][];
         };
         /** @description The push subscription as the browser gives it. */
@@ -2248,7 +2337,10 @@ export interface components {
         };
         /** @description The rules in their order. */
         RuleList: {
-            /** @description The rules. */
+            /**
+             * @description The rules.
+             * @example []
+             */
             items: components["schemas"]["Rule"][];
         };
         /** @description The new place. */
@@ -2301,7 +2393,10 @@ export interface components {
              * @example 2
              */
             decided_earlier: number;
-            /** @description The newest 5 matches. */
+            /**
+             * @description The newest 5 matches.
+             * @example []
+             */
             sample: components["schemas"]["PreviewMessage"][];
         };
         /** @description A decision a suggestion rests on. */
@@ -2348,7 +2443,10 @@ export interface components {
         };
         /** @description The suggestions. */
         RuleSuggestionList: {
-            /** @description The suggestions. */
+            /**
+             * @description The suggestions.
+             * @example []
+             */
             items: components["schemas"]["RuleSuggestion"][];
         };
         /**
@@ -2446,7 +2544,10 @@ export interface components {
         };
         /** @description A page of senders. */
         SenderPage: {
-            /** @description The senders. */
+            /**
+             * @description The senders.
+             * @example []
+             */
             items: components["schemas"]["Sender"][];
             /**
              * @description Left out on the last page.
@@ -2582,12 +2683,18 @@ export interface components {
              * @example scan_needed
              */
             error_code?: string;
-            /** @description Up to ten of the newest mails, only in the answer to a new preview. */
+            /**
+             * @description Up to ten of the newest mails, only in the answer to a new preview.
+             * @example []
+             */
             sample?: components["schemas"]["CleanupSample"][];
         };
         /** @description The last cleanups of a mailbox. */
         CleanupList: {
-            /** @description The cleanups, the newest first. */
+            /**
+             * @description The cleanups, the newest first.
+             * @example []
+             */
             items: components["schemas"]["Cleanup"][];
         };
         /** @description Which inbox the rule is applied to. */
@@ -2704,12 +2811,18 @@ export interface components {
         };
         /** @description The last runs. */
         RuleRunList: {
-            /** @description The runs, the newest first. */
+            /**
+             * @description The runs, the newest first.
+             * @example []
+             */
             items: components["schemas"]["RuleRun"][];
         };
         /** @description Some mails of a run. */
         RuleRunSample: {
-            /** @description The newest first. */
+            /**
+             * @description The newest first.
+             * @example []
+             */
             items: components["schemas"]["CleanupSample"][];
         };
         /** @description What the reply shall say. */
@@ -2824,6 +2937,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "allowOwn": true,
+                     *       "enabled": false,
+                     *       "exhausted": false,
+                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *       "own": {
+                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *         "protocol": "openai",
+                     *         "endpoint": "https://model.example.com/v1",
+                     *         "name": "sample",
+                     *         "provider": "",
+                     *         "country": "",
+                     *         "eligible": true,
+                     *         "hasKey": true
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -2837,8 +2968,17 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Personal endpoint and credentials. Set retain to true only to reuse the existing key for the same protocol and endpoint. */
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "protocol": "openai",
+                 *       "endpoint": "https://model.example.com/v1",
+                 *       "name": "sample",
+                 *       "retain": true
+                 *     }
+                 */
                 "application/json": components["schemas"]["ModelEntry"];
             };
         };
@@ -2849,6 +2989,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "allowOwn": true,
+                     *       "enabled": false,
+                     *       "exhausted": false,
+                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *       "own": {
+                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *         "protocol": "openai",
+                     *         "endpoint": "https://model.example.com/v1",
+                     *         "name": "sample",
+                     *         "provider": "",
+                     *         "country": "",
+                     *         "eligible": true,
+                     *         "hasKey": true
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -2870,6 +3028,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "allowOwn": true,
+                     *       "enabled": false,
+                     *       "exhausted": false
+                     *     }
+                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -2883,8 +3048,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Supply either a draft entry or the current effective selection ID. */
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "selection": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                 *     }
+                 */
                 "application/json": components["schemas"]["ModelTest"];
             };
         };
@@ -2895,6 +3066,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "allowOwn": true,
+                     *       "enabled": false,
+                     *       "exhausted": false,
+                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *       "own": {
+                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *         "protocol": "openai",
+                     *         "endpoint": "https://model.example.com/v1",
+                     *         "name": "sample",
+                     *         "provider": "",
+                     *         "country": "",
+                     *         "eligible": true,
+                     *         "hasKey": true
+                     *       },
+                     *       "diagnostic": "success"
+                     *     }
+                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -2908,8 +3098,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description The effective selection ID you reviewed. */
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "selection": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                 *     }
+                 */
                 "application/json": components["schemas"]["ModelApproval"];
             };
         };
@@ -2920,6 +3116,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "allowOwn": true,
+                     *       "enabled": true,
+                     *       "exhausted": false,
+                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *       "own": {
+                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *         "protocol": "openai",
+                     *         "endpoint": "https://model.example.com/v1",
+                     *         "name": "sample",
+                     *         "provider": "",
+                     *         "country": "",
+                     *         "eligible": true,
+                     *         "hasKey": true
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -2941,6 +3155,24 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "allowOwn": true,
+                     *       "enabled": false,
+                     *       "exhausted": false,
+                     *       "effective": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *       "own": {
+                     *         "id": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                     *         "protocol": "openai",
+                     *         "endpoint": "https://model.example.com/v1",
+                     *         "name": "sample",
+                     *         "provider": "",
+                     *         "country": "",
+                     *         "eligible": true,
+                     *         "hasKey": true
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ModelState"];
                 };
             };
@@ -2975,6 +3207,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Settings to change. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MeUpdate"];
@@ -3010,6 +3243,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "email": "user@example.com",
+                     *       "locale": "en-US",
+                     *       "time_zone": "Europe/Berlin",
+                     *       "sign_in": {
+                     *         "password_set": true,
+                     *         "totp_enabled": false,
+                     *         "passkeys": []
+                     *       },
+                     *       "identities": [],
+                     *       "api_keys": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["AccountExport"];
                 };
             };
@@ -3031,6 +3279,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["MailboxList"];
                 };
             };
@@ -3044,6 +3297,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description IMAP connection and credentials. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MailboxCreate"];
@@ -3127,6 +3381,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Mailbox settings to change. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MailboxUpdate"];
@@ -3191,6 +3446,19 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "move_supported": true,
+                     *       "items": [
+                     *         {
+                     *           "name": "Archive",
+                     *           "archive": true,
+                     *           "trash": false,
+                     *           "drafts": false
+                     *         }
+                     *       ]
+                     *     }
+                     */
                     "application/json": components["schemas"]["FolderList"];
                 };
             };
@@ -3210,6 +3478,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Name of the new folder. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FolderCreate"];
@@ -3339,6 +3608,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["SenderPage"];
                 };
             };
@@ -3358,6 +3632,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Sender IDs and their Done destinations. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SenderFolder"][];
@@ -3422,6 +3697,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["CleanupList"];
                 };
             };
@@ -3441,6 +3721,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Action and sender or date filter to count. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CleanupCreate"];
@@ -3453,6 +3734,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "kind": "mark_read",
+                     *       "older_than": "2026-09-01",
+                     *       "state": "preview",
+                     *       "total_count": 2,
+                     *       "processed_count": 0,
+                     *       "skipped_count": 0,
+                     *       "created_at": "2026-12-25T08:00:00Z"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Cleanup"];
                 };
             };
@@ -3480,6 +3773,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "kind": "mark_read",
+                     *       "older_than": "2026-09-01",
+                     *       "state": "running",
+                     *       "total_count": 2,
+                     *       "processed_count": 0,
+                     *       "skipped_count": 0,
+                     *       "created_at": "2026-12-25T08:00:00Z"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Cleanup"];
                 };
             };
@@ -3507,6 +3812,18 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "kind": "mark_read",
+                     *       "older_than": "2026-09-01",
+                     *       "state": "stopped",
+                     *       "total_count": 2,
+                     *       "processed_count": 0,
+                     *       "skipped_count": 0,
+                     *       "created_at": "2026-12-25T08:00:00Z"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Cleanup"];
                 };
             };
@@ -3534,6 +3851,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "date": "2026-12-25",
+                     *       "counts": {
+                     *         "needs_you": 0,
+                     *         "info": 0,
+                     *         "newsletter": 0,
+                     *         "automated": 0,
+                     *         "not_summarized": 0
+                     *       },
+                     *       "lists": [],
+                     *       "mailboxes": [],
+                     *       "automatic": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["Day"];
                 };
             };
@@ -3588,6 +3920,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["MessagePage"];
                 };
             };
@@ -3686,6 +4023,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Optional instructions for the reply. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReplyProposalCreate"];
@@ -3717,6 +4055,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description The reviewed text to save. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DraftCreate"];
@@ -3748,6 +4087,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Action for this message. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ActionCreate"];
@@ -3773,8 +4113,17 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Message IDs and the action to apply. */
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "message_ids": [
+                 *         "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71"
+                 *       ],
+                 *       "kind": "mark_read"
+                 *     }
+                 */
                 "application/json": components["schemas"]["ActionsCreate"];
             };
         };
@@ -3785,6 +4134,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *           "result": "confirmed"
+                     *         }
+                     *       ]
+                     *     }
+                     */
                     "application/json": components["schemas"]["ResultList"];
                 };
             };
@@ -3798,6 +4157,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Proposal IDs to confirm. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ActionIDs"];
@@ -3810,6 +4170,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *           "result": "confirmed"
+                     *         }
+                     *       ]
+                     *     }
+                     */
                     "application/json": components["schemas"]["ResultList"];
                 };
             };
@@ -3823,6 +4193,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Proposal IDs to dismiss. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ActionIDs"];
@@ -3835,6 +4206,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *           "result": "dismissed"
+                     *         }
+                     *       ]
+                     *     }
+                     */
                     "application/json": components["schemas"]["ResultList"];
                 };
             };
@@ -3848,6 +4229,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Completed action IDs to undo. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ActionIDs"];
@@ -3860,6 +4242,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *           "result": "undo_requested"
+                     *         }
+                     *       ]
+                     *     }
+                     */
                     "application/json": components["schemas"]["ResultList"];
                 };
             };
@@ -3881,6 +4273,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["RuleList"];
                 };
             };
@@ -3894,8 +4291,17 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Conditions, result and position of the new rule. */
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "sender": "news@example.com",
+                 *       "category": "newsletter",
+                 *       "action": "archive",
+                 *       "place": "last"
+                 *     }
+                 */
                 "application/json": components["schemas"]["RuleCreate"];
             };
         };
@@ -3906,6 +4312,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "sender": "news@example.com",
+                     *       "category": "newsletter",
+                     *       "action": "archive",
+                     *       "automatic": false
+                     *     }
+                     */
                     "application/json": components["schemas"]["Rule"];
                 };
             };
@@ -3919,8 +4334,17 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Rule and position to evaluate without saving. */
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "sender": "news@example.com",
+                 *       "category": "newsletter",
+                 *       "action": "archive",
+                 *       "place": "last"
+                 *     }
+                 */
                 "application/json": components["schemas"]["RulePreviewRequest"];
             };
         };
@@ -3931,6 +4355,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "matches": 0,
+                     *       "decided_earlier": 0,
+                     *       "sample": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["RulePreview"];
                 };
             };
@@ -3950,6 +4381,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Replacement conditions and result. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RuleInput"];
@@ -3962,6 +4394,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "sender": "news@example.com",
+                     *       "category": "newsletter",
+                     *       "action": "archive",
+                     *       "automatic": false
+                     *     }
+                     */
                     "application/json": components["schemas"]["Rule"];
                 };
             };
@@ -4006,6 +4447,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description New position in the rule list. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RuleMove"];
@@ -4018,6 +4460,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["RuleList"];
                 };
             };
@@ -4045,6 +4492,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "matches": 0,
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["RuleEffect"];
                 };
             };
@@ -4072,6 +4525,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "sender": "news@example.com",
+                     *       "category": "newsletter",
+                     *       "action": "archive",
+                     *       "automatic": true
+                     *     }
+                     */
                     "application/json": components["schemas"]["Rule"];
                 };
             };
@@ -4099,6 +4561,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "sender": "news@example.com",
+                     *       "category": "newsletter",
+                     *       "action": "archive",
+                     *       "automatic": false
+                     *     }
+                     */
                     "application/json": components["schemas"]["Rule"];
                 };
             };
@@ -4126,6 +4597,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71",
+                     *       "sender": "news@example.com",
+                     *       "category": "newsletter",
+                     *       "action": "archive",
+                     *       "automatic": true
+                     *     }
+                     */
                     "application/json": components["schemas"]["Rule"];
                 };
             };
@@ -4145,6 +4625,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Mailbox to count. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RuleRunCreate"];
@@ -4178,6 +4659,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["RuleRunList"];
                 };
             };
@@ -4205,6 +4691,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["RuleRunSample"];
                 };
             };
@@ -4307,6 +4798,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["RuleSuggestionList"];
                 };
             };
@@ -4353,6 +4849,11 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
                     "application/json": components["schemas"]["PushSubscriptionList"];
                 };
             };
@@ -4366,6 +4867,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
+        /** @description Browser subscription and device label. */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PushSubscriptionCreate"];

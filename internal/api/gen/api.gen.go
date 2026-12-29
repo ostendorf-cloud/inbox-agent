@@ -710,6 +710,8 @@ func (e UndoState) Valid() bool {
 // AccountExport The account and settings of one person.
 type AccountExport struct {
 	// ApiKeys The API keys, without the keys themselves.
+	//
+	// Example: []
 	ApiKeys []ExportedKey `json:"api_keys"`
 
 	// DisplayName The display name. Left out without one.
@@ -728,6 +730,8 @@ type AccountExport struct {
 	Id openapi_types.UUID `json:"id"`
 
 	// Identities The linked accounts at the provider.
+	//
+	// Example: []
 	Identities []ExportedIdentity `json:"identities"`
 
 	// Locale A language of Inbox Agent.
@@ -801,7 +805,7 @@ type Action struct {
 	// Example: message_gone
 	UndoErrorCode *string `json:"undo_error_code,omitempty"`
 
-	// UndoState The undo of an action of a rule.
+	// UndoState Undo status for Done or an automatic rule action.
 	//
 	// Example: done
 	UndoState *UndoState `json:"undo_state,omitempty"`
@@ -846,6 +850,8 @@ type ActionState string
 // ActionsCreate One action for several messages.
 type ActionsCreate struct {
 	// Done For Done use move with one choice per message in order.
+	//
+	// Example: [{"folder":"Archive"}]
 	Done *[]DoneChoice `json:"done,omitempty"`
 
 	// Kind What happens in the mailbox.
@@ -907,6 +913,8 @@ type Cleanup struct {
 	ProcessedCount int `json:"processed_count"`
 
 	// Sample Up to ten of the newest mails, only in the answer to a new preview.
+	//
+	// Example: []
 	Sample *[]CleanupSample `json:"sample,omitempty"`
 
 	// SenderAddress The chosen sender.
@@ -966,6 +974,8 @@ type CleanupKind string
 // CleanupList The last cleanups of a mailbox.
 type CleanupList struct {
 	// Items The cleanups, the newest first.
+	//
+	// Example: []
 	Items []Cleanup `json:"items"`
 }
 
@@ -1013,6 +1023,8 @@ type Content struct {
 // Day One day.
 type Day struct {
 	// Automatic What the rules did by themselves with the mail of the day, one entry per rule.
+	//
+	// Example: []
 	Automatic []DayAutomatic `json:"automatic"`
 
 	// Counts How many messages each group has. A message counts in its category. The messages of lists count as automated unless a rule says otherwise.
@@ -1024,12 +1036,18 @@ type Day struct {
 	Date openapi_types.Date `json:"date"`
 
 	// Finished Done moves for this day.
+	//
+	// Example: []
 	Finished *[]Finished `json:"finished,omitempty"`
 
 	// Lists The lists, the largest first.
+	//
+	// Example: []
 	Lists []DayList `json:"lists"`
 
 	// Mailboxes The mailboxes with their state.
+	//
+	// Example: []
 	Mailboxes []Mailbox `json:"mailboxes"`
 }
 
@@ -1268,7 +1286,7 @@ type Finished struct {
 	// Example: Receipt
 	Subject string `json:"subject"`
 
-	// UndoState The undo of an action of a rule.
+	// UndoState Undo status for Done or an automatic rule action.
 	//
 	// Example: done
 	UndoState *UndoState `json:"undo_state,omitempty"`
@@ -1323,6 +1341,8 @@ type FolderCreate struct {
 // FolderList The folders without the inbox.
 type FolderList struct {
 	// Items The folders.
+	//
+	// Example: []
 	Items []Folder `json:"items"`
 
 	// MoveSupported Whether the server can move mail.
@@ -1455,6 +1475,8 @@ type MailboxCreate struct {
 // MailboxList The mailboxes of the person.
 type MailboxList struct {
 	// Items The mailboxes.
+	//
+	// Example: []
 	Items []Mailbox `json:"items"`
 }
 
@@ -1683,6 +1705,8 @@ type Message struct {
 // MessagePage A page of messages.
 type MessagePage struct {
 	// Items The messages.
+	//
+	// Example: []
 	Items []Message `json:"items"`
 
 	// NextCursor Left out on the last page.
@@ -1696,56 +1720,98 @@ type MessagePage struct {
 // Example: summarized
 type MessageState string
 
-// ModelApproval defines model for ModelApproval.
+// ModelApproval Approval for the displayed selection.
 type ModelApproval struct {
+	// Selection Example: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 	Selection string `json:"selection"`
 }
 
-// ModelEntry defines model for ModelEntry.
+// ModelEntry Personal HTTPS model. Supply a key or set retain to reuse the stored key.
+//
+// Example: {"endpoint":"https://model.example.com/v1","name":"sample","protocol":"openai","retain":true}
 type ModelEntry struct {
-	Endpoint string             `json:"endpoint"`
-	Key      *string            `json:"key,omitempty"`
-	Name     string             `json:"name"`
+	// Endpoint Example: https://model.example.com/v1
+	Endpoint string `json:"endpoint"`
+
+	// Key Example: example-only
+	Key *string `json:"key,omitempty"`
+
+	// Name Example: sample
+	Name string `json:"name"`
+
+	// Protocol Example: openai
 	Protocol ModelEntryProtocol `json:"protocol"`
-	Retain   bool               `json:"retain"`
+
+	// Retain Example: true
+	Retain bool `json:"retain"`
 }
 
-// ModelEntryProtocol defines model for ModelEntry.Protocol.
+// ModelEntryProtocol Example: openai
 type ModelEntryProtocol string
 
-// ModelSelection defines model for ModelSelection.
+// ModelSelection A model and its disclosure details. The ID identifies the choice for approval.
+//
+// Example: {"country":"","eligible":true,"endpoint":"https://model.example.com/v1","hasKey":true,"id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","name":"sample","protocol":"openai","provider":""}
 type ModelSelection struct {
-	Country  string                 `json:"country"`
-	Eligible bool                   `json:"eligible"`
-	Endpoint string                 `json:"endpoint"`
-	HasKey   bool                   `json:"hasKey"`
-	Id       string                 `json:"id"`
-	Name     string                 `json:"name"`
+	Country  string `json:"country"`
+	Eligible bool   `json:"eligible"`
+
+	// Endpoint Example: https://model.example.com/v1
+	Endpoint string `json:"endpoint"`
+	HasKey   bool   `json:"hasKey"`
+	Id       string `json:"id"`
+
+	// Name Example: sample
+	Name string `json:"name"`
+
+	// Protocol Example: openai
 	Protocol ModelSelectionProtocol `json:"protocol"`
 	Provider string                 `json:"provider"`
 }
 
-// ModelSelectionProtocol defines model for ModelSelection.Protocol.
+// ModelSelectionProtocol Example: openai
 type ModelSelectionProtocol string
 
-// ModelState defines model for ModelState.
+// ModelState Account settings without credentials. When present, effective is the ID to review before approval.
 type ModelState struct {
-	AllowOwn   bool                  `json:"allowOwn"`
+	// AllowOwn Example: true
+	AllowOwn bool `json:"allowOwn"`
+
+	// Diagnostic Example: success
 	Diagnostic *ModelStateDiagnostic `json:"diagnostic,omitempty"`
-	Effective  *string               `json:"effective,omitempty"`
-	Enabled    bool                  `json:"enabled"`
-	Exhausted  bool                  `json:"exhausted"`
-	Operator   *ModelSelection       `json:"operator,omitempty"`
-	Own        *ModelSelection       `json:"own,omitempty"`
+
+	// Effective Example: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+	Effective *string `json:"effective,omitempty"`
+
+	// Enabled Example: false
+	Enabled bool `json:"enabled"`
+
+	// Exhausted Example: false
+	Exhausted bool `json:"exhausted"`
+
+	// Operator A model and its disclosure details. The ID identifies the choice for approval.
+	//
+	// Example: {"country":"","eligible":true,"endpoint":"https://model.example.com/v1","hasKey":true,"id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","name":"sample","protocol":"openai","provider":""}
+	Operator *ModelSelection `json:"operator,omitempty"`
+
+	// Own A model and its disclosure details. The ID identifies the choice for approval.
+	//
+	// Example: {"country":"","eligible":true,"endpoint":"https://model.example.com/v1","hasKey":true,"id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","name":"sample","protocol":"openai","provider":""}
+	Own *ModelSelection `json:"own,omitempty"`
 }
 
-// ModelStateDiagnostic defines model for ModelState.Diagnostic.
+// ModelStateDiagnostic Example: success
 type ModelStateDiagnostic string
 
-// ModelTest defines model for ModelTest.
+// ModelTest An unsaved entry or the ID of the current model.
 type ModelTest struct {
-	Entry     *ModelEntry `json:"entry,omitempty"`
-	Selection *string     `json:"selection,omitempty"`
+	// Entry Personal HTTPS model. Supply a key or set retain to reuse the stored key.
+	//
+	// Example: {"endpoint":"https://model.example.com/v1","name":"sample","protocol":"openai","retain":true}
+	Entry *ModelEntry `json:"entry,omitempty"`
+
+	// Selection Example: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+	Selection *string `json:"selection,omitempty"`
 }
 
 // PreviewMessage A mail a rule matches.
@@ -1853,6 +1919,8 @@ type PushSubscriptionCreate struct {
 // PushSubscriptionList The browsers of the person.
 type PushSubscriptionList struct {
 	// Items The browsers.
+	//
+	// Example: []
 	Items []PushSubscription `json:"items"`
 }
 
@@ -1921,6 +1989,8 @@ type ResultResult string
 // ResultList One result per id.
 type ResultList struct {
 	// Items The results in the order of the request.
+	//
+	// Example: []
 	Items []Result `json:"items"`
 }
 
@@ -2131,6 +2201,8 @@ type RuleDecision struct {
 // RuleEffect What a rule would have done in the last 7 days.
 type RuleEffect struct {
 	// Items The newest 100 of them.
+	//
+	// Example: []
 	Items []PreviewMessage `json:"items"`
 
 	// Matches Mails the rule decides.
@@ -2215,6 +2287,8 @@ type RuleInput struct {
 // RuleList The rules in their order.
 type RuleList struct {
 	// Items The rules.
+	//
+	// Example: []
 	Items []Rule `json:"items"`
 }
 
@@ -2244,6 +2318,8 @@ type RulePreview struct {
 	Matches int `json:"matches"`
 
 	// Sample The newest 5 matches.
+	//
+	// Example: []
 	Sample []PreviewMessage `json:"sample"`
 }
 
@@ -2439,12 +2515,16 @@ type RuleRunCreate struct {
 // RuleRunList The last runs.
 type RuleRunList struct {
 	// Items The runs, the newest first.
+	//
+	// Example: []
 	Items []RuleRun `json:"items"`
 }
 
 // RuleRunSample Some mails of a run.
 type RuleRunSample struct {
 	// Items The newest first.
+	//
+	// Example: []
 	Items []CleanupSample `json:"items"`
 }
 
@@ -2475,6 +2555,8 @@ type RuleSuggestion struct {
 // RuleSuggestionList The suggestions.
 type RuleSuggestionList struct {
 	// Items The suggestions.
+	//
+	// Example: []
 	Items []RuleSuggestion `json:"items"`
 }
 
@@ -2585,6 +2667,8 @@ type SenderFolder struct {
 // SenderPage A page of senders.
 type SenderPage struct {
 	// Items The senders.
+	//
+	// Example: []
 	Items []Sender `json:"items"`
 
 	// NextCursor Left out on the last page.
@@ -2593,7 +2677,7 @@ type SenderPage struct {
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
-// UndoState The undo of an action of a rule.
+// UndoState Undo status for Done or an automatic rule action.
 //
 // Example: done
 type UndoState string
@@ -2739,7 +2823,7 @@ type ServerInterface interface {
 	// DismissActions Dismiss proposals
 	// (POST /v1/actions/dismiss)
 	DismissActions(w http.ResponseWriter, r *http.Request)
-	// UndoActions Undo what a rule did by itself
+	// UndoActions Undo Done or an automatic rule action
 	// (POST /v1/actions/undo)
 	UndoActions(w http.ResponseWriter, r *http.Request)
 	// ConfirmCleanup Start a cleanup
@@ -2808,10 +2892,10 @@ type ServerInterface interface {
 	// RemoveModel Clear the personal model, key and approval
 	// (DELETE /v1/me/model)
 	RemoveModel(w http.ResponseWriter, r *http.Request)
-	// GetModel Read the model and approval for this session
+	// GetModel Read the current model and account approval
 	// (GET /v1/me/model)
 	GetModel(w http.ResponseWriter, r *http.Request)
-	// SaveModel Save a personal model without enabling it
+	// SaveModel Save a personal model
 	// (PUT /v1/me/model)
 	SaveModel(w http.ResponseWriter, r *http.Request)
 	// DisableModel Stop new mail requests
@@ -6837,7 +6921,7 @@ type StrictServerInterface interface {
 	// DismissActions Dismiss proposals
 	// (POST /v1/actions/dismiss)
 	DismissActions(ctx context.Context, request DismissActionsRequestObject) (DismissActionsResponseObject, error)
-	// UndoActions Undo what a rule did by itself
+	// UndoActions Undo Done or an automatic rule action
 	// (POST /v1/actions/undo)
 	UndoActions(ctx context.Context, request UndoActionsRequestObject) (UndoActionsResponseObject, error)
 	// ConfirmCleanup Start a cleanup
@@ -6906,10 +6990,10 @@ type StrictServerInterface interface {
 	// RemoveModel Clear the personal model, key and approval
 	// (DELETE /v1/me/model)
 	RemoveModel(ctx context.Context, request RemoveModelRequestObject) (RemoveModelResponseObject, error)
-	// GetModel Read the model and approval for this session
+	// GetModel Read the current model and account approval
 	// (GET /v1/me/model)
 	GetModel(ctx context.Context, request GetModelRequestObject) (GetModelResponseObject, error)
-	// SaveModel Save a personal model without enabling it
+	// SaveModel Save a personal model
 	// (PUT /v1/me/model)
 	SaveModel(ctx context.Context, request SaveModelRequestObject) (SaveModelResponseObject, error)
 	// DisableModel Stop new mail requests
