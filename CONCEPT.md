@@ -12,7 +12,7 @@ People who get many mails, much of it from programs, and who run the service the
 
 - Signs a person in through an OpenID Connect provider. Only listed addresses get in. Later the person can add a password, a passkey, a second factor and API keys, and download or delete the account.
 - Connects up to five mailboxes by IMAP.
-- Shows one page per day with a short summary of each mail, sorted into "Needs you", "Good to know", "Newsletters and advertising" and "Automatic messages".
+- Shows one page per day with summaries for eligible mail after approval, sorted into "Needs you", "Good to know", "Newsletters and advertising" and "Automatic messages".
 - Shows the mail of one mailing list as one group.
 - Proposes to archive a mail, to move it into a folder the person chose, or to mark it as read. The action runs after a click, or by a rule the person switched on.
 - Archives or marks a whole group at once.

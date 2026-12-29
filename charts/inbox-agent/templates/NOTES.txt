@@ -12,7 +12,7 @@ The redirect URI of the sign-in at your OpenID Connect provider is {{ include "i
 
 The landing page is configured for {{ include "inbox-agent.landingUrl" . }}.
 {{- if not (include "inbox-agent.operatorComplete" .) }}
-Its imprint and privacy pages show no text until operator.name, operator.street, operator.postalCode, operator.city and operator.email are set.
+Its imprint and privacy pages each show a title and a fallback message until operator.name, operator.street, operator.postalCode, operator.city and operator.email are set.
 {{- end }}
 {{- end }}
 {{- if .Values.docs.enabled }}
