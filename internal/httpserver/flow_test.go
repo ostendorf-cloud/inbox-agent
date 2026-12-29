@@ -978,3 +978,40 @@ func TestArchiveServiceCompatibility(t *testing.T) {
 		t.Fatal("wrong legacy or sorted archive destination")
 	}
 }
+
+func TestArchiveSortAndUndo(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	box := c.connectMailbox()
+	path := "/v1/mailboxes/" + box.Id.String()
+	c.call(http.MethodPatch, path, map[string]any{"sort_by_service": true}, http.StatusOK, nil)
+	for i := range 5 {
+		raw := fmt.Sprintf("From: Updates <news@%d.github.com>\nSubject: Update\nMessage-ID: <%d@test.example>\n\nMail", i, i)
+		if _, err := e.mail.Append(mailstub.Archive, []byte(raw), e.clock.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path += "/archive-sorts"
+	c.call(http.MethodPost, path, nil, http.StatusAccepted, nil)
+	c.call(http.MethodPost, path, nil, http.StatusConflict, nil)
+	e.drain()
+	var jobs []gen.ArchiveSort
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	if len(jobs) != 1 || jobs[0].State != "preview" || jobs[0].Total != 5 || len(jobs[0].Destinations) != 1 || jobs[0].Destinations[0].Folder != "Archive/GitHub" || e.mail.Count("Archive/GitHub") != -1 {
+		t.Fatalf("bad preview %+v", jobs)
+	}
+	action := path + "/" + jobs[0].Id.String()
+	c.call(http.MethodPost, action+"/confirm", nil, http.StatusAccepted, nil)
+	e.drain()
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	if jobs[0].State != "done" || jobs[0].Moved != 5 || e.mail.Count(mailstub.Archive) != 0 || e.mail.Count("Archive/GitHub") != 5 {
+		t.Fatalf("wrong sort %+v", jobs)
+	}
+	c.call(http.MethodPost, action+"/undo", nil, http.StatusAccepted, nil)
+	e.drain()
+	c.call(http.MethodGet, path, nil, http.StatusOK, &jobs)
+	if jobs[0].State != "undone" || jobs[0].Returned != 5 || e.mail.Unseen(mailstub.Archive) != 5 || e.mail.Count("Archive/GitHub") != 0 {
+		t.Fatalf("wrong undo %+v", jobs)
+	}
+}

@@ -89,6 +89,45 @@ func (e ActionState) Valid() bool {
 	}
 }
 
+// Defines values for ArchiveSortState.
+const (
+	ArchiveSortStateDone      ArchiveSortState = "done"
+	ArchiveSortStateFailed    ArchiveSortState = "failed"
+	ArchiveSortStatePreview   ArchiveSortState = "preview"
+	ArchiveSortStateResolving ArchiveSortState = "resolving"
+	ArchiveSortStateRunning   ArchiveSortState = "running"
+	ArchiveSortStateScan      ArchiveSortState = "scan"
+	ArchiveSortStateStopped   ArchiveSortState = "stopped"
+	ArchiveSortStateUndo      ArchiveSortState = "undo"
+	ArchiveSortStateUndone    ArchiveSortState = "undone"
+)
+
+// Valid indicates whether the value is a known member of the ArchiveSortState enum.
+func (e ArchiveSortState) Valid() bool {
+	switch e {
+	case ArchiveSortStateDone:
+		return true
+	case ArchiveSortStateFailed:
+		return true
+	case ArchiveSortStatePreview:
+		return true
+	case ArchiveSortStateResolving:
+		return true
+	case ArchiveSortStateRunning:
+		return true
+	case ArchiveSortStateScan:
+		return true
+	case ArchiveSortStateStopped:
+		return true
+	case ArchiveSortStateUndo:
+		return true
+	case ArchiveSortStateUndone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Category.
 const (
 	CategoryAutomated  Category = "automated"
@@ -908,6 +947,45 @@ type ActionsCreate struct {
 	// Example: Invoices
 	TargetFolder *string `json:"target_folder,omitempty"`
 }
+
+// ArchiveDestination defines model for ArchiveDestination.
+type ArchiveDestination struct {
+	// Count Example: 5
+	Count int64 `json:"count"`
+
+	// Create Example: true
+	Create bool `json:"create"`
+
+	// Folder Example: Archive/GitHub
+	Folder string `json:"folder"`
+}
+
+// ArchiveSort defines model for ArchiveSort.
+type ArchiveSort struct {
+	Destinations []ArchiveDestination `json:"destinations"`
+
+	// ErrorCode Example: destination_changed
+	ErrorCode *string            `json:"error_code,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Moved Example: 5
+	Moved int64 `json:"moved"`
+
+	// Returned Example: 0
+	Returned int64 `json:"returned"`
+
+	// Skipped Example: 2
+	Skipped int64 `json:"skipped"`
+
+	// State Example: preview
+	State ArchiveSortState `json:"state"`
+
+	// Total Example: 7
+	Total int64 `json:"total"`
+}
+
+// ArchiveSortState Example: preview
+type ArchiveSortState string
 
 // Category What a message is.
 //
@@ -3007,6 +3085,21 @@ type ServerInterface interface {
 	// UpdateMailbox Change a mailbox
 	// (PATCH /v1/mailboxes/{mailbox_id})
 	UpdateMailbox(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// LatestArchiveSort Read the latest archive sort
+	// (GET /v1/mailboxes/{mailbox_id}/archive-sorts)
+	LatestArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// ScanArchiveSort Scan the archive for service folders
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts)
+	ScanArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// ConfirmArchiveSort Confirm the archive preview
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm)
+	ConfirmArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID)
+	// StopArchiveSort Stop the archive sort
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop)
+	StopArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID)
+	// UndoArchiveSort Return sorted messages to the archive
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo)
+	UndoArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID)
 	// ListCleanups The last cleanups
 	// (GET /v1/mailboxes/{mailbox_id}/cleanups)
 	ListCleanups(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
@@ -3399,6 +3492,163 @@ func (siw *ServerInterfaceWrapper) UpdateMailbox(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMailbox(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LatestArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) LatestArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LatestArchiveSort(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScanArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) ScanArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScanArchiveSort(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sort_id" -------------
+	var sortId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sort_id", r.PathValue("sort_id"), &sortId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmArchiveSort(w, r, mailboxId, sortId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) StopArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sort_id" -------------
+	var sortId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sort_id", r.PathValue("sort_id"), &sortId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopArchiveSort(w, r, mailboxId, sortId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UndoArchiveSort operation middleware
+func (siw *ServerInterfaceWrapper) UndoArchiveSort(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "sort_id" -------------
+	var sortId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sort_id", r.PathValue("sort_id"), &sortId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UndoArchiveSort(w, r, mailboxId, sortId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4774,6 +5024,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}", wrapper.GetMailbox)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}", wrapper.UpdateMailbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/sync", wrapper.SyncMailbox)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts", wrapper.LatestArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts", wrapper.ScanArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm", wrapper.ConfirmArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop", wrapper.StopArchiveSort)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo", wrapper.UndoArchiveSort)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/preview", wrapper.PreviewServices)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/{service_id}", wrapper.UpdateService)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/folders", wrapper.ListFolders)
@@ -5278,6 +5533,180 @@ type UpdateMailboxdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateMailboxdefaultApplicationProblemPlusJSONResponse) VisitUpdateMailboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LatestArchiveSortRequestObject struct {
+	MailboxId MailboxID `json:"mailbox_id"`
+}
+
+type LatestArchiveSortResponseObject interface {
+	VisitLatestArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type LatestArchiveSort200JSONResponse []ArchiveSort
+
+func (response LatestArchiveSort200JSONResponse) VisitLatestArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LatestArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LatestArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitLatestArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScanArchiveSortRequestObject struct {
+	MailboxId MailboxID `json:"mailbox_id"`
+}
+
+type ScanArchiveSortResponseObject interface {
+	VisitScanArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type ScanArchiveSort202Response struct {
+}
+
+func (response ScanArchiveSort202Response) VisitScanArchiveSortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type ScanArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ScanArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitScanArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmArchiveSortRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	SortId    openapi_types.UUID `json:"sort_id"`
+}
+
+type ConfirmArchiveSortResponseObject interface {
+	VisitConfirmArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type ConfirmArchiveSort202Response struct {
+}
+
+func (response ConfirmArchiveSort202Response) VisitConfirmArchiveSortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type ConfirmArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ConfirmArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitConfirmArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopArchiveSortRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	SortId    openapi_types.UUID `json:"sort_id"`
+}
+
+type StopArchiveSortResponseObject interface {
+	VisitStopArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type StopArchiveSort202Response struct {
+}
+
+func (response StopArchiveSort202Response) VisitStopArchiveSortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type StopArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StopArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitStopArchiveSortResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UndoArchiveSortRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	SortId    openapi_types.UUID `json:"sort_id"`
+}
+
+type UndoArchiveSortResponseObject interface {
+	VisitUndoArchiveSortResponse(w http.ResponseWriter) error
+}
+
+type UndoArchiveSort202Response struct {
+}
+
+func (response UndoArchiveSort202Response) VisitUndoArchiveSortResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type UndoArchiveSortdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UndoArchiveSortdefaultApplicationProblemPlusJSONResponse) VisitUndoArchiveSortResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7249,6 +7678,21 @@ type StrictServerInterface interface {
 	// UpdateMailbox Change a mailbox
 	// (PATCH /v1/mailboxes/{mailbox_id})
 	UpdateMailbox(ctx context.Context, request UpdateMailboxRequestObject) (UpdateMailboxResponseObject, error)
+	// LatestArchiveSort Read the latest archive sort
+	// (GET /v1/mailboxes/{mailbox_id}/archive-sorts)
+	LatestArchiveSort(ctx context.Context, request LatestArchiveSortRequestObject) (LatestArchiveSortResponseObject, error)
+	// ScanArchiveSort Scan the archive for service folders
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts)
+	ScanArchiveSort(ctx context.Context, request ScanArchiveSortRequestObject) (ScanArchiveSortResponseObject, error)
+	// ConfirmArchiveSort Confirm the archive preview
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm)
+	ConfirmArchiveSort(ctx context.Context, request ConfirmArchiveSortRequestObject) (ConfirmArchiveSortResponseObject, error)
+	// StopArchiveSort Stop the archive sort
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop)
+	StopArchiveSort(ctx context.Context, request StopArchiveSortRequestObject) (StopArchiveSortResponseObject, error)
+	// UndoArchiveSort Return sorted messages to the archive
+	// (POST /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo)
+	UndoArchiveSort(ctx context.Context, request UndoArchiveSortRequestObject) (UndoArchiveSortResponseObject, error)
 	// ListCleanups The last cleanups
 	// (GET /v1/mailboxes/{mailbox_id}/cleanups)
 	ListCleanups(ctx context.Context, request ListCleanupsRequestObject) (ListCleanupsResponseObject, error)
@@ -7778,6 +8222,139 @@ func (sh *strictHandler) UpdateMailbox(w http.ResponseWriter, r *http.Request, m
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateMailboxResponseObject); ok {
 		if err := validResponse.VisitUpdateMailboxResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LatestArchiveSort operation middleware
+func (sh *strictHandler) LatestArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID) {
+	var request LatestArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LatestArchiveSort(ctx, request.(LatestArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LatestArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LatestArchiveSortResponseObject); ok {
+		if err := validResponse.VisitLatestArchiveSortResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScanArchiveSort operation middleware
+func (sh *strictHandler) ScanArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID) {
+	var request ScanArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScanArchiveSort(ctx, request.(ScanArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScanArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScanArchiveSortResponseObject); ok {
+		if err := validResponse.VisitScanArchiveSortResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmArchiveSort operation middleware
+func (sh *strictHandler) ConfirmArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID) {
+	var request ConfirmArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+	request.SortId = sortId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConfirmArchiveSort(ctx, request.(ConfirmArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmArchiveSortResponseObject); ok {
+		if err := validResponse.VisitConfirmArchiveSortResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StopArchiveSort operation middleware
+func (sh *strictHandler) StopArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID) {
+	var request StopArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+	request.SortId = sortId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StopArchiveSort(ctx, request.(StopArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StopArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StopArchiveSortResponseObject); ok {
+		if err := validResponse.VisitStopArchiveSortResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UndoArchiveSort operation middleware
+func (sh *strictHandler) UndoArchiveSort(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, sortId openapi_types.UUID) {
+	var request UndoArchiveSortRequestObject
+
+	request.MailboxId = mailboxId
+	request.SortId = sortId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UndoArchiveSort(ctx, request.(UndoArchiveSortRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UndoArchiveSort")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UndoArchiveSortResponseObject); ok {
+		if err := validResponse.VisitUndoArchiveSortResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

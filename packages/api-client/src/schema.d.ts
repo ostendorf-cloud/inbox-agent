@@ -201,6 +201,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mailboxes/{mailbox_id}/archive-sorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the latest archive sort
+         * @description Read the latest archive sort for the selected mailbox. Subfolders are never scanned.
+         */
+        get: operations["latestArchiveSort"];
+        put?: never;
+        /**
+         * Scan the archive for service folders
+         * @description Scan the archive for service folders for the selected mailbox. Subfolders are never scanned.
+         */
+        post: operations["scanArchiveSort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm the archive preview
+         * @description Confirm the archive preview for the selected mailbox. Subfolders are never scanned.
+         */
+        post: operations["confirmArchiveSort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop the archive sort
+         * @description Stop the archive sort for the selected mailbox. Subfolders are never scanned.
+         */
+        post: operations["stopArchiveSort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return sorted messages to the archive
+         * @description Return sorted messages to the archive for the selected mailbox. Subfolders are never scanned.
+         */
+        post: operations["undoArchiveSort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mailboxes/{mailbox_id}/services/preview": {
         parameters: {
             query?: never;
@@ -1718,6 +1832,49 @@ export interface components {
              * @example false
              */
             drafts: boolean;
+        };
+        ArchiveDestination: {
+            /** @example Archive/GitHub */
+            folder: string;
+            /** @example true */
+            create: boolean;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            count: number;
+        };
+        ArchiveSort: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @example preview
+             * @enum {string}
+             */
+            state: "scan" | "resolving" | "preview" | "running" | "stopped" | "failed" | "done" | "undo" | "undone";
+            /**
+             * Format: int64
+             * @example 7
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            moved: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            skipped: number;
+            /**
+             * Format: int64
+             * @example 0
+             */
+            returned: number;
+            destinations: components["schemas"]["ArchiveDestination"][];
+            /** @example destination_changed */
+            error_code?: string;
         };
         ServicePreview: {
             /**
@@ -3592,6 +3749,139 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The mailbox is due. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    latestArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Latest sort or an empty list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArchiveSort"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    scanArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The worker will process the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    confirmArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The worker will process the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    stopArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The worker will process the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    undoArchiveSort: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The archive sort. */
+                sort_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The worker will process the request. */
             202: {
                 headers: {
                     [name: string]: unknown;

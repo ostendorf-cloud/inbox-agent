@@ -229,6 +229,7 @@ func TestRowLevelSecurity(t *testing.T) {
 	for _, id := range []person{alice, bob} {
 		seedApproval(t, owner, id)
 		seedServices(t, owner, id)
+		seedSort(t, owner, id)
 	}
 	protected := slices.DeleteFunc(policyTables(t, owner), func(table string) bool { return strings.HasPrefix(table, "ai_") })
 	if len(protected) == 0 {
@@ -411,6 +412,9 @@ func TestMigrationsUpDownUp(t *testing.T) {
 				t.Fatal(err)
 			}
 			choices = column(t, p, settings)
+		}
+		if source.Version == 20261229181546 {
+			seedSort(t, p, ids)
 		}
 		apply(false)
 		if preserved != nil {
@@ -853,4 +857,13 @@ func TestObserveHeadersReplay(t *testing.T) {
 	if got := column(t, owner, "SELECT count(*)::text FROM service_observations o JOIN service_senders s ON o.sender_id=s.id GROUP BY s.service_id"); !slices.Equal(got, []string{"5"}) {
 		t.Fatalf("observations after replay %v", got)
 	}
+}
+
+func seedSort(t *testing.T, p *pgxpool.Pool, ids person) {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	insert(t, p, []statement{
+		{"INSERT INTO archive_sorts(id,user_id,mailbox_id,source_folder) VALUES ($1,$2,$3,'Archive')", []any{id, ids.user, ids.mailbox}},
+		{"INSERT INTO archive_sort_mails(user_id,mailbox_id,sort_id,uid,message_id_hash,was_unread) VALUES ($1,$2,$3,1,sha256('message'),true)", []any{ids.user, ids.mailbox, id}},
+	})
 }

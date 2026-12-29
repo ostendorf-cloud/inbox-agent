@@ -280,6 +280,8 @@ WITH boxes AS (
     UPDATE mailboxes SET lease_expires_at = 'infinity' WHERE user_id = $1
 ), scans AS (
     UPDATE inbox_scans SET lease_expires_at = 'infinity' WHERE user_id = $1 AND state = 'running'
+), sorting AS (
+    UPDATE archive_sorts SET lease_expires_at = 'infinity' WHERE user_id = $1
 ), cleaning AS (
     UPDATE cleanups SET lease_expires_at = 'infinity' WHERE user_id = $1 AND state = 'running'
 ), runs AS (

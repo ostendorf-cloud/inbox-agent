@@ -127,6 +127,41 @@ type Action struct {
 	ServiceRoute       bool
 }
 
+type ArchiveSort struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	MailboxID      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	SourceFolder   string
+	UidValidity    int64
+	LastUid        int64
+	State          string
+	Processed      int32
+	Attempts       int32
+	NextRunAt      time.Time
+	LeaseExpiresAt *time.Time
+	ConfirmedAt    *time.Time
+	FinishedAt     *time.Time
+	ErrorCode      *string
+}
+
+type ArchiveSortMail struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	MailboxID     uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	SortID        *uuid.UUID
+	CleanupID     *uuid.UUID
+	Uid           int64
+	MessageIDHash []byte
+	WasUnread     bool
+	Target        *string
+	CreateFolder  bool
+	State         string
+}
+
 type Cleanup struct {
 	ID             uuid.UUID
 	UserID         uuid.UUID

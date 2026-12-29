@@ -432,6 +432,84 @@ paths:
         "202":
           description: The mailbox is due.
         default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/archive-sorts:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+    get:
+      tags: [mailboxes]
+      operationId: latestArchiveSort
+      summary: Read the latest archive sort
+      description: Read the latest archive sort for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "200":
+          description: Latest sort or an empty list.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 1
+                items: { $ref: "#/components/schemas/ArchiveSort" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [mailboxes]
+      operationId: scanArchiveSort
+      summary: Scan the archive for service folders
+      description: Scan the archive for service folders for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "202":
+          description: The worker will process the request.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: sort_id
+        in: path
+        required: true
+        description: The archive sort.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [mailboxes]
+      operationId: confirmArchiveSort
+      summary: Confirm the archive preview
+      description: Confirm the archive preview for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "202":
+          description: The worker will process the request.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: sort_id
+        in: path
+        required: true
+        description: The archive sort.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [mailboxes]
+      operationId: stopArchiveSort
+      summary: Stop the archive sort
+      description: Stop the archive sort for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "202":
+          description: The worker will process the request.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: sort_id
+        in: path
+        required: true
+        description: The archive sort.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [mailboxes]
+      operationId: undoArchiveSort
+      summary: Return sorted messages to the archive
+      description: Return sorted messages to the archive for the selected mailbox. Subfolders are never scanned.
+      responses:
+        "202":
+          description: The worker will process the request.
+        default: { $ref: "#/components/responses/Problem" }
   /v1/mailboxes/{mailbox_id}/services/preview:
     parameters:
       - $ref: "#/components/parameters/MailboxID"
@@ -1741,6 +1819,27 @@ components:
         archive: { type: boolean, description: The server marks it as the archive., example: true }
         trash: { type: boolean, description: The server marks it as the trash., example: false }
         drafts: { type: boolean, description: The server marks it for drafts., example: false }
+    ArchiveDestination:
+      type: object
+      required: [folder, create, count]
+      properties:
+        folder: { type: string, example: Archive/GitHub }
+        create: { type: boolean, example: true }
+        count: { type: integer, format: int64, example: 5 }
+    ArchiveSort:
+      type: object
+      required: [id, state, total, moved, skipped, returned, destinations]
+      properties:
+        id: { type: string, format: uuid }
+        state: { type: string, enum: [scan, resolving, preview, running, stopped, failed, done, undo, undone], example: preview }
+        total: { type: integer, format: int64, example: 7 }
+        moved: { type: integer, format: int64, example: 5 }
+        skipped: { type: integer, format: int64, example: 2 }
+        returned: { type: integer, format: int64, example: 0 }
+        destinations:
+          type: array
+          items: { $ref: "#/components/schemas/ArchiveDestination" }
+        error_code: { type: string, example: destination_changed }
     ServicePreview:
       type: object
       properties:
