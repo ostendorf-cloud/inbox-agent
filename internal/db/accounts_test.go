@@ -441,7 +441,7 @@ type systemClock struct{}
 
 func (systemClock) Now() time.Time { return time.Now() }
 
-func TestSlowHTTPLeavesConnectionsForOtherUsers(t *testing.T) {
+func TestModelPreparationLeavesConnectionsForOtherUsers(t *testing.T) {
 	t.Parallel()
 	database, owner := previousRelease(t)
 	alice, bob := seed(t, owner, "alice"), seed(t, owner, "bob")

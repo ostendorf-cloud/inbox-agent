@@ -132,26 +132,26 @@ func IsUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
-// Limit slow dials across push and model requests together. Even the smallest
-// default pool (four connections) has room for unrelated transactions.
-var httpSlots = make(chan struct{}, 2)
+// Model preparation can borrow another connection for the budget. Leave
+// room for those queries even with the smallest default pool.
+var modelSlots = make(chan struct{}, 2)
 
-// DispatchHTTP holds the account lock until the request is written. The provider
-// may still be answering when deletion finishes. Only read queries use this tx.
+// DispatchHTTP protects model selection and reservation up to the start of
+// the dial. Only read queries use this transaction.
 func DispatchHTTP(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(context.Context, *sqlcgen.Queries) error) error {
 	select {
-	case httpSlots <- struct{}{}:
+	case modelSlots <- struct{}{}:
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
-		<-httpSlots
+		<-modelSlots
 		return err
 	}
 	release := sync.OnceFunc(func() {
 		_ = tx.Rollback(context.WithoutCancel(ctx))
-		<-httpSlots
+		<-modelSlots
 	})
 	defer release()
 	if err = setUser(ctx, tx, id); err != nil {
@@ -161,6 +161,55 @@ func DispatchHTTP(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func
 	if _, err = q.LockActiveAccount(ctx, id); err != nil {
 		return err
 	}
-	trace := &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { release() }}
-	return fn(httptrace.WithClientTrace(ctx, trace), q)
+	trace := &httptrace.ClientTrace{GetConn: func(string) { release() }}
+	return WriteHTTP(httptrace.WithClientTrace(ctx, trace), pool, id, func(ctx context.Context) error { return fn(ctx, q) })
+}
+
+// WriteHTTP guards each HTTP/1 request on a dedicated connection. GotConn
+// runs synchronously after TLS and before the transport can write headers.
+// Closing the connection on refusal prevents a write even if cancellation
+// races with the transport. Neither dialing nor waiting for a response
+// needs a database connection.
+func WriteHTTP(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, fn func(context.Context) error) error {
+	var mu sync.Mutex
+	var tx pgx.Tx
+	var refused error
+	release := func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if tx != nil {
+			_ = tx.Rollback(context.WithoutCancel(ctx))
+			tx = nil
+		}
+	}
+	defer release()
+	trace := &httptrace.ClientTrace{
+		GetConn: func(string) { release() },
+		GotConn: func(info httptrace.GotConnInfo) {
+			mu.Lock()
+			defer mu.Unlock()
+			if refused == nil {
+				tx, refused = pool.Begin(ctx)
+			}
+			if refused == nil {
+				refused = setUser(ctx, tx, id)
+			}
+			if refused == nil {
+				_, refused = sqlcgen.New(tx).LockActiveAccount(ctx, id)
+			}
+			if refused != nil {
+				_ = info.Conn.Close()
+			}
+		},
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				release()
+			}
+		},
+	}
+	err := fn(httptrace.WithClientTrace(ctx, trace))
+	if refused != nil {
+		return refused
+	}
+	return err
 }

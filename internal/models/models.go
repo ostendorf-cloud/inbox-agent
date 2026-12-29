@@ -224,7 +224,7 @@ func (b budget) Reserve(ctx context.Context, id string, source ai.Source, estima
 	return b.Postgres.Reserve(ctx, id, source, estimate, limits)
 }
 
-// use keeps the account lock through dispatch. Reserve uses the same transaction
+// use prepares the request under the account lock. Reserve uses the same transaction
 // so it cannot wait for another connection or queue behind a pending deletion.
 func (m *Manager) use(ctx context.Context, user uuid.UUID, expected string, fn func(context.Context, session) error) error {
 	return db.DispatchHTTP(ctx, m.pool, user, func(ctx context.Context, q *sqlcgen.Queries) error {

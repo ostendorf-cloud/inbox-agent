@@ -15,6 +15,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -22,7 +23,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/uuid"
@@ -56,6 +59,7 @@ type pushed struct {
 // pushService stands in for the push service of a browser vendor. It decrypts what it gets.
 type pushService struct {
 	t         *testing.T
+	stall     func() error
 	server    *httptest.Server
 	mu        sync.Mutex
 	receivers map[string]receiver
@@ -77,7 +81,13 @@ func (p *pushService) client() *http.Client {
 	roots.AddCert(p.server.Certificate())
 	transport := p.server.Client().Transport.(*http.Transport).Clone()
 	transport.TLSClientConfig.RootCAs = roots
+	transport.DisableKeepAlives = true
 	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		if p.stall != nil {
+			if err := p.stall(); err != nil {
+				return nil, err
+			}
+		}
 		return (&net.Dialer{}).DialContext(ctx, network, p.server.Listener.Addr().String())
 	}
 	return &http.Client{Transport: transport}
@@ -605,4 +615,111 @@ func TestPushIsOff(t *testing.T) {
 	e.deliver("1", "Release", "x")
 	e.sync()
 	e.expect()
+}
+
+func TestSlowPushConnections(t *testing.T) {
+	t.Parallel()
+	e, c := notifying(t)
+	other := e.signIn(grace)
+	other.rule(map[string]any{"subject": "Release", "notify": true})
+	other.connectMailbox()
+	e.drain()
+	for i := range 4 {
+		c.subscribe(fmt.Sprintf("first%d", i))
+		other.subscribe(fmt.Sprintf("second%d", i))
+	}
+	var dials atomic.Int32
+	stalled := make(chan struct{}, 2)
+	release := make(chan struct{})
+	e.push.stall = func() error {
+		if dials.Add(1) <= 2 {
+			stalled <- struct{}{}
+			<-release
+			return errors.New("unreachable")
+		}
+		return nil
+	}
+	e.deliver("1", "Release v2", "x")
+	e.clock.Advance(16 * time.Minute)
+	var jobs sync.WaitGroup
+	defer jobs.Wait()
+	defer close(release)
+	syncNext := func() {
+		if ok, err := e.worker.SyncNext(t.Context()); !ok || err != nil {
+			t.Errorf("sync: %v, %v", ok, err)
+		}
+	}
+	jobs.Go(syncNext)
+	timeout := time.After(5 * time.Second)
+	for range 2 {
+		select {
+		case <-stalled:
+		case <-timeout:
+			t.Fatal("two dials did not start")
+		}
+	}
+	jobs.Go(syncNext)
+	for {
+		e.push.mu.Lock()
+		n := len(e.push.got)
+		e.push.mu.Unlock()
+		if n == 7 {
+			return
+		}
+		select {
+		case <-timeout:
+			t.Fatalf("only %d of seven healthy browsers received a notification", n)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+func TestDeletionDuringPushDial(t *testing.T) {
+	t.Parallel()
+	e, c := notifying(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	e.push.stall = func() error {
+		close(started)
+		<-release
+		return nil
+	}
+	e.deliver("1", "Release v2", "x")
+	e.clock.Advance(16 * time.Minute)
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.worker.SyncNext(t.Context())
+		done <- err
+	}()
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("push did not start")
+	}
+	c.requestDeletion()
+	unblock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	e.expect()
+	if !strings.Contains(e.logs.String(), "a notification was not sent") || strings.Contains(e.logs.String(), endpoint("laptop")) {
+		t.Error("missing or unsafe notification failure log")
+	}
+	var data metricdata.ResourceMetrics
+	if err := e.metrics.Collect(t.Context(), &data); err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range data.ScopeMetrics {
+		for _, metric := range scope.Metrics {
+			if metric.Name == "inbox_agent.notifications" {
+				for _, point := range metric.Data.(metricdata.Sum[int64]).DataPoints {
+					if result, ok := point.Attributes.Value("result"); ok && result.AsString() == "failed" && point.Value == 1 {
+						return
+					}
+				}
+			}
+		}
+	}
+	t.Error("missing notification failure count")
 }

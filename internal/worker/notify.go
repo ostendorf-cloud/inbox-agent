@@ -60,11 +60,11 @@ func (w *Worker) notify(ctx context.Context, user sqlcgen.GetUserRow, mails []pu
 		jobs.Go(func() {
 			var result push.Result
 			var status int
-			if err := db.DispatchHTTP(send, w.Pool, user.ID, func(send context.Context, _ *sqlcgen.Queries) error {
+			if err := db.WriteHTTP(send, w.Pool, user.ID, func(send context.Context) error {
 				result, status = w.Push.Send(send, push.Subscription{Endpoint: b.Endpoint, P256dh: b.P256dh, Auth: b.Auth}, payload)
 				return nil
 			}); err != nil {
-				return
+				result, status = push.Failed, 0
 			}
 			w.Metrics.Notification(ctx, string(result))
 			switch result {
