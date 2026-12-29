@@ -100,7 +100,15 @@ func content(t *testing.T, p *pgxpool.Pool) []string {
 		case "goose_db_version", "ai_go_version", "web_sessions", "login_attempts":
 			continue
 		}
-		for _, row := range column(t, p, "SELECT to_jsonb(x)::text FROM "+table+" x ORDER BY 1") {
+		// Supply upgrade defaults for the previous release. Actual values win.
+		defaults := "{}"
+		switch table {
+		case "mailboxes":
+			defaults = `{"sort_by_service":false,"service_minimum":5,"people_folder":null}`
+		case "actions":
+			defaults = `{"create_folder":false,"service_route":false}`
+		}
+		for _, row := range column(t, p, "SELECT ($1::jsonb || to_jsonb(x))::text FROM "+table+" x ORDER BY 1", defaults) {
 			out = append(out, table+" "+row)
 		}
 	}
