@@ -21,8 +21,8 @@ COPY packages/theme ./packages/theme
 COPY apps/app ./apps/app
 COPY packages/api-client ./packages/api-client
 # The app is built once. The base path is a placeholder of static-server, which writes the real
-# path into the pages when the container starts (STATIC_SERVER_PUBLIC_URL). The address of the API
-# is not part of the build: static-server writes /config.json from its settings.
+# path into the pages when the container starts (STATIC_SERVER_PUBLIC_URL). The app calls the API
+# on the same origin.
 # The file build/app/build.env holds the placeholder, and the task build:web reads the same file.
 COPY build/app/build.env /tmp/build.env
 # Only publishing sets the footer version. Local builds keep the empty default.
@@ -45,7 +45,6 @@ LABEL org.opencontainers.image.title="Inbox Agent web app" \
 COPY --from=site /src/apps/app/.output/public /public
 COPY build/app/static-server.yaml /static-server.yaml
 
-# Set STATIC_SERVER_VAR_API_URL when you start the container. The server refuses to start without
-# it. Set STATIC_SERVER_PUBLIC_URL to serve the app below a path.
+# Set STATIC_SERVER_PUBLIC_URL to serve the app below a path.
 # Fail the build when the manifest or a file is wrong, or when the site ships a source map.
 RUN ["/static-server", "check", "--deny-source-maps"]

@@ -29,18 +29,23 @@ tests:
         template: templates/deployment-api.yaml
 
   - it: creates no ingress and no route by default
-    templates: [templates/ingress-api.yaml, templates/ingress-app.yaml, templates/httproute-api.yaml, templates/httproute-app.yaml]
+    templates: [templates/ingress-app.yaml, templates/httproute-app.yaml]
     asserts:
       - hasDocuments: { count: 0 }
 
   - it: creates an ingress for the host
-    templates: [templates/ingress-api.yaml]
-    set: { api.ingressEnabled: true, api.ingressHost: api.example.com, api.ingressTlsSecret: api-tls, api.ingressClassName: nginx }
+    templates: [templates/ingress-app.yaml]
+    set: { app.ingressEnabled: true, app.ingressHost: app.example.com, app.ingressTlsSecret: app-tls, app.ingressClassName: nginx }
     asserts:
       - equal: { path: spec.ingressClassName, value: nginx }
-      - equal: { path: 'spec.rules[0].host', value: api.example.com }
+      - equal: { path: 'spec.rules[0].host', value: app.example.com }
+      - equal: { path: 'spec.rules[0].http.paths[0].path', value: /v1 }
       - equal: { path: 'spec.rules[0].http.paths[0].backend.service.name', value: inbox-agent-api }
-      - equal: { path: 'spec.tls[0].secretName', value: api-tls }
+      - equal: { path: 'spec.rules[0].http.paths[1].path', value: /auth }
+      - equal: { path: 'spec.rules[0].http.paths[1].backend.service.name', value: inbox-agent-api }
+      - equal: { path: 'spec.rules[0].http.paths[2].path', value: / }
+      - equal: { path: 'spec.rules[0].http.paths[2].backend.service.name', value: inbox-agent-app }
+      - equal: { path: 'spec.tls[0].secretName', value: app-tls }
 
   - it: fails an ingress without a host
     templates: [templates/ingress-app.yaml]
@@ -54,7 +59,10 @@ tests:
     asserts:
       - equal: { path: spec.hostnames, value: [app.example.com] }
       - equal: { path: spec.parentRefs, value: [{ name: gateway }] }
-      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: inbox-agent-app, port: 8080 } }
+      - equal: { path: 'spec.rules[0].matches[0].path.value', value: /v1 }
+      - equal: { path: 'spec.rules[0].matches[1].path.value', value: /auth }
+      - equal: { path: 'spec.rules[0].backendRefs[0]', value: { name: inbox-agent-api, port: 8080 } }
+      - equal: { path: 'spec.rules[1].backendRefs[0]', value: { name: inbox-agent-app, port: 8080 } }
 
   - it: runs the health check of the image against the Service as a helm test
     templates: [templates/tests/test-health.yaml]
@@ -67,6 +75,7 @@ tests:
     templates: [templates/NOTES.txt]
     asserts:
       - matchRegexRaw: { pattern: "helm test inbox-agent" }
+      - matchRegexRaw: { pattern: "https://app.example.com/auth/v1/oidc/openid/callback" }
 
   - it: puts the additional labels and annotations on every resource, not on selectors
     templates: [templates/deployment-api.yaml, templates/service-api.yaml, templates/serviceaccount-api.yaml, templates/tests/test-health.yaml]
@@ -83,11 +92,11 @@ tests:
     asserts:
       - failedTemplate: {}
 
-  - it: fails the api route without parent references
-    templates: [templates/httproute-api.yaml]
-    set: { api.httpRouteEnabled: true, api.ingressHost: api.example.com }
+  - it: fails the route without parent references
+    templates: [templates/httproute-app.yaml]
+    set: { app.httpRouteEnabled: true, app.ingressHost: app.example.com }
     asserts:
-      - failedTemplate: { errorMessage: "set api.httpRouteParentRefs" }
+      - failedTemplate: { errorMessage: "set app.httpRouteParentRefs" }
 
   - it: fails the app route without parent references
     templates: [templates/httproute-app.yaml]

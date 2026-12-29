@@ -125,32 +125,32 @@ export function toApiError(status: number, body: unknown): ApiError {
   return new ApiError(status, `Request failed with status ${status}`, null)
 }
 
-function trimSlashes(value: string): string {
-  let end = value.length
-  while (end > 0 && value[end - 1] === '/') end -= 1
-  return value.slice(0, end)
-}
-
 export interface ClientOptions {
   /** Replaces the global `fetch`, for tests. */
   fetch?: typeof fetch
   /** Called for an answer that says the session is missing. */
   onUnauthenticated?: () => void
+  /** The cookie with the token that every changing request sends back in a header. */
+  csrfCookie?: string
 }
 
 /**
- * Builds the API client. `apiUrl` is the origin of the API from the runtime settings, empty for
- * the origin of the page. The paths of the contract start with `/v1`. Requests carry the session
- * cookie, also when the API has another origin. The client throws an `ApiError` for every answer
- * that is not successful.
+ * Builds the API client. The API has the origin of the page, and the paths of the contract start
+ * with `/v1`. The client throws an `ApiError` for every answer that is not successful.
  */
-export function createApiClient(apiUrl: string, options: ClientOptions = {}) {
+export function createApiClient(options: ClientOptions = {}) {
   const client = createClient<paths>({
-    baseUrl: trimSlashes(apiUrl),
-    credentials: 'include',
+    baseUrl: globalThis.location?.origin ?? '',
+    credentials: 'same-origin',
     ...(options.fetch ? { fetch: options.fetch } : {}),
   })
   const throwOnProblem: Middleware = {
+    onRequest({ request }) {
+      if (request.method === 'GET' || !options.csrfCookie) return
+      const prefix = `${options.csrfCookie}=`
+      const pair = document.cookie.split('; ').find((part) => part.startsWith(prefix))
+      if (pair) request.headers.set('X-CSRF-Token', pair.slice(prefix.length))
+    },
     async onResponse({ response }) {
       if (response.ok) return undefined
       if (response.status === 401) options.onUnauthenticated?.()

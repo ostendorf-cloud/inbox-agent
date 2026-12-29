@@ -25,7 +25,7 @@ func (c *browser) stream(ctx context.Context, url string) <-chan string {
 	if err != nil {
 		c.e.t.Fatal(err)
 	}
-	r.Host = "api.example.com"
+	r.Host = "app.example.com"
 	for _, cookie := range c.cookies {
 		r.AddCookie(cookie)
 	}
@@ -106,7 +106,7 @@ func TestEventStream(t *testing.T) {
 	}
 
 	// The first person leaves the allow list: the stream ends, the other one stays.
-	if _, err := e.admin.Exec(ctx, "UPDATE users SET email = 'gone@example.com' WHERE id = $1", a); err != nil {
+	if _, err := e.admin.Exec(ctx, "UPDATE accounts_go.accounts SET email = 'gone@example.com', email_key = 'gone@example.com' WHERE id = $1", a); err != nil {
 		t.Fatal(err)
 	}
 	select {

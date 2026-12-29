@@ -1,5 +1,8 @@
 {
-  "version": { "local": "Local build", "release": "Release notes for @:app.name v{value}" },
+  "version": {
+    "local": "Local build",
+    "release": "Release notes for @:app.name v{value}"
+  },
   "app": {
     "name": "Inbox Agent"
   },
@@ -39,13 +42,10 @@
   },
   "signIn": {
     "title": "Sign in",
-    "text": "You sign in with your account at the provider of this installation. Only addresses that the operator allows get in.",
-    "button": "Sign in",
-    "error": {
-      "notAllowed": "This e-mail address is not allowed here, or the provider has not verified it. Ask the operator to add it, then sign in again.",
-      "failed": "The sign-in did not finish. Start it again.",
-      "unavailable": "The sign-in provider does not answer. Try again in a few minutes."
-    }
+    "text": "The first sign-in goes through the provider of this installation and creates your account. Only addresses that the operator allows get in. After that you can add a password or a passkey under Settings.",
+    "returnTitle": "Finishing the sign-in",
+    "returnText": "You are back from the provider. Finish the open step here.",
+    "toSignIn": "To the sign-in"
   },
   "dialog": {
     "cancel": "Cancel",
@@ -371,11 +371,9 @@
   },
   "settings": {
     "account": {
-      "title": "Account",
-      "text": "Your name and address come from the sign-in provider.",
-      "name": "Name",
-      "email": "E-mail",
-      "none": "Not set"
+      "dataTitle": "Your data",
+      "dataText": "Download what the account holds as a file: name, picture, address, language, time zone, linked providers, passkeys and the names of your API keys. Mailboxes and mail are not in it.",
+      "download": "Download account data"
     },
     "timeZone": {
       "title": "Time zone",
@@ -415,12 +413,6 @@
         "text": "That browser gets no notification any more. To get them again, switch them on in that browser.",
         "done": "The browser is removed."
       }
-    },
-    "delete": {
-      "title": "Delete account",
-      "text": "@:app.name deletes your account, your mailboxes, your rules, the stored messages, the browsers that get notifications and every session. The mail at your provider stays as it is.",
-      "action": "Delete account",
-      "confirmTitle": "Delete your account for good?"
     }
   },
   "errors": {
@@ -428,11 +420,11 @@
     "toStart": "To today",
     "settings": {
       "title": "The settings are missing",
-      "text": "The app could not read config.json or its api_url. Set STATIC_SERVER_VAR_API_URL when you start the container, then reload the page."
+      "text": "The app could not read config.json. Reload the page."
     },
     "unreachable": {
       "title": "The API does not answer",
-      "text": "Check that the API runs and that api_url in config.json points to it, then try again."
+      "text": "Check that the API runs and that the reverse proxy sends /v1 and /auth to it, then try again."
     },
     "page": {
       "title": "This page does not exist",
@@ -753,6 +745,92 @@
       "inconclusive": "The test was inconclusive. Check your settings.",
       "failed": "Check your settings and try again.",
       "updated": "Model settings updated."
+    }
+  },
+  "accounts": {
+    "login": "Sign in",
+    "signup": "Create account",
+    "resetRequest": "Request password reset",
+    "reset": "Reset password",
+    "confirmEmail": "Confirm email",
+    "sendMail": "Send confirmation email",
+    "passkey": "Use passkey",
+    "provider": "Sign in with",
+    "logout": "Sign out",
+    "complete": "Finish sign-in",
+    "confirmTotp": "Confirm authenticator",
+    "revoke": "Revoke key",
+    "register_passkey": "Add passkey",
+    "remove_passkey": "Remove passkey",
+    "link_oidc": "Link provider",
+    "unlink_oidc": "Unlink provider",
+    "change_password": "Change password",
+    "setup_totp": "Set up authenticator",
+    "disable_totp": "Disable authenticator",
+    "regenerate_codes": "Replace recovery codes",
+    "create_api_key": "Create API key",
+    "deletion": "Delete account",
+    "email": "Email",
+    "password": "Password",
+    "newPassword": "New password (at least 10 characters)",
+    "currentPassword": "Current password",
+    "name": "Key name",
+    "scope": "Scope: read or write",
+    "otp": "Authenticator code",
+    "recovery": "Recovery code",
+    "retry": "Try again",
+    "pending": "Please wait…",
+    "success": "Done.",
+    "accepted": "Your account is locked. Its data is being deleted.",
+    "cancel": "Cancel",
+    "dismiss": "Close",
+    "error": "The request failed. Try again in a moment.",
+    "invalidInput": "Fill in every field. A password needs 10 to 200 characters, a code 6 digits.",
+    "unsupported": "This method is unavailable in your browser.",
+    "canceled": "The request was canceled, or the address is not allowed here. Ask the operator to add it, then try again.",
+    "profile": "Profile",
+    "editor": {
+      "name": "Display name",
+      "hint": "Use 1 to 100 characters. Outer spaces are trimmed.",
+      "saveName": "Save name",
+      "clear": "Clear name",
+      "picture": "Choose picture",
+      "replace": "Replace picture",
+      "remove": "Remove picture",
+      "savePicture": "Save picture",
+      "preview": "Picture preview",
+      "horizontal": "Horizontal position",
+      "vertical": "Vertical position",
+      "zoom": "Zoom",
+      "invalidName": "Enter 1 to 100 characters without control characters.",
+      "invalidPicture": "Choose a JPEG, PNG or static WebP image. JPEG files can have up to 32 scans.",
+      "large": "Choose a file up to 5 MiB, 8192 pixels per side and 16 million pixels in total."
+    },
+    "account": "Account",
+    "security": "Security",
+    "apiKeys": "API keys",
+    "warning": "@:app.name deletes your account, your mailboxes, your rules, the stored messages, the browsers that get notifications, your API keys and every session. The mail at your provider stays as it is.",
+    "language": "Account language",
+    "secret": "Save this key now. You cannot see it again.",
+    "codes": "Save these recovery codes now.",
+    "setup": "Add this address to your authenticator app, or enter the value after secret= by hand.",
+    "remaining": "Unused recovery codes",
+    "recent": "Recent sign-in",
+    "verify": "Verify your identity",
+    "unknownProvider": "Unavailable provider",
+    "secondFactor": "Enter the code of your authenticator app or a recovery code.",
+    "emptyKeys": "An API key lets a program read your mail summaries. You have none yet.",
+    "emptyPasskeys": "A passkey signs you in with your device. You have none yet.",
+    "signedOut": "Signed out",
+    "problems": {
+      "oidc_stale": "This request expired. Start again.",
+      "oidc_failed": "The provider could not sign you in. Try again in a few minutes.",
+      "unauthorized": "That did not match. Check it and try again.",
+      "fresh_authentication_required": "Verify your identity again.",
+      "invalid": "Check your entries and try again. An API key has the scope read or write.",
+      "forbidden": "The server refused this. Reload the page and try again.",
+      "conflict": "This would leave you without a way to sign in, or it was already changed. Reload the page.",
+      "limited": "Too many tries. Wait a minute and try again."
     }
   }
 }

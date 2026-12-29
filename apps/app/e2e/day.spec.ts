@@ -483,3 +483,21 @@ test('Done counts the whole list and canceling folder creation leaves mail alone
     done: [{ folder: 'Travel', override: true, remember: true }],
   })
 })
+
+for (const resume of ['tab', 'stream']) {
+  test(`a different account replaces the open day on ${resume} resume`, async ({ page, request }) => {
+    const connected = page.waitForResponse('**/v1/events')
+    await page.goto('/en-US')
+    await connected
+    await expect(page.getByRole('button', { name: 'Alex Example' })).toBeVisible()
+    const previous = page.getByRole('heading', { name: /^Needs you\s*2$/ })
+    await expect(previous).toBeVisible()
+
+    await request.post(`${apiOrigin}/__mock/switch-account`)
+    if (resume === 'stream') await request.post(`${apiOrigin}/__mock/disconnect`)
+    else await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+
+    await expect(page.getByRole('button', { name: 'Sam Example' })).toBeVisible({ timeout: 15_000 })
+    await expect(previous).toHaveCount(0)
+  })
+}

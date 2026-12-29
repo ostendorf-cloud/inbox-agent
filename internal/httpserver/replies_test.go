@@ -341,10 +341,13 @@ func TestSlowProposalOutlivesTheTimeouts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r.Host = "api.example.com"
+		r.Host = "app.example.com"
 		r.Header.Set("Origin", appURL)
 		r.Header.Set("Content-Type", "application/json")
-		r.AddCookie(c.cookies[0])
+		r.Header.Set("X-CSRF-Token", c.cookie("_csrf"))
+		for _, cookie := range c.cookies {
+			r.AddCookie(cookie)
+		}
 		// A new connection for each request: the client would repeat a GET that lost a kept one.
 		resp, err := client.Do(r)
 		if err != nil {

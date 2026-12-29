@@ -12,6 +12,7 @@ Inbox Agent reads your mailboxes by IMAP and shows each day sorted: what needs y
 - [Clean up a mailbox](/guides/clean-up-a-mailbox) that is full of old mail and newsletters.
 - [Sort mail with rules](/guides/sort-mail-with-rules). A rule proposes, or acts by itself after you switch it on, and Inbox Agent suggests rules from your decisions.
 - [Get notified about a mail](/guides/get-notified-about-a-mail) by web push, when a rule chooses it.
+- [Manage your account](/guides/manage-your-account): name, picture, password, passkeys, API keys, download and deletion.
 - [How a day is made](/concepts/how-a-day-is-made) and [what is stored](/concepts/what-is-stored).
 - [Settings](/reference/settings), [commands](/reference/commands) and [operations](/operations/database-roles).
 - [API reference](/api).

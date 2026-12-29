@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"log"
 	"net/http"
 	"os"
@@ -37,7 +38,7 @@ func main() {
 		BrowserURL:   env("STUB_BROWSER_URL", ""),
 		ClientID:     env("STUB_CLIENT_ID", "inbox-agent-local"),
 		ClientSecret: env("STUB_CLIENT_SECRET", "inbox-agent-local-secret"),
-		RedirectURLs: strings.Split(env("STUB_REDIRECT_URLS", "http://localhost:8080/v1/auth/callback"), ","),
+		RedirectURLs: strings.Split(env("STUB_REDIRECT_URLS", "http://localhost:3000/auth/v1/oidc/openid/callback"), ","),
 		Claims: map[string]any{
 			"sub": "local-user", "email": env("STUB_EMAIL", "user@example.com"),
 			"email_verified": true, "name": env("STUB_NAME", "Local User"),
@@ -50,6 +51,25 @@ func main() {
 	defer stop()
 	server := &http.Server{Addr: addr, Handler: stub.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	context.AfterFunc(ctx, func() { _ = server.Close() })
+	// The browser comes over HTTPS, which the web app asks of every provider.
+	if secure := env("STUB_TLS_LISTEN_ADDR", ""); secure != "" {
+		certificate, err := oidcstub.Certificate()
+		if err != nil {
+			stop()
+			log.Fatal(err) //nolint:gocritic // stop has run.
+		}
+		browser := &http.Server{
+			Addr: secure, Handler: stub.Handler(), ReadHeaderTimeout: 5 * time.Second,
+			TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}},
+		}
+		context.AfterFunc(ctx, func() { _ = browser.Close() })
+		go func() {
+			if err := browser.ListenAndServeTLS("", ""); err != nil && ctx.Err() == nil {
+				log.Print(err)
+				stop()
+			}
+		}()
+	}
 	if err := server.ListenAndServe(); err != nil && ctx.Err() == nil {
 		stop()
 		log.Fatal(err) //nolint:gocritic // stop has run.

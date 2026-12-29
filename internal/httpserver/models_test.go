@@ -166,7 +166,7 @@ func TestQueuedSelection(t *testing.T) {
 	if probe.Diagnostic == nil || *probe.Diagnostic == "success" {
 		t.Fatal("private provider accepted")
 	}
-	c.call("DELETE", "/v1/me", nil, 204, nil)
+	c.deleteAccount()
 	if e.count("SELECT count(*) FROM ai_models") != 0 || e.count("SELECT count(*) FROM model_approvals") != 0 {
 		t.Fatal("model survived deletion")
 	}
@@ -202,7 +202,7 @@ func TestAccountDuringProbe(t *testing.T) {
 	}
 	c.call("GET", "/v1/me", nil, 200, nil)
 	c.call("GET", path, nil, 200, nil)
-	c.call("DELETE", "/v1/me", nil, 204, nil)
+	c.deleteAccount()
 	close(release)
 	if code := <-done; code != 200 {
 		t.Errorf("probe returned %d", code)

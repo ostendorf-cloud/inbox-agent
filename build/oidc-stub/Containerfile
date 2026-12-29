@@ -17,5 +17,5 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM scratch
 COPY --from=build /out/oidc-stub /oidc-stub
 USER 65532:65532
-EXPOSE 8090
+EXPOSE 8090 8490
 ENTRYPOINT ["/oidc-stub"]

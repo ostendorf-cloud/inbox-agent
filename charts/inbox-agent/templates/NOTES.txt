@@ -6,8 +6,8 @@ Wait for the API:
 Check the Service from inside the cluster:
   helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
 
-The API is configured for {{ include "inbox-agent.publicUrl" . }}, the web app for {{ include "inbox-agent.appUrl" . }}.
-The redirect URI of the sign-in at your OpenID Connect provider is {{ include "inbox-agent.publicUrl" . }}/v1/auth/callback
+The web app and the API are configured for {{ include "inbox-agent.appUrl" . }}.
+The redirect URI of the sign-in at your OpenID Connect provider is {{ include "inbox-agent.appUrl" . }}/auth/v1/oidc/openid/callback
 {{- if .Values.landing.enabled }}
 
 The landing page is configured for {{ include "inbox-agent.landingUrl" . }}.
@@ -19,7 +19,7 @@ Its imprint and privacy pages show no text until operator.name, operator.street,
 
 The documentation site is configured for {{ include "inbox-agent.docsUrl" . }}.
 {{- end }}
-{{- if not (or .Values.api.ingressEnabled .Values.api.httpRouteEnabled) }}
+{{- if not (and .Values.app.enabled (or .Values.app.ingressEnabled .Values.app.httpRouteEnabled)) }}
 
-The chart created no Ingress and no HTTPRoute for the API. Route a host to the Service {{ include "inbox-agent.componentName" (dict "root" . "component" "api") }} yourself.
+The chart created no Ingress and no HTTPRoute for the app. Route the paths /v1 and /auth of its address to the Service {{ include "inbox-agent.componentName" (dict "root" . "component" "api") }}{{ if .Values.app.enabled }} and all other paths to the Service {{ include "inbox-agent.componentName" (dict "root" . "component" "app") }}{{ end }}.
 {{- end }}

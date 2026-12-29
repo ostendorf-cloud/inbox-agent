@@ -20,8 +20,37 @@ import (
 var publicRoutes = []string{
 	"GET /healthz",
 	"GET /readyz",
-	"GET /v1/auth/login",
-	"GET /v1/auth/callback",
+}
+
+// browserRoutes refuse an API key: they hold a credential or need a click of the person. The other
+// routes need the scope read, or write when they change something. api/openapi.yaml says the same.
+var browserRoutes = []string{
+	"PATCH /v1/me",
+	"GET /v1/me/export",
+	"PUT /v1/me/model",
+	"DELETE /v1/me/model",
+	"POST /v1/me/model/test",
+	"PUT /v1/me/model/approval",
+	"DELETE /v1/me/model/approval",
+	"POST /v1/mailboxes",
+	"PATCH /v1/mailboxes/{mailbox_id}",
+	"DELETE /v1/mailboxes/{mailbox_id}",
+	"GET /v1/push-subscriptions",
+	"POST /v1/push-subscriptions",
+	"DELETE /v1/push-subscriptions/{subscription_id}",
+	"POST /v1/messages/{message_id}/drafts",
+	"POST /v1/cleanups/{cleanup_id}/confirm",
+	"POST /v1/mailboxes/{mailbox_id}/folders",
+	"POST /v1/messages/{message_id}/actions",
+	"POST /v1/actions",
+	"POST /v1/actions/confirm",
+	"POST /v1/actions/undo",
+	"PUT /v1/rules/{rule_id}",
+	"POST /v1/rules/{rule_id}/continue",
+	"POST /v1/rule-runs/{run_id}/undo",
+	"POST /v1/rules",
+	"POST /v1/rules/{rule_id}/switch-on",
+	"POST /v1/rule-runs/{run_id}/confirm",
 }
 
 // guardedMux registers every route behind the check of who calls.
@@ -57,8 +86,8 @@ func patient(next http.HandlerFunc) http.HandlerFunc {
 
 type userKey struct{}
 
-func userFrom(ctx context.Context) auth.User {
-	u, _ := ctx.Value(userKey{}).(auth.User)
+func userFrom(ctx context.Context) auth.Person {
+	u, _ := ctx.Value(userKey{}).(auth.Person)
 	return u
 }
 
@@ -68,35 +97,58 @@ func writing(method string) bool {
 
 func (s *server) clientKey(r *http.Request) string { return auth.ClientKey(r, s.TrustedProxyHeader) }
 
+// identify finds who a request acts for. An Authorization header decides alone, so that a wrong key
+// never falls back to the session of a browser.
+func (s *server) identify(r *http.Request, need auth.Scope) (auth.Person, error) {
+	header := r.Header.Values("Authorization")
+	if len(header) == 0 {
+		return s.Auth.Session(r, writing(r.Method))
+	}
+	scheme, key, _ := strings.Cut(header[0], " ")
+	if len(header) != 1 || !strings.EqualFold(scheme, "Bearer") {
+		return auth.Person{}, auth.ErrUnauthenticated
+	}
+	return s.Auth.Key(r.Context(), key, need)
+}
+
 // guard lets a request reach its route when the caller may call it. Whether an object belongs to
 // the person is checked by every route: each reads and writes in a transaction of that person.
 func (s *server) guard(pattern string, next http.HandlerFunc) http.HandlerFunc {
 	if slices.Contains(publicRoutes, pattern) {
 		return next
 	}
+	browser := slices.Contains(browserRoutes, pattern)
 	return func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" && origin != s.AppURL {
 			writeForbidden(w, "This origin is not allowed.")
 			return
 		}
-		cookie, err := r.Cookie(s.Auth.SessionCookieName())
-		if err != nil {
+		need := auth.Read
+		if writing(r.Method) {
+			need = auth.Write
+		}
+		user, err := s.identify(r, need)
+		keyed := r.Header.Get("Authorization") != ""
+		switch {
+		case errors.Is(err, auth.ErrUnauthenticated):
 			writeUnauthenticated(w)
 			return
-		}
-		user, err := s.Auth.Authenticate(r.Context(), cookie.Value)
-		if errors.Is(err, auth.ErrUnauthenticated) {
-			writeUnauthenticated(w)
+		case errors.Is(err, auth.ErrScope):
+			writeForbidden(w, "The API key has the scope read only.")
 			return
-		}
-		if err != nil {
-			writeInternal(w, r, "checking the session failed", err)
+		case keyed && browser && err == nil:
+			writeForbidden(w, "This needs a session of the web app.")
 			return
-		}
 		// A browser names the origin of every writing request, so one without it is not the app.
-		if writing(r.Method) && origin == "" {
+		case !keyed && writing(r.Method) && origin == "":
 			writeForbidden(w, "The Origin header is missing.")
+			return
+		case errors.Is(err, auth.ErrCSRF):
+			writeForbidden(w, "The X-CSRF-Token header is missing or wrong.")
+			return
+		case err != nil:
+			writeInternal(w, r, "checking who calls failed", err)
 			return
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), userKey{}, user)))
@@ -110,12 +162,11 @@ func writeRateLimited(w http.ResponseWriter, retry time.Duration) {
 
 // limits are the rate limits of the process.
 type limits struct {
-	signIn, connect, reply, probe, retrySummary *auth.Limiter
+	connect, reply, probe, retrySummary *auth.Limiter
 }
 
 func newLimits(now func() time.Time) limits {
 	return limits{
-		signIn:       auth.NewLimiter(20, time.Minute, now),
 		connect:      auth.NewLimiter(5, 10*time.Minute, now),
 		reply:        auth.NewLimiter(10, 10*time.Minute, now),
 		probe:        auth.NewLimiter(10, 10*time.Minute, now),
@@ -161,28 +212,4 @@ func hostAllowed(allowed []string, host string) bool {
 	return slices.ContainsFunc(allowed, func(a string) bool {
 		return strings.EqualFold(a, host) || strings.EqualFold(a, name)
 	})
-}
-
-// corsMiddleware lets the web app, which has an origin of its own, call the API with the session.
-func corsMiddleware(origin string) Middleware {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if origin == "" || r.Header.Get("Origin") != origin {
-				next.ServeHTTP(w, r)
-				return
-			}
-			h := w.Header()
-			h.Add("Vary", "Origin")
-			h.Set("Access-Control-Allow-Origin", origin)
-			h.Set("Access-Control-Allow-Credentials", "true")
-			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
-				h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
-				h.Set("Access-Control-Allow-Headers", "Content-Type")
-				h.Set("Access-Control-Max-Age", "600")
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
 }

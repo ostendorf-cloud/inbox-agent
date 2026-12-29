@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { draftsFolderNames, folderNames } from '../app/utils/folders'
 import { checkMailbox, checkSenderAddress, mailboxRequest } from '../app/utils/mailbox-form'
-import { guardTarget } from '../app/utils/session-guard'
+import { guardTarget, returnPath } from '../app/utils/session-guard'
 
 const form = {
   name: ' Work ',
@@ -58,9 +58,29 @@ describe('folderNames', () => {
 })
 
 describe('guardTarget', () => {
-  it('sends a person without a session to the sign-in page and back with one', () => {
-    expect(guardTarget('/de-DE/days/2026-12-25', 'de-DE', false)).toBe('/de-DE/sign-in')
+  it('sends a person without a session to the sign-in and back to the wanted page', () => {
+    expect(guardTarget('/de-DE/days/2026-12-25', 'de-DE', false)).toEqual({
+      path: '/de-DE/sign-in',
+      query: { return_to: '/de-DE/days/2026-12-25' },
+    })
+    expect(guardTarget('/de-DE', 'de-DE', false)).toEqual({ path: '/de-DE/sign-in' })
     expect(guardTarget('/de-DE/sign-in', 'de-DE', false)).toBeNull()
-    expect(guardTarget('/de-DE/sign-in', 'de-DE', true)).toBe('/de-DE')
+    expect(guardTarget('/de-DE/sign-in', 'de-DE', true)).toEqual({ path: '/de-DE' })
+    expect(guardTarget('/de-DE/sign-in', 'de-DE', true, '/en-US/rules')).toEqual({ path: '/de-DE/rules' })
+    expect(guardTarget('/de-DE/rules', 'de-DE', true)).toBeNull()
+  })
+
+  it.each([
+    'https://evil.example',
+    '//evil.example',
+    '/en-US//evil.example',
+    '/en-US/\\evil.example',
+    '/en-US/%2e%2e',
+    '/en-US/sign-in',
+    '/account/return',
+    ['/en-US/rules'],
+    undefined,
+  ])('does not return to %j', (wanted) => {
+    expect(returnPath(wanted, 'en-US')).toBe('/en-US')
   })
 })

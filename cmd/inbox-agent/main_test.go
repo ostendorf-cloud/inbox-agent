@@ -130,7 +130,7 @@ func serveAndStop(t *testing.T, extra map[string]string) string {
 	database := dbtest.New(t)
 	env := map[string]string{
 		"INBOX_AGENT_LISTEN_ADDR": api, "INBOX_AGENT_METRICS_ADDR": metrics, "INBOX_AGENT_SHUTDOWN_TIMEOUT": "5s",
-		"INBOX_AGENT_DATABASE_URL": database.App, "INBOX_AGENT_MIGRATE_DATABASE_URL": database.Owner, "INBOX_AGENT_PUBLIC_URL": "http://" + api, "INBOX_AGENT_APP_URL": "http://127.0.0.1:3000",
+		"INBOX_AGENT_DATABASE_URL": database.App, "INBOX_AGENT_MIGRATE_DATABASE_URL": database.Owner, "INBOX_AGENT_ALLOWED_HOSTS": "127.0.0.1", "INBOX_AGENT_APP_URL": "http://127.0.0.1:3000",
 		"INBOX_AGENT_OIDC_ISSUER": "http://127.0.0.1:1", "INBOX_AGENT_OIDC_CLIENT_ID": "client", "INBOX_AGENT_OIDC_CLIENT_SECRET": "secret",
 		"INBOX_AGENT_ALLOWED_EMAILS": "ada@example.com", "INBOX_AGENT_SECRETS_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(make([]byte, 32)),
 	}

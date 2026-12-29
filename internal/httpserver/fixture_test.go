@@ -9,10 +9,11 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -45,7 +46,6 @@ import (
 func TestMain(m *testing.M) { os.Exit(dbtest.Run(m)) }
 
 const (
-	apiURL   = "https://api.example.com"
 	appURL   = "https://app.example.com"
 	ada      = "ada@example.com"
 	grace    = "grace@example.com"
@@ -190,6 +190,7 @@ type env struct {
 	model   *fakeModel
 	oidc    *oidcstub.Stub
 	worker  *worker.Worker
+	auth    *auth.Service
 	handler http.Handler
 	app     *pgxpool.Pool
 	admin   *pgxpool.Pool
@@ -200,12 +201,13 @@ type env struct {
 }
 
 type options struct {
-	policy  *config.AI
-	daily   int
-	allowed []string
-	mail    mailstub.Options
-	noModel bool
-	noPush  bool
+	limitAccounts func(string) bool
+	policy        *config.AI
+	daily         int
+	allowed       []string
+	mail          mailstub.Options
+	noModel       bool
+	noPush        bool
 	// limit is the most mails a rule changes by itself per look.
 	limit       int
 	imapTimeout time.Duration
@@ -247,7 +249,7 @@ func newEnv(t *testing.T, o options) *env {
 	roots := x509.NewCertPool()
 	roots.AppendCertsFromPEM(mail.CA)
 
-	stub, err := oidcstub.New(oidcstub.Options{ClientID: "inbox-agent", ClientSecret: "browser-secret", RedirectURLs: []string{apiURL + auth.CallbackPath}})
+	stub, err := oidcstub.New(oidcstub.Options{ClientID: "inbox-agent", ClientSecret: "browser-secret", RedirectURLs: []string{appURL + auth.CallbackPath}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,10 +283,13 @@ func newEnv(t *testing.T, o options) *env {
 		},
 	}
 	e.bus = events.NewBus(e.app, logger)
-	signIn := auth.New(auth.Options{
-		Pool: e.app, Issuer: issuer.URL, ClientID: "inbox-agent", ClientSecret: "browser-secret",
-		AllowedEmails: o.allowed, PublicURL: apiURL, SessionTTL: 10000 * time.Hour, Now: e.clock.Now,
+	e.auth, err = auth.New(auth.Options{
+		Pool: e.app, Logger: logger, EncryptionKey: make([]byte, seal.KeySize), Limit: o.limitAccounts, Issuer: issuer.URL, ClientID: "inbox-agent", ClientSecret: "browser-secret",
+		AllowedEmails: o.allowed, AppURL: appURL, SessionTTL: 10000 * time.Hour, Now: e.clock.Now,
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var model *triage.Triage
 	if o.policy != nil {
 		manager, err := models.New(t.Context(), e.app, *o.policy, make([]byte, 32))
@@ -304,14 +309,14 @@ func newEnv(t *testing.T, o options) *env {
 		}
 	}
 	e.worker = worker.New(worker.Options{
-		Push: sender, Allowed: signIn.Allowed,
+		Push: sender, Allowed: e.auth.Admitted,
 		Pool: e.app, Cipher: cipher, Dialer: dialer, Triage: model, Logger: logger, Metrics: counters,
 		Now: e.clock.Now, SyncInterval: 15 * time.Minute, DailyMessages: o.daily, AutomaticLimit: o.limit,
 	})
 	e.handler = httpserver.New(httpserver.Options{
-		Logger: logger, MeterProvider: provider, Pool: e.app, Auth: signIn, Cipher: cipher, Dialer: dialer,
+		Logger: logger, MeterProvider: provider, Pool: e.app, Auth: e.auth, Cipher: cipher, Dialer: dialer,
 		Triage: model, ReplyTimeout: o.replyTimeout, ReplyDeadline: o.replyDeadline,
-		Metrics: counters, Events: e.bus, Push: sender, KeepAlive: 50 * time.Millisecond, Now: e.clock.Now, AppURL: appURL, AllowedHosts: []string{"api.example.com"},
+		Metrics: counters, Events: e.bus, Push: sender, KeepAlive: 50 * time.Millisecond, Now: e.clock.Now, AppURL: appURL, AllowedHosts: []string{"app.example.com"},
 	})
 	return e
 }
@@ -321,6 +326,10 @@ type browser struct {
 	e       *env
 	cookies []*http.Cookie
 	origin  string
+	// noCSRF leaves the header of the token out.
+	noCSRF bool
+	// bearer is sent in place of the cookies.
+	bearer string
 }
 
 func (e *env) do(r *http.Request) *httptest.ResponseRecorder {
@@ -329,39 +338,130 @@ func (e *env) do(r *http.Request) *httptest.ResponseRecorder {
 	return w
 }
 
-// signIn goes through the whole sign-in with the address. It returns nil when it is refused.
-func (e *env) signIn(email string) *browser {
-	e.t.Helper()
-	e.oidc.SetClaims(map[string]any{"sub": "sub-" + email, "email": email, "email_verified": true, "name": "Person"})
-	start := e.do(httptest.NewRequestWithContext(e.t.Context(), http.MethodGet, apiURL+"/v1/auth/login?locale=de-DE", nil))
-	if start.Code != http.StatusFound {
-		e.t.Fatalf("login: %d %s", start.Code, start.Body)
+// claims are what the provider says about the person with this address.
+func (e *env) claims(email string) map[string]any {
+	now := e.clock.Now()
+	return map[string]any{
+		"sub": "sub-" + email, "email": email, "email_verified": true, "name": "Person",
+		"iat": now.Unix(), "auth_time": now.Unix(), "exp": now.Add(5 * time.Minute).Unix(),
 	}
-	request, err := http.NewRequestWithContext(e.t.Context(), http.MethodGet, start.Header().Get("Location"), nil)
+}
+
+// keep stores the cookies of an answer like a browser.
+func (c *browser) keep(w *httptest.ResponseRecorder) {
+	for _, set := range w.Result().Cookies() {
+		c.cookies = slices.DeleteFunc(slices.Clone(c.cookies), func(old *http.Cookie) bool { return old.Name == set.Name })
+		if set.MaxAge > 0 {
+			c.cookies = append(c.cookies, set)
+		}
+	}
+}
+
+func (c *browser) cookie(suffix string) string {
+	for _, cookie := range c.cookies {
+		if strings.HasSuffix(cookie.Name, suffix) {
+			return cookie.Value
+		}
+	}
+	return ""
+}
+
+// begin starts at the provider with the operation behind path. It returns the attempt and the
+// address of the callback.
+func (c *browser) begin(path string, body map[string]any) (attempt, callback string) {
+	c.e.t.Helper()
+	in := map[string]any{"provider": auth.ProviderID, "redirect": true}
+	maps.Copy(in, body)
+	w := c.request(http.MethodPost, "/auth/v1"+path, in)
+	if w.Code != http.StatusOK {
+		c.e.t.Fatalf("%s: %d %s", path, w.Code, w.Body)
+	}
+	c.keep(w)
+	var out struct {
+		URL     string `json:"authorization_url"`
+		Attempt string `json:"attempt_id"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		c.e.t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(c.e.t.Context(), http.MethodGet, out.URL, nil)
 	if err != nil {
-		e.t.Fatal(err)
+		c.e.t.Fatal(err)
 	}
 	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	answer, err := noFollow.Do(request)
 	if err != nil {
-		e.t.Fatal(err)
+		c.e.t.Fatal(err)
 	}
 	_ = answer.Body.Close()
-	target, err := url.Parse(answer.Header.Get("Location"))
-	if err != nil {
-		e.t.Fatal(err)
+	return out.Attempt, answer.Header.Get("Location")
+}
+
+// callback follows the browser from the provider to the app.
+func (c *browser) callback(address string) {
+	c.e.t.Helper()
+	r := httptest.NewRequestWithContext(c.e.t.Context(), http.MethodGet, address, nil)
+	for _, cookie := range c.cookies {
+		r.AddCookie(cookie)
 	}
-	callback := httptest.NewRequestWithContext(e.t.Context(), http.MethodGet, target.String(), nil)
-	for _, c := range start.Result().Cookies() {
-		callback.AddCookie(c)
+	w := c.e.do(r)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != appURL+auth.Landing {
+		c.e.t.Fatalf("callback: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	done := e.do(callback)
-	for _, c := range done.Result().Cookies() {
-		if strings.HasSuffix(c.Name, "_session") {
-			return &browser{e: e, cookies: []*http.Cookie{c}, origin: appURL}
-		}
+}
+
+// redeem asks for the result of an attempt.
+func (c *browser) redeem(attempt string) *httptest.ResponseRecorder {
+	w := c.request(http.MethodPost, "/auth/v1/oidc/results", map[string]any{"attempt_id": attempt})
+	c.keep(w)
+	return w
+}
+
+// atProvider does the whole way with the claims that the provider has now.
+func (c *browser) atProvider(path string, body map[string]any) *httptest.ResponseRecorder {
+	c.e.t.Helper()
+	attempt, address := c.begin(path, body)
+	c.callback(address)
+	return c.redeem(attempt)
+}
+
+func (e *env) newBrowser() *browser { return &browser{e: e, origin: appURL} }
+
+// signIn goes through the whole sign-in with the address. It returns nil when it is refused.
+func (e *env) signIn(email string) *browser {
+	e.t.Helper()
+	e.oidc.SetClaims(e.claims(email))
+	c := e.newBrowser()
+	if w := c.atProvider("/sessions/oidc/start", nil); w.Code != http.StatusOK {
+		return nil
 	}
-	return nil
+	return c
+}
+
+// challenge is what an answer 202 holds for the next step.
+func challenge(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	var out struct{ Challenge string }
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != http.StatusAccepted || out.Challenge == "" {
+		t.Fatalf("no challenge: %d %s", w.Code, w.Body)
+	}
+	return out.Challenge
+}
+
+// deleteAccount is for Ada. It confirms at the provider, deletes the account and runs the cleanup.
+func (c *browser) deleteAccount() {
+	c.e.t.Helper()
+	c.requestDeletion()
+	if err := c.e.auth.Clean(c.e.t.Context()); err != nil {
+		c.e.t.Fatal(err)
+	}
+}
+
+func (c *browser) requestDeletion() {
+	c.e.t.Helper()
+	c.e.oidc.SetClaims(c.e.claims(ada))
+	proof := challenge(c.e.t, c.atProvider("/accounts/current/deletion/oidc/start", nil))
+	c.call(http.MethodPost, "/auth/v1/accounts/current/deletion", map[string]any{"challenge": proof}, http.StatusAccepted, nil)
 }
 
 func (c *browser) request(method, path string, body any) *httptest.ResponseRecorder {
@@ -374,15 +474,23 @@ func (c *browser) request(method, path string, body any) *httptest.ResponseRecor
 		}
 		reader = bytes.NewReader(raw)
 	}
-	r := httptest.NewRequestWithContext(c.e.t.Context(), method, apiURL+path, reader)
+	r := httptest.NewRequestWithContext(c.e.t.Context(), method, appURL+path, reader)
+	r.Header.Set("Accept-Language", "de-DE,en;q=0.5")
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}
 	if c.origin != "" {
 		r.Header.Set("Origin", c.origin)
 	}
+	if c.bearer != "" {
+		r.Header.Set("Authorization", "Bearer "+c.bearer)
+		return c.e.do(r)
+	}
 	for _, cookie := range c.cookies {
 		r.AddCookie(cookie)
+	}
+	if !c.noCSRF {
+		r.Header.Set("X-CSRF-Token", c.cookie("_csrf"))
 	}
 	return c.e.do(r)
 }

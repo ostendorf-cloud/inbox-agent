@@ -107,7 +107,7 @@ func (a *api) me(ctx context.Context) (gen.Me, error) {
 	}
 	_, available := a.s.Triage.Prepare(ctx, u.ID)
 	me := gen.Me{
-		Id: u.ID, Email: u.Email, Name: u.Name, Locale: gen.Locale(u.Locale), TimeZone: u.TimeZone, MarkReadOnDone: &u.MarkReadOnDone,
+		Id: u.ID, Email: u.Email, Name: u.Name, PictureVersion: u.PictureVersion, Locale: gen.Locale(u.Locale), TimeZone: u.TimeZone, MarkReadOnDone: &u.MarkReadOnDone,
 		ModelConfigured: available,
 	}
 	if a.s.Push != nil {
@@ -162,13 +162,38 @@ func (a *api) UpdateMe(ctx context.Context, r gen.UpdateMeRequestObject) (gen.Up
 	return gen.UpdateMe200JSONResponse(me), nil
 }
 
-// DeleteMe implements gen.StrictServerInterface. The mailboxes, messages, actions and sessions go
-// with the account.
-func (a *api) DeleteMe(ctx context.Context, _ gen.DeleteMeRequestObject) (gen.DeleteMeResponseObject, error) {
-	if err := a.tx(ctx, func(q *sqlcgen.Queries) error { return q.DeleteUser(ctx, a.user(ctx)) }); err != nil {
+// ExportMe implements gen.StrictServerInterface. It names every field, so nothing new gets into the
+// file by itself.
+func (a *api) ExportMe(ctx context.Context, _ gen.ExportMeRequestObject) (gen.ExportMeResponseObject, error) {
+	u, err := sqlcgen.New(a.s.Pool).GetUser(ctx, a.user(ctx))
+	if err != nil {
+		return nil, found(err)
+	}
+	e, err := a.s.Auth.Export(ctx, userFrom(ctx))
+	if err != nil {
 		return nil, err
 	}
-	return gen.DeleteMe204Response{}, nil
+	out := gen.AccountExport{
+		Id: u.ID, Email: e.Email, DisplayName: e.DisplayName, Locale: gen.Locale(u.Locale), TimeZone: u.TimeZone,
+		SignIn:     gen.ExportedSignIn{PasswordSet: e.Methods.PasswordSet, TotpEnabled: e.Methods.TOTPEnabled, Passkeys: []time.Time{}},
+		Identities: []gen.ExportedIdentity{}, ApiKeys: []gen.ExportedKey{},
+	}
+	if len(e.JPEG) > 0 {
+		out.PictureJpeg = &e.JPEG
+	}
+	for _, p := range e.Passkeys {
+		out.SignIn.Passkeys = append(out.SignIn.Passkeys, p.CreatedAt)
+	}
+	for _, i := range e.Identities {
+		out.Identities = append(out.Identities, gen.ExportedIdentity{Issuer: i.Issuer, Subject: i.Subject, Email: i.Email, LinkedAt: i.LinkedAt})
+	}
+	for _, k := range e.Keys {
+		out.ApiKeys = append(out.ApiKeys, gen.ExportedKey{Name: k.Name, Scope: k.Scope, CreatedAt: k.CreatedAt, LastUsedAt: k.LastUsedAt, ExpiresAt: k.ExpiresAt})
+	}
+	name := `attachment; filename="inbox-agent-account.json"`
+	return gen.ExportMe200JSONResponse{Body: out, Headers: gen.ExportMe200ResponseHeaders{
+		ContentDisposition: &name,
+	}}, nil
 }
 
 // senderAddress is the From of a draft: the stored one, else the sign-in name when it is an address.

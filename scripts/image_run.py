@@ -65,7 +65,6 @@ SETTINGS = {
         f"postgres://inbox_agent_owner:inbox_agent_owner@{DATABASE}:5432/inbox_agent"
         "?sslmode=disable"
     ),
-    "INBOX_AGENT_PUBLIC_URL": "http://localhost:8080",
     "INBOX_AGENT_APP_URL": "http://localhost:3000",
     "INBOX_AGENT_ALLOWED_HOSTS": "127.0.0.1",
     "INBOX_AGENT_OIDC_ISSUER": "http://localhost:1",

@@ -3,9 +3,10 @@
 // Serves the static build for the browser tests, like static-server: it writes the base path into
 // the files in place of the placeholder of the image, falls back to the app shell, and sends
 // /config.json and a Content-Security-Policy that allows inline scripts and style elements only by
-// their hash. So a test fails on what the policy of the image would block.
+// their hash. So a test fails on what the policy of the image would block. Like the reverse proxy of
+// an installation it sends the paths of the API on, so the browser sees one address.
 import { createHash } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, request as call } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,7 +41,7 @@ async function find(pathname: string): Promise<string | null> {
   return null
 }
 
-/** The policy of a page: the hashes of its inline scripts and styles and the API as the only other origin. */
+/** The policy of a page: the hashes of its inline scripts and styles and no other origin. */
 function policy(html: string): string {
   const hash = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
   const scripts = [...html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>([\s\S]*?)<\/script>/g)]
@@ -52,18 +53,35 @@ function policy(html: string): string {
     `script-src 'self' ${scripts.join(' ')}`,
     `style-src 'self' ${styles.join(' ')}`,
     "img-src 'self' data:",
-    `connect-src 'self' ${apiUrl}`,
+    "connect-src 'self'",
     "frame-ancestors 'none'",
   ].join('; ')
 }
 
 createServer(async (request, response) => {
-  const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`)
+  if (!request.url || !/^\/(?![/\\])/.test(request.url)) {
+    response.writeHead(400).end()
+    return
+  }
+  const url = new URL(request.url, `http://127.0.0.1:${port}`)
+  if (/^\/(v1|auth|__mock)\//.test(url.pathname)) {
+    const upstream = call(
+      apiUrl,
+      { path: url.pathname + url.search, method: request.method, headers: request.headers },
+      (answer) => {
+        response.writeHead(answer.statusCode!, answer.headers)
+        answer.pipe(response)
+      },
+    )
+    upstream.on('error', () => response.destroy())
+    response.on('close', () => upstream.destroy())
+    request.pipe(upstream)
+    return
+  }
   if (url.pathname === '/config.json') {
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     response.end(
       JSON.stringify({
-        api_url: apiUrl,
         imprint_url: 'https://example.com/imprint',
         privacy_url: 'https://example.com/privacy',
       }),

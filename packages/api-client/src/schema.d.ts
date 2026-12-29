@@ -87,11 +87,7 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
-        /**
-         * Delete the account
-         * @description Deletes the person, the mailboxes, everything stored about them, also the rules and refused suggestions, the browsers that get notifications, and every session. Nothing changes in a mailbox.
-         */
-        delete: operations["deleteMe"];
+        delete?: never;
         options?: never;
         head?: never;
         /**
@@ -99,6 +95,26 @@ export interface paths {
          * @description Changes the language and the time zone. A field that is left out stays.
          */
         patch: operations["updateMe"];
+        trace?: never;
+    };
+    "/v1/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the account and settings
+         * @description Returns what the account itself holds, for a browser session only. It has no password, key, recovery code or other secret, and nothing about mailboxes, mails, rules or activity.
+         */
+        get: operations["exportMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/mailboxes": {
@@ -1135,66 +1151,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/login": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Start the sign-in
-         * @description Sends the browser to the OpenID Connect provider.
-         */
-        get: operations["startSignIn"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * End the sign-in
-         * @description The redirect address at the provider.
-         */
-        get: operations["finishSignIn"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sign out
-         * @description Deletes the session and the cookie.
-         */
-        post: operations["signOut"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/events": {
         parameters: {
             query?: never;
@@ -1300,15 +1256,21 @@ export interface components {
              */
             id: string;
             /**
-             * @description The verified address.
+             * @description The address the provider verified.
              * @example user@example.com
              */
             email: string;
             /**
-             * @description The name of the provider.
+             * @description The display name. Empty without one.
              * @example Alex
              */
             name: string;
+            /**
+             * Format: uuid
+             * @description The version of the profile picture, for /auth/v1/accounts/{id}/pictures/{picture_version}. Left out without a picture.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e70
+             */
+            picture_version?: string;
             locale: components["schemas"]["Locale"];
             /**
              * @description An IANA time zone.
@@ -1325,6 +1287,112 @@ export interface components {
              * @example BNJxwH7YbXZ5ZbVv2yUEs4JOk7Lq3bX3nqXGxAQx6e3qYb0p9C4mY2lqkXw0m0J3x6Uu0m8x4yqWm1a2b3c4d5E
              */
             push_public_key?: string;
+        };
+        /** @description The account and settings of one person. */
+        AccountExport: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+             */
+            id: string;
+            /**
+             * @description The address of the account.
+             * @example user@example.com
+             */
+            email: string;
+            /**
+             * @description The display name. Left out without one.
+             * @example Alex
+             */
+            display_name?: string;
+            /**
+             * Format: byte
+             * @description The profile picture as a JPEG in Base64. Left out without one.
+             * @example /9j/2w==
+             */
+            picture_jpeg?: string;
+            locale: components["schemas"]["Locale"];
+            /**
+             * @description An IANA time zone.
+             * @example Europe/Berlin
+             */
+            time_zone: string;
+            sign_in: components["schemas"]["ExportedSignIn"];
+            /** @description The linked accounts at the provider. */
+            identities: components["schemas"]["ExportedIdentity"][];
+            /** @description The API keys, without the keys themselves. */
+            api_keys: components["schemas"]["ExportedKey"][];
+        };
+        /** @description The ways to sign in, without a secret. */
+        ExportedSignIn: {
+            /**
+             * @description Whether the account has a password.
+             * @example false
+             */
+            password_set: boolean;
+            /**
+             * @description Whether a second factor is on.
+             * @example true
+             */
+            totp_enabled: boolean;
+            /** @description When each passkey was added. */
+            passkeys: string[];
+        };
+        /** @description A linked account at the provider. */
+        ExportedIdentity: {
+            /**
+             * @description The provider.
+             * @example https://id.example.com
+             */
+            issuer: string;
+            /**
+             * @description The id of the person at the provider.
+             * @example 8f0c
+             */
+            subject: string;
+            /**
+             * @description The address at the provider.
+             * @example user@example.com
+             */
+            email?: string;
+            /**
+             * Format: date-time
+             * @description When it was linked.
+             * @example 2026-12-28T10:00:00Z
+             */
+            linked_at: string;
+        };
+        /** @description What an API key is called and may do. */
+        ExportedKey: {
+            /**
+             * @description The name.
+             * @example Home server
+             */
+            name: string;
+            /**
+             * @description read or write.
+             * @example read
+             */
+            scope: string;
+            /**
+             * Format: date-time
+             * @description When it was made.
+             * @example 2026-12-28T10:00:00Z
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it was last used.
+             * @example 2026-12-28T10:00:00Z
+             */
+            last_used_at?: string;
+            /**
+             * Format: date-time
+             * @description When it ends.
+             * @example 2027-12-28T10:00:00Z
+             */
+            expires_at?: string;
         };
         /** @description The settings to change. */
         MeUpdate: {
@@ -2895,25 +2963,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    deleteMe: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Everything is deleted. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
     updateMe: {
         parameters: {
             query?: never;
@@ -2934,6 +2983,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account and settings. The answer is not cached. */
+            200: {
+                headers: {
+                    /** @description Names the file. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExport"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -4323,77 +4395,6 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    startSignIn: {
-        parameters: {
-            query?: {
-                /** @description The language of the sign-in. */
-                locale?: components["schemas"]["Locale"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description To the provider. */
-            302: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    finishSignIn: {
-        parameters: {
-            query?: {
-                /**
-                 * @description The state of the sign-in.
-                 * @example 8f0c
-                 */
-                state?: string;
-                /**
-                 * @description The code of the provider.
-                 * @example 4a1b
-                 */
-                code?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description To the web app. */
-            302: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            default: components["responses"]["Problem"];
-        };
-    };
-    signOut: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Signed out. */
             204: {
                 headers: {
                     [name: string]: unknown;

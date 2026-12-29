@@ -88,9 +88,10 @@ CURL_SOURCE = (
     "7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c"
 )
 CURL_IMAGE = "localhost/inbox-agent-ci-curl:local"
-# The public address of the API in this installation. The server answers requests for its host only.
-PUBLIC_HOST = "localhost:8080"
-APP_URL = "http://localhost:3000"
+# The one address of the web app and the API in this installation. The server answers requests for
+# its host only.
+PUBLIC_HOST = "localhost:3000"
+APP_URL = f"http://{PUBLIC_HOST}"
 # The addresses of the stubs as pods of the own namespace reach them.
 ISSUER = f"http://oidc-stub.{BACKING}:8090"
 MAIL_HOST = f"mail-stub.{BACKING}"
@@ -107,30 +108,36 @@ API_LABELS = (
 # server reads the days in the time zone of the person, so the days around now are read.
 REAL_USE = f"""
 set -eu
-api=http://{PUBLIC_HOST}
+api={APP_URL}
 req() {{
   curl --silent --show-error --connect-timeout 5 --max-time 30 \
     --connect-to {PUBLIC_HOST}:{API}:8080 --cookie /tmp/jar --cookie-jar /tmp/jar "$@"
 }}
-# A new pod and a new Service need a moment, so both calls try again after a fixed pause.
-redirect() {{
-  req --retry 15 --retry-delay 2 --retry-all-errors \
-    --output /dev/null --write-out '%{{redirect_url}}' "$1"
+# A changing request sends the token of its cookie back. On plain HTTP the cookie has no prefix.
+write() {{
+  req --header 'Origin: {APP_URL}' --header 'Content-Type: application/json' \
+    --header "X-CSRF-Token: $(sed -n 's/.*inbox_agent_csrf\\t//p' /tmp/jar)" "$@"
 }}
-login=$(redirect "$api/v1/auth/login")
-callback=$(redirect "$login")
+touch /tmp/jar
+# A new pod and a new Service need a moment, so the first calls try again after a fixed pause.
+write --fail --retry 15 --retry-delay 2 --retry-all-errors --output /tmp/start \
+  --data '{{"provider":"openid","redirect":true}}' "$api/auth/v1/sessions/oidc/start"
+# JSON writes the & of the address as \\u0026.
+login=$(sed -n 's/.*"authorization_url":"\\([^"]*\\)".*/\\1/p' /tmp/start | sed 's/\\\\u0026/\\&/g')
+attempt=$(sed -n 's/.*"attempt_id":"\\([^"]*\\)".*/\\1/p' /tmp/start)
+callback=$(req --retry 15 --retry-delay 2 --retry-all-errors \
+  --output /dev/null --write-out '%{{redirect_url}}' "$login")
 req --output /dev/null "$callback"
+write --fail --output /dev/null --data '{{"attempt_id":"'"$attempt"'"}}' "$api/auth/v1/oidc/results"
 req --fail --output /dev/null "$api/v1/me"
 echo "signed in"
 req --fail --output /tmp/model "$api/v1/me/model"
 grep -q '"enabled":false' /tmp/model
 selection=$(sed -n 's/.*"effective":"\\([a-f0-9]*\\)".*/\\1/p' /tmp/model)
 test -n "$selection"
-req --fail --output /dev/null --request PUT --header 'Origin: {APP_URL}' \
-  --header 'Content-Type: application/json' --data '{{"selection":"'"$selection"'"}}' \
+write --fail --output /dev/null --request PUT --data '{{"selection":"'"$selection"'"}}' \
   "$api/v1/me/model/approval"
-status=$(req --output /tmp/mailbox --write-out '%{{http_code}}' \
-  --header 'Origin: {APP_URL}' --header 'Content-Type: application/json' \
+status=$(write --output /tmp/mailbox --write-out '%{{http_code}}' \
   --data '{{"name":"Stub","host":"{MAIL_HOST}","port":993,"security":"tls",\
 "username":"user@example.com","password":"mail-stub-password"}}' \
   "$api/v1/mailboxes")
@@ -220,7 +227,7 @@ OPERATOR = "Example Operator"
 ADDRESSES = (
     (API, "/healthz", "ok"),
     (API, "/readyz", "ready"),
-    (WEB, "/config.json", f"http://{PUBLIC_HOST}"),
+    (WEB, "/config.json", "imprint_url"),
     (LANDING, "/en-US/imprint/", OPERATOR),
     (LANDING, "/en-US/privacy/", "up to 31 days"),
     (LANDING, "/de-DE/privacy/", "bis zu 31 Tage"),
@@ -287,8 +294,6 @@ def install_arguments() -> list[str]:
         "operator.city": "Example City",
         "operator.email": "legal@example.com",
         "networkPolicyEnabled": "true",
-        "api.ingressEnabled": "true",
-        "api.ingressHost": "example.test",
         "app.ingressEnabled": "true",
         "app.ingressHost": "app.example.test",
         "landing.ingressEnabled": "true",
@@ -296,7 +301,6 @@ def install_arguments() -> list[str]:
         "docs.ingressEnabled": "true",
         "docs.ingressHost": "docs.example.test",
         # The stubs have no TLS, which the server accepts with a public address on loopback only.
-        "publicUrl": f"http://{PUBLIC_HOST}",
         "appUrl": APP_URL,
         "api.oidcIssuer": ISSUER,
         "api.oidcClientId": "inbox-agent-local",

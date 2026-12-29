@@ -22,7 +22,15 @@ const (
 // notify tells every browser of a person about the new mails of one look, in one notification. A
 // push that fails is not repeated, so no mail notifies twice, and it never fails the look.
 func (w *Worker) notify(ctx context.Context, user sqlcgen.GetUserRow, mails []push.Mail) {
-	if w.Push == nil || len(mails) == 0 || !w.Allowed(user.Email) {
+	if w.Push == nil || len(mails) == 0 {
+		return
+	}
+	allowed, err := w.Allowed(ctx, user.ID, user.Email)
+	if err != nil {
+		w.Logger.ErrorContext(ctx, "checking account access before notification failed", "error", err)
+		return
+	}
+	if !allowed {
 		return
 	}
 	// A shutdown does not cancel it: the mails are stored, so nothing would send it later.
@@ -30,7 +38,7 @@ func (w *Worker) notify(ctx context.Context, user sqlcgen.GetUserRow, mails []pu
 	send, cancel := context.WithTimeout(ctx, notifyTimeout)
 	defer cancel()
 	var browsers []sqlcgen.PushSubscription
-	err := db.InUserTx(send, w.Pool, user.ID, func(q *sqlcgen.Queries) error {
+	err = db.InUserTx(send, w.Pool, user.ID, func(q *sqlcgen.Queries) error {
 		var err error
 		browsers, err = q.ListPushSubscriptions(send, user.ID)
 		return err

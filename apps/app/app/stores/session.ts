@@ -2,6 +2,7 @@
 
 import { useQueryCache } from '@pinia/colada'
 import { defineStore } from 'pinia'
+import { accountClient } from '#ui/accounts'
 import { ref } from 'vue'
 import { ApiError, type Me } from '@inbox-agent/api-client'
 
@@ -13,11 +14,21 @@ export const useSessionStore = defineStore('session', () => {
 
   async function read(): Promise<Me | null> {
     const { $api } = useNuxtApp()
+    const before = me.value?.id
     try {
       const { data } = await $api.GET('/v1/me')
+      if (before !== me.value?.id) return me.value
+      if (before && data?.id !== before) {
+        // The new account may already own the subscription. Check it after reload.
+        clear()
+        location.reload()
+        return null
+      }
       me.value = data ?? null
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) throw error
+      // The client handles expiry for an open session. A fresh page has no person yet.
+      if (!before) await endSubscription()
       me.value = null
     }
     loaded.value = true
@@ -38,23 +49,41 @@ export const useSessionStore = defineStore('session', () => {
     me.value = value
   }
 
-  /** Forgets the session and the data that was read with it. */
-  function clear() {
-    me.value = null
+  function clearCache() {
     const cache = useQueryCache()
     for (const entry of cache.getEntries()) cache.remove(entry)
   }
 
+  /** Forgets the session and the data that was read with it. */
+  function clear() {
+    me.value = null
+    clearCache()
+  }
+
+  /** Forgets who is signed in, so that the next page asks the API. */
+  function forget() {
+    clear()
+    loaded.value = false
+  }
+
+  /** The API said that the session is over. */
+  async function expire() {
+    clear()
+    await endSubscription()
+  }
+
   /**
    * Stops the notifications of this browser, ends the session on the server, then forgets it. Throws
-   * when the server does not answer. An expired session leaves the notifications on.
+   * when the server does not answer.
    */
   async function signOut() {
-    const { $api } = useNuxtApp()
+    const { $accounts } = useNuxtApp()
     await forgetThisBrowser()
-    await $api.POST('/v1/auth/logout')
+    await accountClient($accounts).DELETE('/v1/sessions/current', {
+      params: { header: { Origin: location.origin } },
+    })
     clear()
   }
 
-  return { me, load, set, clear, signOut }
+  return { me, load, set, clear, forget, refresh: read, expire, signOut }
 })

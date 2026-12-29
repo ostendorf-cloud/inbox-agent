@@ -44,6 +44,7 @@ export interface State {
     time_zone: string
     model_configured: boolean
     push_public_key?: string
+    picture_version?: string
   }
   browsers: PushBrowser[]
   mailboxes: Mailbox[]

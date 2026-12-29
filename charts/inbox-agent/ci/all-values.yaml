@@ -6,7 +6,6 @@ additionalLabels:
   example.com/cost-center: "platform"
 additionalAnnotations:
   example.com/owner: "platform"
-publicUrl: "https://api.example.com"
 appUrl: "https://app.example.com"
 networkPolicyEnabled: true
 networkPolicyIngressFrom:
@@ -121,23 +120,11 @@ api:
   serviceAccountName: "inbox-agent-api"
   serviceAccountAnnotations:
     example.com/role: "api"
-  ingressEnabled: true
-  ingressClassName: "nginx"
-  ingressHost: "api.example.com"
-  ingressPath: "/"
-  ingressTlsSecret: "api-tls"
-  ingressAnnotations:
-    example.com/issuer: "letsencrypt"
-  httpRouteEnabled: true
-  httpRouteParentRefs:
-    - name: gateway
-      namespace: infra
-  httpRouteAnnotations:
-    example.com/note: "route"
   logLevel: "debug"
   shutdownDrainSeconds: 10
   allowedHosts: [inbox-agent-api.example.com]
   oidcIssuer: "https://id.example.com:8443/realms/main"
+  oidcName: "Example ID"
   oidcClientId: "inbox-agent"
   allowedEmails:
     - user@example.com

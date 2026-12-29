@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Elastic-2.0
 # The container hardening switched off, with contexts of the operator. It renders on its own.
-publicUrl: "https://api.example.com"
 appUrl: "https://app.example.com"
 api:
   hardeningEnabled: false

@@ -69,15 +69,14 @@ type AI struct {
 // Service holds the settings that only the server needs.
 type Service struct {
 	Database Database
-	// PublicURL is the address of the API, without a path or a final slash.
-	PublicURL string
-	// AppURL is the address of the web app, which is also the allowed origin.
+	// AppURL is the address of the web app, without a path or a final slash. The API answers below
+	// /v1 and /auth of the same address, which is also the allowed origin.
 	AppURL string
 	// AllowedHosts are the values of the Host header that are answered.
 	AllowedHosts []string
-	// InsecureCookies is set for plain HTTP on a loopback address.
-	InsecureCookies  bool
-	OIDCIssuer       string
+	OIDCIssuer   string
+	// OIDCName is on the button of the sign-in page.
+	OIDCName         string
 	OIDCClientID     string
 	OIDCClientSecret secret.String
 	AllowedEmails    []string
@@ -327,7 +326,7 @@ func (r *reader) web(name string) *url.URL {
 	}
 	u, err := url.Parse(strings.TrimSuffix(v, "/"))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil || u.Fragment != "" {
-		r.fail(name, "want an address such as https://api.example.com")
+		r.fail(name, "want an address such as https://app.example.com")
 		return &url.URL{}
 	}
 	return u
@@ -341,6 +340,7 @@ func LoadService(getenv Getenv) (Service, error) {
 		OIDCClientID:       r.required("OIDC_CLIENT_ID"),
 		OIDCClientSecret:   r.secret("OIDC_CLIENT_SECRET"),
 		OIDCIssuer:         r.required("OIDC_ISSUER"),
+		OIDCName:           strings.TrimSpace(r.value("OIDC_NAME")),
 		SessionTTL:         r.duration("SESSION_TTL", DefaultSessionTTL, time.Minute, 90*24*time.Hour),
 		TrustedProxyHeader: r.value("TRUSTED_PROXY_HEADER"),
 		SyncInterval:       r.duration("SYNC_INTERVAL", DefaultSyncInterval, time.Minute, 24*time.Hour),
@@ -349,18 +349,22 @@ func LoadService(getenv Getenv) (Service, error) {
 		AI:                 r.model(),
 		Push:               r.push(),
 	}
-	public, app := r.web("PUBLIC_URL"), r.web("APP_URL")
-	s.PublicURL, s.AppURL = public.String(), app.String()
+	app := r.web("APP_URL")
+	s.AppURL = app.String()
 	// Plain HTTP sends the session in the clear, so it is for this machine only.
-	local := public.Scheme == "http" && loopback(public.Hostname())
-	s.InsecureCookies = local
-	for name, u := range map[string]*url.URL{"PUBLIC_URL": public, "APP_URL": app} {
-		if u.Scheme == "http" && !loopback(u.Hostname()) {
-			r.fail(name, "needs https, except on a loopback address")
-		}
+	local := app.Scheme == "http" && loopback(app.Hostname())
+	if app.Scheme == "http" && !local {
+		r.fail("APP_URL", "needs https, except on a loopback address")
+	}
+	// Until 0.5 the API had an address of its own.
+	if v := strings.TrimSuffix(r.value("PUBLIC_URL"), "/"); v != "" && app.Host != "" && v != s.AppURL {
+		r.fail("PUBLIC_URL", "remove it, or set it to the value of %sAPP_URL: the app and the API share one address", Prefix)
+	}
+	if utf8.RuneCountInString(s.OIDCName) > 60 {
+		r.fail("OIDC_NAME", "want at most 60 characters")
 	}
 	if issuer, err := url.Parse(s.OIDCIssuer); s.OIDCIssuer != "" && (err != nil || issuer.Host == "" || (issuer.Scheme != "https" && (issuer.Scheme != "http" || !local))) {
-		r.fail("OIDC_ISSUER", "needs https, except while %sPUBLIC_URL is a loopback address", Prefix)
+		r.fail("OIDC_ISSUER", "needs https, except while %sAPP_URL is a loopback address", Prefix)
 	}
 	for e := range strings.SplitSeq(r.value("ALLOWED_EMAILS"), ",") {
 		if e = strings.TrimSpace(e); e != "" {
@@ -370,8 +374,8 @@ func LoadService(getenv Getenv) (Service, error) {
 	if len(s.AllowedEmails) == 0 {
 		r.fail("ALLOWED_EMAILS", "is required: nobody could sign in")
 	}
-	if public.Host != "" {
-		s.AllowedHosts = []string{public.Host}
+	if app.Host != "" {
+		s.AllowedHosts = []string{app.Host}
 	}
 	for h := range strings.SplitSeq(r.value("ALLOWED_HOSTS"), ",") {
 		if h = strings.TrimSpace(h); h != "" {

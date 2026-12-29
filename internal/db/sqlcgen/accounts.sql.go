@@ -12,31 +12,33 @@ import (
 	"github.com/google/uuid"
 )
 
-const deleteExpiredLoginAttempts = `-- name: DeleteExpiredLoginAttempts :exec
-DELETE FROM login_attempts WHERE expires_at < $1
+const currentAddress = `-- name: CurrentAddress :one
+SELECT EXISTS (
+    SELECT FROM accounts_go.accounts a
+    LEFT JOIN users u ON u.id = a.id
+    WHERE a.id = $1 AND a.deleted_at IS NULL AND a.email = $2
+      AND NOT EXISTS (
+          SELECT FROM accounts_go.oidc_identities i
+          JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
+          WHERE i.account_id = a.id AND e.email <> a.email
+            AND CASE WHEN u.id IS NULL OR u.issuer = 'accounts-go' THEN i.created_at = a.created_at
+                     ELSE u.issuer = i.issuer AND u.subject = i.subject END
+      )
+)
 `
 
-func (q *Queries) DeleteExpiredLoginAttempts(ctx context.Context, now time.Time) error {
-	_, err := q.db.Exec(ctx, deleteExpiredLoginAttempts, now)
-	return err
+type CurrentAddressParams struct {
+	ID    uuid.UUID
+	Email string
 }
 
-const deleteExpiredSessions = `-- name: DeleteExpiredSessions :exec
-DELETE FROM web_sessions WHERE expires_at < $1
-`
-
-func (q *Queries) DeleteExpiredSessions(ctx context.Context, now time.Time) error {
-	_, err := q.db.Exec(ctx, deleteExpiredSessions, now)
-	return err
-}
-
-const deleteSession = `-- name: DeleteSession :exec
-DELETE FROM web_sessions WHERE id = $1
-`
-
-func (q *Queries) DeleteSession(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteSession, id)
-	return err
+// An unlinked original identity no longer supplies an address. While linked, its verified
+// address must agree with the account, even when another account holds the new address.
+func (q *Queries) CurrentAddress(ctx context.Context, arg CurrentAddressParams) (bool, error) {
+	row := q.db.QueryRow(ctx, currentAddress, arg.ID, arg.Email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const deleteUser = `-- name: DeleteUser :exec
@@ -48,35 +50,47 @@ func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const getSession = `-- name: GetSession :one
-SELECT s.id, s.expires_at, u.id AS user_id, u.email, u.name FROM web_sessions s
-JOIN users u ON u.id = s.user_id
-WHERE s.token_hash = $1
+const ensureUser = `-- name: EnsureUser :exec
+
+WITH account AS (
+    SELECT a.id, a.email FROM accounts_go.accounts a WHERE a.id = $4 AND a.deleted_at IS NULL FOR UPDATE
+)
+INSERT INTO users (id, issuer, subject, email, locale)
+SELECT account.id,
+       CASE WHEN taken.found THEN 'accounts-go' ELSE $1::text END,
+       CASE WHEN taken.found THEN account.id::text ELSE $2::text END,
+       account.email, $3
+FROM account, (SELECT EXISTS (SELECT FROM users u WHERE u.issuer = $1 AND u.subject = $2 AND u.id <> $4) AS found) taken
+ON CONFLICT (id) DO NOTHING
 `
 
-type GetSessionRow struct {
-	ID        uuid.UUID
-	ExpiresAt time.Time
-	UserID    uuid.UUID
-	Email     string
-	Name      string
+type EnsureUserParams struct {
+	Issuer  string
+	Subject string
+	Locale  string
+	ID      uuid.UUID
 }
 
-func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionRow, error) {
-	row := q.db.QueryRow(ctx, getSession, tokenHash)
-	var i GetSessionRow
-	err := row.Scan(
-		&i.ID,
-		&i.ExpiresAt,
-		&i.UserID,
-		&i.Email,
-		&i.Name,
+// SPDX-License-Identifier: Elastic-2.0
+// Gives an account its row with the settings and the owner of all mail data. The lock on the account
+// keeps a deletion from running in between. Another person's old row can still name an identity that
+// was unlinked, so the row then names the account itself. Nobody signs in through this row.
+func (q *Queries) EnsureUser(ctx context.Context, arg EnsureUserParams) error {
+	_, err := q.db.Exec(ctx, ensureUser,
+		arg.Issuer,
+		arg.Subject,
+		arg.Locale,
+		arg.ID,
 	)
-	return i, err
+	return err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, name, locale, time_zone, mark_read_on_done FROM users WHERE id = $1
+SELECT u.id, a.email, coalesce(p.display_name, '')::text AS name, u.locale, u.time_zone, u.mark_read_on_done, p.picture_version
+FROM users u
+JOIN accounts_go.accounts a ON a.id = u.id AND a.deleted_at IS NULL
+LEFT JOIN accounts_go.account_profiles p ON p.account_id = a.id
+WHERE u.id = $1
 `
 
 type GetUserRow struct {
@@ -86,8 +100,10 @@ type GetUserRow struct {
 	Locale         string
 	TimeZone       string
 	MarkReadOnDone bool
+	PictureVersion *uuid.UUID
 }
 
+// A person whose account is being deleted has no row here.
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (GetUserRow, error) {
 	row := q.db.QueryRow(ctx, getUser, id)
 	var i GetUserRow
@@ -98,85 +114,65 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (GetUserRow, error)
 		&i.Locale,
 		&i.TimeZone,
 		&i.MarkReadOnDone,
+		&i.PictureVersion,
 	)
 	return i, err
 }
 
-const insertLoginAttempt = `-- name: InsertLoginAttempt :exec
-INSERT INTO login_attempts (id, state_hash, nonce_hash, cookie_hash, locale, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+const identityAddress = `-- name: IdentityAddress :one
+SELECT a.email AS account_email, e.email AS identity_email, e.updated_at AS identity_updated_at,
+       (CASE WHEN u.id IS NULL OR u.issuer = 'accounts-go' THEN i.created_at = a.created_at
+             ELSE u.issuer = i.issuer AND u.subject = i.subject END)::boolean AS primary_identity
+FROM accounts_go.oidc_identities i
+JOIN accounts_go.accounts a ON a.id = i.account_id
+LEFT JOIN users u ON u.id = a.id
+LEFT JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
+WHERE i.issuer = $1 AND i.subject = $2 AND i.account_id = $3
 `
 
-type InsertLoginAttemptParams struct {
-	ID         uuid.UUID
-	StateHash  []byte
-	NonceHash  []byte
-	CookieHash []byte
-	Locale     string
-	ExpiresAt  time.Time
+type IdentityAddressParams struct {
+	Issuer    string
+	Subject   string
+	AccountID uuid.UUID
 }
 
-func (q *Queries) InsertLoginAttempt(ctx context.Context, arg InsertLoginAttemptParams) error {
-	_, err := q.db.Exec(ctx, insertLoginAttempt,
-		arg.ID,
-		arg.StateHash,
-		arg.NonceHash,
-		arg.CookieHash,
-		arg.Locale,
-		arg.ExpiresAt,
+type IdentityAddressRow struct {
+	AccountEmail      string
+	IdentityEmail     *string
+	IdentityUpdatedAt *time.Time
+	PrimaryIdentity   bool
+}
+
+// The original issuer and subject distinguish two links with the same address. Before EnsureUser
+// or when it had to use the account ID, the original link was created together with the account.
+func (q *Queries) IdentityAddress(ctx context.Context, arg IdentityAddressParams) (IdentityAddressRow, error) {
+	row := q.db.QueryRow(ctx, identityAddress, arg.Issuer, arg.Subject, arg.AccountID)
+	var i IdentityAddressRow
+	err := row.Scan(
+		&i.AccountEmail,
+		&i.IdentityEmail,
+		&i.IdentityUpdatedAt,
+		&i.PrimaryIdentity,
 	)
-	return err
+	return i, err
 }
 
-const insertSession = `-- name: InsertSession :exec
-INSERT INTO web_sessions (id, token_hash, user_id, expires_at) VALUES ($1, $2, $3, $4)
+const lockIdentityAccount = `-- name: LockIdentityAccount :one
+SELECT a.id
+FROM accounts_go.oidc_identities i
+JOIN accounts_go.accounts a ON a.id = i.account_id AND a.deleted_at IS NULL
+WHERE i.issuer = $1 AND i.subject = $2
+FOR UPDATE OF a
 `
 
-type InsertSessionParams struct {
-	ID        uuid.UUID
-	TokenHash []byte
-	UserID    uuid.UUID
-	ExpiresAt time.Time
-}
-
-func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) error {
-	_, err := q.db.Exec(ctx, insertSession,
-		arg.ID,
-		arg.TokenHash,
-		arg.UserID,
-		arg.ExpiresAt,
-	)
-	return err
-}
-
-const insertUser = `-- name: InsertUser :one
-
-INSERT INTO users (id, issuer, subject, email, name, locale)
-VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (issuer, subject) DO NOTHING
-RETURNING id
-`
-
-type InsertUserParams struct {
-	ID      uuid.UUID
+type LockIdentityAccountParams struct {
 	Issuer  string
 	Subject string
-	Email   string
-	Name    string
-	Locale  string
 }
 
-// SPDX-License-Identifier: Elastic-2.0
-// A second sign-in of the same person at the same time waits for the first and changes nothing.
-func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, insertUser,
-		arg.ID,
-		arg.Issuer,
-		arg.Subject,
-		arg.Email,
-		arg.Name,
-		arg.Locale,
-	)
+// Read the identity in a second statement so a wait for this lock cannot leave an old snapshot.
+func (q *Queries) LockIdentityAccount(ctx context.Context, arg LockIdentityAccountParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockIdentityAccount, arg.Issuer, arg.Subject)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -206,53 +202,62 @@ func (q *Queries) Notify(ctx context.Context, arg NotifyParams) error {
 	return err
 }
 
-const takeLoginAttempt = `-- name: TakeLoginAttempt :one
-DELETE FROM login_attempts WHERE state_hash = $1
-RETURNING nonce_hash, cookie_hash, locale, expires_at
+const originalIdentity = `-- name: OriginalIdentity :one
+SELECT EXISTS (SELECT FROM users WHERE id = $1 AND issuer = $2 AND subject = $3)
 `
 
-type TakeLoginAttemptRow struct {
-	NonceHash  []byte
-	CookieHash []byte
-	Locale     string
-	ExpiresAt  time.Time
-}
-
-func (q *Queries) TakeLoginAttempt(ctx context.Context, stateHash []byte) (TakeLoginAttemptRow, error) {
-	row := q.db.QueryRow(ctx, takeLoginAttempt, stateHash)
-	var i TakeLoginAttemptRow
-	err := row.Scan(
-		&i.NonceHash,
-		&i.CookieHash,
-		&i.Locale,
-		&i.ExpiresAt,
-	)
-	return i, err
-}
-
-const updateUser = `-- name: UpdateUser :one
-UPDATE users SET email = $1, name = $2, updated_at = now()
-WHERE issuer = $3 AND subject = $4
-RETURNING id
-`
-
-type UpdateUserParams struct {
-	Email   string
-	Name    string
+type OriginalIdentityParams struct {
+	ID      uuid.UUID
 	Issuer  string
 	Subject string
 }
 
-func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, updateUser,
-		arg.Email,
-		arg.Name,
+// The settings row keeps the original sign-in even after it was unlinked.
+func (q *Queries) OriginalIdentity(ctx context.Context, arg OriginalIdentityParams) (bool, error) {
+	row := q.db.QueryRow(ctx, originalIdentity, arg.ID, arg.Issuer, arg.Subject)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const saveIdentityAddress = `-- name: SaveIdentityAddress :exec
+INSERT INTO accounts_go.oidc_identity_emails (id, issuer, subject, email, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $5)
+ON CONFLICT (issuer, subject) DO UPDATE SET email = excluded.email, updated_at = excluded.updated_at
+`
+
+type SaveIdentityAddressParams struct {
+	ID      uuid.UUID
+	Issuer  string
+	Subject string
+	Email   string
+	At      time.Time
+}
+
+func (q *Queries) SaveIdentityAddress(ctx context.Context, arg SaveIdentityAddressParams) error {
+	_, err := q.db.Exec(ctx, saveIdentityAddress,
+		arg.ID,
 		arg.Issuer,
 		arg.Subject,
+		arg.Email,
+		arg.At,
 	)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	return err
+}
+
+const updateAccountAddress = `-- name: UpdateAccountAddress :exec
+UPDATE accounts_go.accounts SET email = $1, email_key = $2, updated_at = now() WHERE id = $3
+`
+
+type UpdateAccountAddressParams struct {
+	Email    string
+	EmailKey string
+	ID       uuid.UUID
+}
+
+func (q *Queries) UpdateAccountAddress(ctx context.Context, arg UpdateAccountAddressParams) error {
+	_, err := q.db.Exec(ctx, updateAccountAddress, arg.Email, arg.EmailKey, arg.ID)
+	return err
 }
 
 const updateUserSettings = `-- name: UpdateUserSettings :execrows

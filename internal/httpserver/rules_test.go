@@ -5,7 +5,6 @@ package httpserver_test
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -479,22 +478,10 @@ func TestRulesBelongToOnePerson(t *testing.T) {
 			t.Errorf("the logs hold %q", value)
 		}
 	}
-	c.call(http.MethodDelete, "/v1/me", nil, http.StatusNoContent, nil)
+	c.deleteAccount()
 	for _, table := range []string{"rules", "refused_suggestions"} {
 		if n := e.count("SELECT count(*) FROM " + table); n != 0 {
 			t.Errorf("%s: %d rows", table, n)
 		}
-	}
-}
-
-// The web app has an origin of its own. A browser asks before it changes a rule.
-func TestRuleChangeFromTheWebApp(t *testing.T) {
-	t.Parallel()
-	e := newEnv(t, options{})
-	r := httptest.NewRequestWithContext(t.Context(), http.MethodOptions, apiURL+"/v1/rules/"+uuid.NewString(), nil)
-	r.Header.Set("Origin", appURL)
-	r.Header.Set("Access-Control-Request-Method", http.MethodPut)
-	if got := e.do(r).Header().Get("Access-Control-Allow-Methods"); !strings.Contains(got, http.MethodPut) {
-		t.Errorf("allowed methods: %q", got)
 	}
 }

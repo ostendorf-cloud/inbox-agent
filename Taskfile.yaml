@@ -463,7 +463,6 @@ tasks:
       INBOX_AGENT_LOG_LEVEL: debug
       INBOX_AGENT_DATABASE_URL: postgres://inbox_agent_app:inbox_agent_app@127.0.0.1:5432/inbox_agent?sslmode=disable
       INBOX_AGENT_MIGRATE_DATABASE_URL: postgres://inbox_agent_owner:inbox_agent_owner@127.0.0.1:5432/inbox_agent?sslmode=disable
-      INBOX_AGENT_PUBLIC_URL: http://localhost:8080
       INBOX_AGENT_APP_URL: http://localhost:3000
       INBOX_AGENT_ALLOWED_HOSTS: 127.0.0.1
       INBOX_AGENT_OIDC_ISSUER: http://localhost:8090
@@ -489,7 +488,7 @@ tasks:
       - air
 
   dev:web:
-    desc: Start the web app with reload on 127.0.0.1. It calls the API at the address in apps/app/public/config.json
+    desc: Start the web app with reload on 127.0.0.1. It sends /v1 and /auth on to the API of task dev, on port 8080
     deps: [prepare:web]
     vars:
       WEB_PORT: '{{.WEB_PORT | default "3000"}}'

@@ -33,11 +33,10 @@ import {
   type StoredMessage,
 } from './data.ts'
 import { exampleDay } from './example-day.ts'
+import { accounts, changeAccounts, cookies, resetAccounts, sessionCookie, trusted } from './mock-accounts.ts'
 
 const port = Number(process.env.E2E_API_PORT ?? 8791)
-const appOrigin = process.env.E2E_APP_ORIGIN ?? 'http://127.0.0.1:4191'
 const self = `http://127.0.0.1:${port}`
-const cookie = 'mock_session'
 
 let personal:
   | {
@@ -137,20 +136,13 @@ createServer(async (request, response) => {
   const path = url.pathname
   const method = request.method ?? 'GET'
 
-  response.setHeader('Access-Control-Allow-Origin', appOrigin)
-  response.setHeader('Access-Control-Allow-Credentials', 'true')
-  response.setHeader('Vary', 'Origin')
-  if (method === 'OPTIONS') {
-    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE')
-    response.setHeader('Access-Control-Allow-Headers', 'Content-Type')
-    return send(response, 204)
-  }
-
   if (path === '/health') return send(response, 200, {})
   if (path === '/__mock/calls') return send(response, 200, calls)
   if (path.startsWith('/__mock/')) {
     const action = path.slice('/__mock/'.length)
+    if (action === 'accounts') changeAccounts(await read(request))
     if (action === 'reset') {
+      resetAccounts()
       personal = undefined
       state = seed()
       calls = []
@@ -160,6 +152,13 @@ createServer(async (request, response) => {
       message.state = action === 'summary-ready' ? 'summarized' : 'failed'
       if (message.state === 'summarized') message.summary = 'Confirm your workshop seat.'
       publish('messages')
+    }
+    if (action === 'switch-account') {
+      state.me = { ...state.me, id: id(3), name: 'Sam Example', email: 'sam@example.com' }
+      state.messages = []
+    }
+    if (action === 'disconnect') {
+      for (const stream of streams) stream.end()
     }
     if (action === 'empty') state = { ...state, mailboxes: [], messages: [] }
     if (action === 'sign-in-failed') {
@@ -219,15 +218,10 @@ createServer(async (request, response) => {
     return send(response, 204)
   }
 
-  if (path === '/v1/auth/login') {
-    response.writeHead(302, {
-      'Set-Cookie': `${cookie}=1; Path=/; HttpOnly; SameSite=Lax`,
-      Location: `${appOrigin}/${url.searchParams.get('locale') ?? 'en-US'}`,
-    })
-    return response.end()
-  }
-
-  if (!request.headers.cookie?.includes(`${cookie}=1`)) return problem(response, 401, 'unauthenticated')
+  if (path.startsWith('/auth/') && method !== 'GET') calls.push({ method, path, body: null })
+  if (path.startsWith('/auth/')) return accounts(request, response, path.slice('/auth'.length), state.me)
+  if (cookies(request).get(sessionCookie) !== '1') return problem(response, 401, 'unauthenticated')
+  if (method !== 'GET' && !trusted(request)) return problem(response, 403, 'forbidden')
 
   const body = method === 'POST' || method === 'PUT' || method === 'PATCH' ? await read(request) : {}
   if (path.startsWith('/v1/me/model')) {
@@ -270,10 +264,6 @@ createServer(async (request, response) => {
   }
   if (method !== 'GET') calls.push({ method, path, body })
 
-  if (path === '/v1/auth/logout') {
-    response.setHeader('Set-Cookie', `${cookie}=; Path=/; Max-Age=0`)
-    return send(response, 204)
-  }
   if (path === '/v1/events') {
     response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' })
     response.write(': connected\n\n')
@@ -281,11 +271,11 @@ createServer(async (request, response) => {
     request.on('close', () => streams.delete(response))
     return
   }
+  if (path === '/v1/me/export') {
+    response.setHeader('Content-Disposition', 'attachment; filename="inbox-agent-account.json"')
+    return send(response, 200, { id: state.me.id, email: state.me.email })
+  }
   if (path === '/v1/me') {
-    if (method === 'DELETE') {
-      response.setHeader('Set-Cookie', `${cookie}=; Path=/; Max-Age=0`)
-      return send(response, 204)
-    }
     if (method === 'PATCH') state.me = { ...state.me, ...body }
     return send(response, 200, state.me)
   }

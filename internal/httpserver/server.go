@@ -76,7 +76,7 @@ type Options struct {
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
 
-	// AppURL is the address of the web app, the only allowed origin.
+	// AppURL is the address of the web app and of this API, the only allowed origin.
 	AppURL string
 	// AllowedHosts are the values of the Host header that are answered, besides the probes.
 	AllowedHosts       []string
@@ -86,10 +86,12 @@ type Options struct {
 type server struct {
 	Options
 	limits limits
+	// pictures holds a place for every image that is being decoded.
+	pictures chan struct{}
 }
 
 // New builds the handler of the API with its middleware: telemetry, request ID, request log,
-// recovery from a panic, security headers, the check of the host, CORS and a limit on the body.
+// recovery from a panic, security headers, the check of the host and a limit on the body.
 // Every route needs a session unless access.go says otherwise.
 func New(opts Options) http.Handler {
 	if opts.Logger == nil {
@@ -110,7 +112,7 @@ func New(opts Options) http.Handler {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	s := &server{Options: opts, limits: newLimits(opts.Now)}
+	s := &server{Options: opts, limits: newLimits(opts.Now), pictures: make(chan struct{}, maxPictures)}
 
 	mux := http.NewServeMux()
 	guarded := &guardedMux{mux: mux, server: s}
@@ -121,6 +123,7 @@ func New(opts Options) http.Handler {
 	guarded.HandleFunc("GET /healthz", healthz)
 	guarded.HandleFunc("GET /readyz", readyz(opts.Lifecycle, ping))
 	s.mountByHand(guarded)
+	mux.HandleFunc(auth.Mount+"/", s.accounts)
 
 	strict := gen.NewStrictHandlerWithOptions(&api{s}, nil, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  requestError,
@@ -151,7 +154,6 @@ func New(opts Options) http.Handler {
 		recoverMiddleware(),
 		securityHeadersMiddleware(),
 		hostMiddleware(opts.AllowedHosts),
-		corsMiddleware(opts.AppURL),
 		bodyLimitMiddleware(),
 	)
 }

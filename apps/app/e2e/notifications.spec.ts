@@ -21,7 +21,7 @@ test.beforeEach(async ({ context, page, request }) => {
   await signIn(context)
   await answerPermission(page, 'granted')
   await request.post(`${apiOrigin}/__mock/push`)
-  await page.addInitScript((key) => {
+  await context.addInitScript((key) => {
     const subscription = (endpoint: string) =>
       ({
         endpoint,
@@ -101,8 +101,38 @@ test('signing out removes the entry of this browser before the logout', async ({
   const made = (await calls(request)).map((call) => `${call.method} ${call.path}`)
   const deleted = made.findIndex((call) => call.startsWith('DELETE /v1/push-subscriptions/'))
   expect(deleted).toBeGreaterThan(-1)
-  expect(made.indexOf('POST /v1/auth/logout')).toBeGreaterThan(deleted)
+  expect(made.indexOf('DELETE /auth/v1/sessions/current')).toBeGreaterThan(deleted)
   expect(await subscribed(page)).toBeNull()
+})
+
+test('an old tab keeps the new account’s subscription', async ({ context, page, request }) => {
+  const second = await context.newPage()
+  const connected = page.waitForResponse('**/v1/events')
+  await page.goto('/en-US')
+  await connected
+  await expect(page.getByRole('button', { name: 'Alex Example' })).toBeVisible()
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await request.post(`${apiOrigin}/__mock/switch-account`)
+  await answerPermission(second, 'granted')
+  await second.goto('/en-US/settings')
+  await expect(second.getByRole('button', { name: 'Sam Example' })).toBeVisible()
+  const toggle = second.getByRole('switch', { name: 'Notifications in this browser' })
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+
+  await expect(page.getByRole('button', { name: 'Alex Example' })).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: false })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect(page.getByRole('button', { name: 'Sam Example' })).toBeVisible()
+  expect(await subscribed(second)).not.toBeNull()
+  await second.reload()
+  await expect(toggle).toBeChecked()
 })
 
 test('the subscription of another person ends', async ({ page }) => {
@@ -137,10 +167,39 @@ test('the rule dialog offers the switch only for keep', async ({ page, request }
 test('without a key there is no card and no switch', async ({ page, request }) => {
   await request.post(`${apiOrigin}/__mock/reset`)
   await page.goto('/en-US/settings')
-  await expect(page.getByRole('heading', { name: 'Delete account' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Notifications' })).toHaveCount(0)
   await page.goto('/en-US/rules')
   await page.getByRole('button', { name: 'New rule' }).click()
   await expect(page.getByRole('dialog', { name: 'New rule' }).getByLabel('Then')).toBeVisible()
   await expect(page.getByRole('switch')).toHaveCount(0)
+})
+
+test.describe('a subscription saved before the app opens', () => {
+  test.use({ allowStatuses: [401, 503] })
+
+  test('a failed session check keeps it until expiry is confirmed', async ({ context, page }) => {
+    await page.goto('/en-US/settings')
+    const toggle = page.getByRole('switch', { name: 'Notifications in this browser' })
+    await toggle.click()
+    await expect(toggle).toBeChecked()
+    await context.clearCookies()
+    await page.route(
+      '**/v1/me',
+      (route) =>
+        route.fulfill({
+          status: 503,
+          contentType: 'application/problem+json',
+          json: { title: 'unavailable', status: 503, code: 'unavailable' },
+        }),
+      { times: 1 },
+    )
+    const failed = page.waitForResponse((response) => response.status() === 503)
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await failed
+    expect(await subscribed(page)).not.toBeNull()
+    await page.reload()
+    await expect(page).toHaveURL(/sign-in/)
+    await expect.poll(() => subscribed(page)).toBeNull()
+  })
 })

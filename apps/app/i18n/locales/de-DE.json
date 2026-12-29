@@ -1,5 +1,8 @@
 {
-  "version": { "local": "Lokaler Build", "release": "Versionshinweise für @:app.name v{value}" },
+  "version": {
+    "local": "Lokaler Build",
+    "release": "Versionshinweise für @:app.name v{value}"
+  },
   "app": {
     "name": "Inbox Agent"
   },
@@ -39,13 +42,10 @@
   },
   "signIn": {
     "title": "Anmelden",
-    "text": "Du meldest dich mit deinem Konto beim Anbieter dieser Installation an. Hinein kommen nur Adressen, die der Betreiber erlaubt.",
-    "button": "Anmelden",
-    "error": {
-      "notAllowed": "Diese E-Mail-Adresse ist hier nicht erlaubt, oder der Anbieter hat sie nicht bestätigt. Bitte den Betreiber, sie einzutragen, und melde dich dann erneut an.",
-      "failed": "Die Anmeldung wurde nicht abgeschlossen. Starte sie neu.",
-      "unavailable": "Der Anmeldeanbieter antwortet nicht. Versuche es in ein paar Minuten erneut."
-    }
+    "text": "Die erste Anmeldung läuft über den Anbieter dieser Installation und legt dein Konto an. Hinein kommen nur Adressen, die der Betreiber erlaubt. Danach kannst du unter Einstellungen ein Passwort oder einen Passkey hinzufügen.",
+    "returnTitle": "Anmeldung abschließen",
+    "returnText": "Du kommst vom Anbieter zurück. Schließe den offenen Schritt hier ab.",
+    "toSignIn": "Zur Anmeldung"
   },
   "dialog": {
     "cancel": "Abbrechen",
@@ -371,11 +371,9 @@
   },
   "settings": {
     "account": {
-      "title": "Konto",
-      "text": "Dein Name und deine Adresse kommen vom Anmeldeanbieter.",
-      "name": "Name",
-      "email": "E-Mail",
-      "none": "Nicht gesetzt"
+      "dataTitle": "Deine Daten",
+      "dataText": "Lade als Datei herunter, was das Konto enthält: Name, Bild, Adresse, Sprache, Zeitzone, verknüpfte Anbieter, Passkeys und die Namen deiner API-Schlüssel. Postfächer und Mails sind nicht dabei.",
+      "download": "Kontodaten herunterladen"
     },
     "timeZone": {
       "title": "Zeitzone",
@@ -415,12 +413,6 @@
         "text": "Dieser Browser bekommt keine Benachrichtigung mehr. Um sie wieder zu bekommen, schalte sie in dem Browser ein.",
         "done": "Der Browser ist entfernt."
       }
-    },
-    "delete": {
-      "title": "Konto löschen",
-      "text": "@:app.name löscht dein Konto, deine Postfächer, deine Regeln, die gespeicherten Nachrichten, die Browser mit Benachrichtigungen und jede Sitzung. Die Mail bei deinem Anbieter bleibt, wie sie ist.",
-      "action": "Konto löschen",
-      "confirmTitle": "Dein Konto endgültig löschen?"
     }
   },
   "errors": {
@@ -428,11 +420,11 @@
     "toStart": "Zu heute",
     "settings": {
       "title": "Die Einstellungen fehlen",
-      "text": "Die App konnte config.json oder deren api_url nicht lesen. Setze STATIC_SERVER_VAR_API_URL, wenn du den Container startest, und lade die Seite neu."
+      "text": "Die App konnte config.json nicht lesen. Lade die Seite neu."
     },
     "unreachable": {
       "title": "Die API antwortet nicht",
-      "text": "Prüfe, ob die API läuft und ob api_url in config.json auf sie zeigt, und versuche es dann erneut."
+      "text": "Prüfe, ob die API läuft und ob der Reverse Proxy /v1 und /auth an sie leitet, und versuche es dann erneut."
     },
     "page": {
       "title": "Diese Seite gibt es nicht",
@@ -753,6 +745,92 @@
       "inconclusive": "Der Test war nicht eindeutig. Prüfe deine Einstellungen.",
       "failed": "Prüfe deine Einstellungen und versuche es erneut.",
       "updated": "Modelleinstellungen aktualisiert."
+    }
+  },
+  "accounts": {
+    "login": "Anmelden",
+    "signup": "Konto erstellen",
+    "resetRequest": "Link zum Zurücksetzen anfordern",
+    "reset": "Passwort zurücksetzen",
+    "confirmEmail": "E-Mail-Adresse bestätigen",
+    "sendMail": "Bestätigungsmail senden",
+    "passkey": "Passkey verwenden",
+    "provider": "Anmelden mit",
+    "logout": "Abmelden",
+    "complete": "Anmeldung abschließen",
+    "confirmTotp": "Authentifikator bestätigen",
+    "revoke": "Schlüssel widerrufen",
+    "register_passkey": "Passkey hinzufügen",
+    "remove_passkey": "Passkey entfernen",
+    "link_oidc": "Anbieter verknüpfen",
+    "unlink_oidc": "Verknüpfung aufheben",
+    "change_password": "Passwort ändern",
+    "setup_totp": "Authentifikator einrichten",
+    "disable_totp": "Authentifikator deaktivieren",
+    "regenerate_codes": "Ersatzcodes erneuern",
+    "create_api_key": "API-Schlüssel erstellen",
+    "deletion": "Konto löschen",
+    "email": "E-Mail-Adresse",
+    "password": "Passwort",
+    "newPassword": "Neues Passwort (mindestens 10 Zeichen)",
+    "currentPassword": "Aktuelles Passwort",
+    "name": "Schlüsselname",
+    "scope": "Berechtigung: read oder write",
+    "otp": "Code aus der App",
+    "recovery": "Ersatzcode",
+    "retry": "Erneut versuchen",
+    "pending": "Bitte warten…",
+    "success": "Erledigt.",
+    "accepted": "Dein Konto ist gesperrt. Seine Daten werden gelöscht.",
+    "cancel": "Abbrechen",
+    "dismiss": "Schließen",
+    "error": "Die Anfrage ist fehlgeschlagen. Versuche es in einem Moment erneut.",
+    "invalidInput": "Fülle jedes Feld aus. Ein Passwort braucht 10 bis 200 Zeichen, ein Code 6 Ziffern.",
+    "unsupported": "Dein Browser unterstützt diese Methode nicht.",
+    "canceled": "Die Anfrage wurde abgebrochen, oder die Adresse ist hier nicht erlaubt. Bitte den Betreiber, sie einzutragen, und versuche es dann erneut.",
+    "profile": "Profil",
+    "editor": {
+      "name": "Anzeigename",
+      "hint": "Gib 1 bis 100 Zeichen ein. Leerzeichen am Anfang und Ende entfallen.",
+      "saveName": "Namen speichern",
+      "clear": "Namen löschen",
+      "picture": "Bild auswählen",
+      "replace": "Bild ersetzen",
+      "remove": "Bild entfernen",
+      "savePicture": "Bild speichern",
+      "preview": "Bildvorschau",
+      "horizontal": "Horizontale Position",
+      "vertical": "Vertikale Position",
+      "zoom": "Zoom",
+      "invalidName": "Gib 1 bis 100 Zeichen ohne Steuerzeichen ein.",
+      "invalidPicture": "Wähle ein JPEG, PNG oder ein unbewegtes WebP. JPEG-Dateien dürfen höchstens 32 Scans enthalten.",
+      "large": "Wähle eine Datei mit höchstens 5 MiB, 8192 Pixeln je Seite und insgesamt 16 Millionen Pixeln."
+    },
+    "account": "Konto",
+    "security": "Sicherheit",
+    "apiKeys": "API-Schlüssel",
+    "warning": "@:app.name löscht dein Konto, deine Postfächer, deine Regeln, die gespeicherten Nachrichten, die Browser mit Benachrichtigungen, deine API-Schlüssel und jede Sitzung. Die Mail bei deinem Anbieter bleibt, wie sie ist.",
+    "language": "Kontosprache",
+    "secret": "Speichere den Schlüssel jetzt. Du siehst ihn nur einmal.",
+    "codes": "Speichere die Ersatzcodes jetzt.",
+    "setup": "Füge diese Adresse in deiner Authentifikator-App hinzu oder gib den Wert nach secret= von Hand ein.",
+    "remaining": "Verbleibende Ersatzcodes",
+    "recent": "Letzte Anmeldung",
+    "verify": "Identität bestätigen",
+    "unknownProvider": "Anbieter nicht verfügbar",
+    "secondFactor": "Gib den Code deiner Authentifikator-App oder einen Ersatzcode ein.",
+    "emptyKeys": "Mit einem API-Schlüssel liest ein Programm deine Zusammenfassungen. Du hast noch keinen.",
+    "emptyPasskeys": "Mit einem Passkey meldest du dich über dein Gerät an. Du hast noch keinen.",
+    "signedOut": "Abgemeldet",
+    "problems": {
+      "oidc_stale": "Die Anfrage ist abgelaufen. Starte sie erneut.",
+      "oidc_failed": "Der Anbieter konnte dich nicht anmelden. Versuche es in ein paar Minuten erneut.",
+      "unauthorized": "Das passt nicht. Prüfe es und versuche es erneut.",
+      "fresh_authentication_required": "Bestätige deine Identität erneut.",
+      "invalid": "Prüfe deine Eingaben und versuche es erneut. Ein API-Schlüssel hat die Berechtigung read oder write.",
+      "forbidden": "Der Server hat das abgelehnt. Lade die Seite neu und versuche es erneut.",
+      "conflict": "Danach könntest du dich nicht mehr anmelden, oder es wurde schon geändert. Lade die Seite neu.",
+      "limited": "Zu viele Versuche. Warte eine Minute und versuche es erneut."
     }
   }
 }

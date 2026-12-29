@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: Elastic-2.0
+
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
+import {
+  apiOrigin,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  provider,
+  signIn,
+  test,
+} from './fixtures.ts'
+import { code } from './mock-accounts.ts'
+
+const accounts = (request: APIRequestContext, change: Record<string, unknown>) =>
+  request.post(`${apiOrigin}/__mock/accounts`, { data: change })
+
+const words = {
+  'en-US': {
+    title: 'Sign in',
+    via: 'Sign in with Example ID',
+    go: 'Sign in with',
+    password: 'Sign in',
+    imprint: /Imprint/,
+    refused: 'the address is not allowed here',
+    failed: 'The provider could not sign you in.',
+    stale: 'This request expired.',
+    complete: 'Finish sign-in',
+    otp: 'Authenticator code',
+    close: 'Close',
+    verify: 'Verify your identity',
+    delete: 'Delete account',
+    warning: 'deletes your account, your mailboxes',
+    download: 'Download account data',
+  },
+  'de-DE': {
+    title: 'Anmelden',
+    via: 'Anmelden mit Example ID',
+    go: 'Anmelden mit',
+    password: 'Anmelden',
+    imprint: /Impressum/,
+    refused: 'die Adresse ist hier nicht erlaubt',
+    failed: 'Der Anbieter konnte dich nicht anmelden.',
+    stale: 'Die Anfrage ist abgelaufen.',
+    complete: 'Anmeldung abschließen',
+    otp: 'Code aus der App',
+    close: 'Schließen',
+    verify: 'Identität bestätigen',
+    delete: 'Konto löschen',
+    warning: 'löscht dein Konto, deine Postfächer',
+    download: 'Kontodaten herunterladen',
+  },
+} as const
+
+async function viaProvider(page: Page, locale: keyof typeof words) {
+  const t = words[locale]
+  await page.getByRole('button', { name: t.via }).click()
+  await page.getByRole('dialog').getByRole('button', { name: t.go, exact: true }).click()
+}
+
+/** The result line of the account view. The page also announces its title. */
+const accountStatus = (page: Page) =>
+  page.getByRole('region', { name: /^(Account|Konto)$/ }).getByRole('status')
+
+async function enterCode(page: Page, label: string) {
+  await page.getByRole('dialog').getByRole('textbox', { name: label }).first().click()
+  await page.keyboard.type(code)
+}
+
+/** Opens the settings with the shared account view. */
+async function settings(page: Page, context: BrowserContext) {
+  await signIn(context)
+  await page.goto('/en-US/settings')
+  await expect(page.getByRole('heading', { name: 'Security' })).toBeVisible()
+  return page.getByRole('region', { name: 'Account', exact: true })
+}
+
+for (const locale of ['en-US', 'de-DE'] as const) {
+  const t = words[locale]
+
+  test(`the provider signs in and leads to the wanted page, in ${locale}`, async ({ page, context }) => {
+    await provider(context)
+    await page.goto(`/${locale}/rules`)
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in\\?return_to=`))
+    await expect(page).toHaveTitle(/Inbox Agent/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.title)
+    await expect(page.getByRole('link', { name: t.imprint })).toHaveAttribute(
+      'href',
+      'https://example.com/imprint',
+    )
+    await expect(page.getByRole('button', { name: t.via })).toBeVisible()
+    await expectAccessible(page)
+    await viaProvider(page, locale)
+    await expect(page).toHaveURL(new RegExp(`/${locale}/rules$`))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(locale === 'de-DE' ? 'Regeln' : 'Rules')
+    expect(context.pages()).toHaveLength(1)
+    // The result of the provider works once: going there again only offers the sign-in.
+    await page.goto('/account/return')
+    await expect(
+      page.getByRole('link', { name: locale === 'de-DE' ? 'Zur Anmeldung' : 'To the sign-in' }),
+    ).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  })
+
+  test.describe(`refused in ${locale}`, () => {
+    test.use({ allowStatuses: [401, 403, 410, 502] })
+
+    for (const [answer, text] of [
+      ['refused', t.refused],
+      ['failed', t.failed],
+    ] as const) {
+      test(`the provider ${answer}`, async ({ page, context, request }) => {
+        await provider(context)
+        await accounts(request, { provider: answer })
+        await page.goto(`/${locale}/sign-in`)
+        await viaProvider(page, locale)
+        await expect(page).toHaveURL(/\/account\/return$/)
+        await expect(accountStatus(page)).toContainText(text)
+        await expectAccessible(page)
+        await page.getByRole('button', { name: t.close, exact: true }).click()
+        await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in$`))
+      })
+    }
+
+    test('an attempt that the server no longer knows', async ({ page, context, request }) => {
+      await context.route('https://id.example.com/**', async (route) => {
+        await request.post(`${apiOrigin}/__mock/reset`)
+        await route.fulfill({ status: 303, headers: { Location: `${apiOrigin}/account/return` } })
+      })
+      await page.goto(`/${locale}/sign-in`)
+      await viaProvider(page, locale)
+      await expect(accountStatus(page)).toContainText(t.stale)
+    })
+  })
+
+  test(`the second factor follows the provider, in ${locale}`, async ({ page, context, request }) => {
+    await provider(context)
+    await accounts(request, { totp: true })
+    await page.goto(`/${locale}/rules`)
+    await viaProvider(page, locale)
+    await expect(page.getByRole('dialog', { name: t.complete })).toBeVisible()
+    await expectAccessible(page)
+    await enterCode(page, t.otp)
+    await page.getByRole('dialog').getByRole('button', { name: t.complete }).click()
+    await expect(page).toHaveURL(new RegExp(`/${locale}/rules$`))
+  })
+
+  test(`deleting the account asks for a proof, in ${locale}`, async ({ page, context }) => {
+    await provider(context)
+    await signIn(context)
+    await page.goto(`/${locale}/settings`)
+    await page.getByRole('button', { name: t.delete }).click()
+    const dialog = page.getByRole('dialog', { name: t.delete })
+    await expect(dialog).toContainText(t.warning)
+    await expect(dialog.getByRole('combobox', { name: t.verify })).toHaveValue('provider:openid')
+    await expectAccessible(page)
+    await dialog.getByRole('button', { name: t.delete }).click()
+    // The browser comes back from the provider, and the deletion waits for one more click.
+    await expect(page).toHaveURL(/\/account\/return$/)
+    await page.getByRole('dialog', { name: t.delete }).getByRole('button', { name: t.delete }).click()
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in`))
+    await page.goto(`/${locale}/rules`)
+    await expect(page).toHaveURL(/sign-in/)
+  })
+
+  test(`the account data downloads as a file, in ${locale}`, async ({ page, context }) => {
+    await signIn(context)
+    await page.goto(`/${locale}/settings`)
+    const waiting = page.waitForEvent('download')
+    await page.getByRole('link', { name: t.download }).click()
+    expect((await waiting).suggestedFilename()).toBe('inbox-agent-account.json')
+  })
+}
+
+test('the language of the old cookie moves to the storage', async ({ page, context }) => {
+  await context.addCookies([{ name: 'inbox-agent_locale', value: 'de-DE', url: apiOrigin }])
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/de-DE\/sign-in$/)
+  expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain('inbox-agent_locale')
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/de-DE\/sign-in$/)
+})
+
+test('the keyboard reaches the provider', async ({ page, context }) => {
+  await provider(context)
+  await page.goto('/en-US/sign-in')
+  const button = page.getByRole('button', { name: words['en-US'].via })
+  await expect(button).toBeEnabled()
+  await button.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Sign in with', exact: true }).press('Enter')
+  await expect(page).toHaveURL(/\/en-US\/days\//)
+})
+
+test('a name and a picture show in the menu and stay removed', async ({ page, context }) => {
+  const account = await settings(page, context)
+  await expectAccessible(page)
+  await account.getByRole('textbox', { name: 'Display name' }).fill('Robin Example')
+  await account.getByRole('button', { name: 'Save name' }).click()
+  await expect(page.getByRole('button', { name: /Robin Example Open your menu/ })).toBeVisible()
+  // A picture of 1 by 1 pixel.
+  const png =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+  await account
+    .locator('input[type=file]')
+    .setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await account.getByRole('button', { name: 'Save picture' }).click()
+  await expect(account.getByRole('button', { name: 'Remove picture' })).toBeVisible()
+  await expect(page.locator('[data-slot=sidebar] img')).toHaveAttribute(
+    'src',
+    /\/auth\/v1\/accounts\/.*\/pictures\//,
+  )
+  await account.getByRole('button', { name: 'Remove picture' }).click()
+  await expect(page.locator('[data-slot=sidebar] img')).toHaveCount(0)
+  await account.getByRole('button', { name: 'Clear name' }).click()
+  await expect(page.getByRole('button', { name: /alex@example.com Open your menu/ })).toBeVisible()
+})
+
+test('an API key shows once and can be revoked', async ({ page, context }) => {
+  const account = await settings(page, context)
+  await account.getByRole('button', { name: 'Create API key' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: 'Key name' }).fill('Calendar')
+  await dialog.getByRole('textbox', { name: 'Scope: read or write' }).fill('read')
+  await dialog.getByRole('button', { name: 'Create API key' }).click()
+  await expect(page.getByRole('dialog')).toContainText(`ia_${'k'.repeat(43)}`)
+  await expectAccessible(page)
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).last().click()
+  await page.reload()
+  await expect(account.getByText(/Calendar · read/)).toBeVisible()
+  await expect(page.getByText('kkkk')).toHaveCount(0)
+  await account.getByRole('button', { name: /Revoke key/ }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click()
+  await expect(account.getByText(/You have none yet/).first()).toBeVisible()
+})
+
+test.describe('changes that need a proof', () => {
+  test.use({ allowStatuses: [401, 403] })
+
+  test('a first password through the provider, then a sign-in with it', async ({
+    page,
+    context,
+    request,
+  }) => {
+    await provider(context)
+    await accounts(request, { stale: true })
+    const account = await settings(page, context)
+    await account.getByRole('button', { name: 'Change password' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Change password' })
+    await dialog.getByRole('textbox', { name: /New password/ }).fill('a long enough passphrase')
+    await dialog.getByRole('button', { name: 'Change password' }).click()
+    await expect(dialog).toContainText('Verify your identity again.')
+    await dialog.getByRole('textbox', { name: /New password/ }).fill('a long enough passphrase')
+    await dialog.getByRole('button', { name: 'Change password' }).click()
+    await expect(page).toHaveURL(/\/account\/return$/)
+    const resumed = page.getByRole('dialog', { name: 'Change password' })
+    await resumed.getByRole('textbox', { name: /New password/ }).fill('a long enough passphrase')
+    await resumed.getByRole('button', { name: 'Change password' }).click()
+    await expect(page).toHaveURL(/\/en-US\/sign-in/)
+
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    const form = page.getByRole('dialog', { name: 'Sign in' })
+    await form.getByRole('textbox', { name: 'Email' }).fill('alex@example.com')
+    await form.getByLabel('Password', { exact: true }).fill('another passphrase')
+    await form.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page.getByRole('dialog')).toContainText('That did not match.')
+    await form.getByLabel('Password', { exact: true }).fill('a long enough passphrase')
+    await form.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page).toHaveURL(/\/en-US\/(settings|days\/.*)$/)
+  })
+
+  test('an authenticator app and its recovery codes', async ({ page, context }) => {
+    const account = await settings(page, context)
+    await account.getByRole('button', { name: 'Set up authenticator' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Set up authenticator' }).click()
+    await expect(page.getByRole('dialog')).toContainText('otpauth://totp/')
+    await expectAccessible(page)
+    await enterCode(page, 'Authenticator code')
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm authenticator' }).click()
+    await expect(page.getByRole('dialog')).toContainText('abcde-23456-789ab-cdef0')
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).last().click()
+    await expect(account).toContainText('Unused recovery codes 10')
+  })
+
+  test('a second identity is linked and unlinked', async ({ page, context }) => {
+    await provider(context)
+    const account = await settings(page, context)
+    await account.getByRole('button', { name: 'Link provider' }).click()
+    // Both pages show the new identity. Only the destination may open the unlink dialog.
+    const session = Promise.withResolvers<undefined>()
+    await page.route(
+      '**/v1/me',
+      async (route) => {
+        await session.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    const returning = page.waitForRequest('**/v1/me')
+    await page.getByRole('dialog').getByRole('button', { name: 'Link provider' }).click()
+    await returning
+    await expect(page).toHaveURL(/\/account\/return$/)
+    await expect(account).toBeHidden()
+    session.resolve(undefined)
+    await expect(page).toHaveURL(/\/en-US\/settings$/)
+    await expect(account.getByText('second@example.com').first()).toBeVisible()
+    await account.getByRole('button', { name: /Unlink provider.*second@example.com/ }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Unlink provider' }).click()
+    await expect(account.getByText('second@example.com')).toHaveCount(0)
+  })
+})
+
+test('a passkey is added and signs in', async ({ page, context, request }) => {
+  await accounts(request, { passkeys: true })
+  const devtools = await context.newCDPSession(page)
+  await devtools.send('WebAuthn.enable')
+  await devtools.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  })
+  // A passkey belongs to a name, never to an address of numbers.
+  const local = apiOrigin.replace('127.0.0.1', 'localhost')
+  await context.addCookies([
+    { name: 'mock_session', value: '1', url: local },
+    { name: 'inbox_agent_csrf', value: 'token', url: local },
+  ])
+  await page.goto(`${local}/en-US/settings`)
+  const account = page.getByRole('region', { name: 'Account', exact: true })
+  await account.getByRole('button', { name: 'Add passkey' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Add passkey' }).click()
+  await expect(account.getByRole('button', { name: /Remove passkey/ })).toBeVisible()
+  await page.getByRole('button', { name: /Open your menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  await page.getByRole('button', { name: 'Use passkey' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Use passkey' }).click()
+  await expect(page).toHaveURL(/\/en-US\/days\//)
+})
+
+test('sign out ends the session and forgets the data', async ({ page, context }) => {
+  await settings(page, context)
+  await page.getByRole('button', { name: /Open your menu/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/en-US\/sign-in$/)
+  expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain('mock_session')
+  await page.goBack()
+  await expect(page).toHaveURL(/sign-in/)
+})
+
+test('the account view fits a phone', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await settings(page, context)
+  await expectNoSidewaysScroll(page)
+})

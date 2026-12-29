@@ -93,6 +93,14 @@ func run(args []string, getenv config.Getenv, stdout, stderr io.Writer) int {
 	return 0
 }
 
+const (
+	// accountAttempts is how many sign-in steps one client may take in a minute. A sign-in at the
+	// provider takes three.
+	accountAttempts = 30
+	// accountCleanup is how often a failed deletion of an account is tried again.
+	accountCleanup = 10 * time.Minute
+)
+
 // flushTimeout is how long the last export over OTLP may take. It fits into the time a pod has
 // left after the drain delay and the shutdown of the server.
 const flushTimeout = 3 * time.Second
@@ -172,11 +180,20 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 		return err
 	}
 
-	signIn := auth.New(auth.Options{
-		Pool: pool, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
-		AllowedEmails: service.AllowedEmails, PublicURL: service.PublicURL, InsecureCookies: service.InsecureCookies,
-		SessionTTL: service.SessionTTL,
+	// Before anything serves or works: without the import nobody's data has an account.
+	if err := db.RequireAccounts(ctx, pool); err != nil {
+		return err
+	}
+	attempts := auth.NewLimiter(accountAttempts, time.Minute, nil)
+	people, err := auth.New(auth.Options{
+		Pool: pool, Logger: logger, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
+		ProviderName: service.OIDCName, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL,
+		EncryptionKey: service.EncryptionKey, SessionTTL: service.SessionTTL,
+		Limit: func(client string) bool { ok, _ := attempts.Allow(client); return ok },
 	})
+	if err != nil {
+		return err
+	}
 	bus := events.NewBus(pool, logger)
 	dialer := &mailbox.Dialer{PrivateHosts: service.PrivateMailHosts, Roots: service.MailRoots}
 	manager, err := models.New(ctx, pool, service.AI, service.EncryptionKey)
@@ -195,13 +212,13 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	work := worker.New(worker.Options{
 		Pool: pool, Cipher: cipher, Dialer: dialer, Triage: model, Logger: logger, Metrics: counters,
 		SyncInterval: service.SyncInterval, DailyMessages: service.AI.DailyMessages,
-		Push: sender, Allowed: signIn.Allowed,
+		Push: sender, Allowed: people.Admitted,
 	})
 
 	lifecycle := httpserver.NewLifecycle()
 	handler := httpserver.New(httpserver.Options{
 		Logger: logger, MeterProvider: tel.MeterProvider, Lifecycle: lifecycle,
-		Pool: pool, Auth: signIn, Cipher: cipher, Dialer: dialer, Events: bus,
+		Pool: pool, Auth: people, Cipher: cipher, Dialer: dialer, Events: bus,
 		Triage: model, ReplyTimeout: service.AI.ReplyTimeout, Metrics: counters, Push: sender,
 		AppURL: service.AppURL, AllowedHosts: service.AllowedHosts, TrustedProxyHeader: service.TrustedProxyHeader,
 	})
@@ -220,6 +237,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	var jobs sync.WaitGroup
 	jobs.Go(func() { bus.Run(background) })
 	jobs.Go(func() { work.Run(background) })
+	jobs.Go(func() { people.Run(background, accountCleanup) })
 	// The jobs end before the pool closes.
 	defer jobs.Wait()
 	defer stop()

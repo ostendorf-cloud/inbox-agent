@@ -135,15 +135,19 @@ priorityClassName: {{ . | quote }}
 {{- end }}
 {{- end }}
 
-{{- define "inbox-agent.publicUrl" -}}
-{{- if .Values.publicUrl -}}
-{{- .Values.publicUrl -}}
-{{- else -}}
-https://{{ required "set publicUrl or api.ingressHost" .Values.api.ingressHost }}
+{{- /* Until chart 0.5 the API had an address of its own. An old value must not look as if it still works. */}}
+{{- define "inbox-agent.removedValues" -}}
+{{- if or .Values.api.ingressEnabled .Values.api.httpRouteEnabled -}}
+{{- fail "remove api.ingressEnabled and api.httpRouteEnabled: the Ingress or HTTPRoute of the app sends /v1 and /auth to the API" -}}
+{{- end -}}
+{{- $app := .Values.appUrl | default (printf "https://%s" .Values.app.ingressHost) -}}
+{{- if and .Values.publicUrl (ne (trimSuffix "/" .Values.publicUrl) (trimSuffix "/" $app)) -}}
+{{- fail "remove publicUrl: the API answers on the address of the web app, below /v1 and /auth" -}}
 {{- end -}}
 {{- end }}
 
 {{- define "inbox-agent.appUrl" -}}
+{{- include "inbox-agent.removedValues" . -}}
 {{- if .Values.appUrl -}}
 {{- .Values.appUrl -}}
 {{- else -}}

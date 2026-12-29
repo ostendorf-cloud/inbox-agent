@@ -209,7 +209,6 @@ describe('display copy', () => {
     'help@inbox-agent.de',
     '@inbox-agent/theme',
     '`inbox-agent migrate`',
-    'inbox-agent_locale',
     'Keine Kompromisse',
     'multitasking',
   ])('allows %s', (text) => {

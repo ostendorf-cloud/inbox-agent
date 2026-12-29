@@ -57,6 +57,10 @@ func (w *Worker) ActNext(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	box, _, err := w.load(ctx, c.UserID, c.MailboxID)
+	if db.IsNoRows(err) {
+		// The account is being deleted, which takes the action with it.
+		return true, nil
+	}
 	if err != nil {
 		return true, err
 	}
@@ -166,6 +170,9 @@ func (w *Worker) restoreUnread(ctx context.Context, c claim) error {
 		return err
 	}
 	box, _, err := w.load(ctx, c.UserID, c.MailboxID)
+	if db.IsNoRows(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

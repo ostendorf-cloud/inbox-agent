@@ -32,6 +32,5 @@ async function setRead(on: boolean) {
     <SettingsAppearance />
     <SettingsModel />
     <SettingsNotifications />
-    <SettingsDelete />
   </section>
 </template>
