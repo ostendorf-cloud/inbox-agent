@@ -105,3 +105,10 @@ WITH boxes AS (
 )
 UPDATE actions SET lease_expires_at = 'infinity', undo_lease_expires_at = 'infinity'
 WHERE actions.user_id = @id AND (actions.state = 'confirmed' OR actions.undo_state = 'requested');
+
+-- name: ForgetDeletionProofs :exec
+DELETE FROM accounts_go.deletion_challenges WHERE account_id = @id;
+
+-- name: AccountMailLocale :one
+SELECT u.locale FROM users u JOIN accounts_go.accounts a ON a.id = u.id
+WHERE a.email = @email AND a.deleted_at IS NULL;

@@ -109,12 +109,24 @@ type storage interface {
 // store knows the provider, which accounts-go does not see: the last passkey may go when the
 // person can still sign in there.
 type store struct {
+	queries *sqlcgen.Queries
 	storage
 	factors accounts.FirstFactors
 }
 
 func (s store) RemovePasskey(ctx context.Context, c accounts.Credential, h [32]byte, clock accounts.Clock, id []byte, _ accounts.FirstFactors, a accounts.Authorization) error {
 	return s.storage.RemovePasskey(ctx, c, h, clock, id, s.factors, a)
+}
+
+// RedeemMail discards earlier provider and passkey proofs before the address
+// becomes eligible for deletion. The library has already checked the token.
+func (s store) RedeemMail(ctx context.Context, c accounts.Credential, h [32]byte, purpose accounts.MailPurpose, hash string, clock accounts.Clock) error {
+	if purpose == accounts.Confirmation {
+		if err := s.queries.ForgetDeletionProofs(ctx, c.ID); err != nil {
+			return err
+		}
+	}
+	return s.storage.RedeemMail(ctx, c, h, purpose, hash, clock)
 }
 
 // ConfirmDeletion stops jobs only when spending the link. A pending request stays usable.
@@ -178,7 +190,7 @@ func New(o Options) (*Service, error) {
 	if !ok {
 		return nil, errors.New("the account storage misses an operation")
 	}
-	s.store = store{full, accounts.FirstFactors{
+	s.store = store{sqlcgen.New(o.Pool), full, accounts.FirstFactors{
 		Password: true, Passkey: s.secure, Issuers: func(time.Time) []string { return []string{o.Issuer} },
 	}}
 	s.config = accounts.Config{

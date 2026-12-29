@@ -29,6 +29,6 @@ CREATE TABLE accounts_go.credential_authorizations (
     credential_digest bytea, verified boolean, failed_attempts integer NOT NULL, locked_until timestamptz,
     updated_at timestamptz NOT NULL, expires_at timestamptz NOT NULL
 );
-CREATE TABLE accounts_go.deletion_challenges (session_id uuid NOT NULL, expires_at timestamptz NOT NULL);
+CREATE TABLE accounts_go.deletion_challenges (account_id uuid NOT NULL, session_id uuid NOT NULL, expires_at timestamptz NOT NULL);
 CREATE TABLE accounts_go.oidc_attempts (session_id uuid, expires_at timestamptz NOT NULL);
 CREATE TABLE accounts_go.passkey_ceremonies (session_id uuid, expires_at timestamptz NOT NULL);

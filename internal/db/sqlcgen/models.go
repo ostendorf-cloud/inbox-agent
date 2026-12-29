@@ -51,6 +51,7 @@ type AccountsGoCredentialAuthorization struct {
 }
 
 type AccountsGoDeletionChallenge struct {
+	AccountID uuid.UUID
 	SessionID uuid.UUID
 	ExpiresAt time.Time
 }

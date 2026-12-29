@@ -15,7 +15,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
+
+	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/config"
 )
@@ -23,17 +26,18 @@ import (
 type delivery struct {
 	config.SMTP
 	origin string
+	pool   *pgxpool.Pool
 }
 
 var errDelivery = errors.New("account mail delivery failed")
 
 // AccountMail bounds both the number of connections and the time each delivery takes.
-func AccountMail(ctx context.Context, s config.SMTP, origin string) *accounts.MailConfig {
+func AccountMail(ctx context.Context, s config.SMTP, origin string, pool *pgxpool.Pool) *accounts.MailConfig {
 	if s.Host == "" {
 		return nil
 	}
 	slots := make(chan struct{}, 8)
-	return &accounts.MailConfig{Mail: delivery{s, origin}, Submit: func(work func(context.Context)) bool {
+	return &accounts.MailConfig{Mail: delivery{s, origin, pool}, Submit: func(work func(context.Context)) bool {
 		select {
 		case slots <- struct{}{}:
 			go func() {
@@ -67,7 +71,19 @@ func (d delivery) Send(ctx context.Context, m accounts.Message) error {
 		if m.Token == "" {
 			return errDelivery
 		}
-		body += "\r\n\r\n" + d.origin + path + "#" + m.Token + "\r\nValid until / Gültig bis " + m.ExpiresAt.UTC().Format(time.RFC3339)
+		until := "Valid until / Gültig bis "
+		if d.pool != nil {
+			locale, err := sqlcgen.New(d.pool).AccountMailLocale(ctx, m.Recipient)
+			if err != nil {
+				return errDelivery
+			}
+			en, de, _ := strings.Cut(body, "\r\n")
+			body, until = en, "Valid until "
+			if locale == "de-DE" {
+				body, until = de, "Gültig bis "
+			}
+		}
+		body += "\r\n\r\n" + d.origin + path + "#" + m.Token + "\r\n" + until + m.ExpiresAt.UTC().Format(time.RFC3339)
 	}
 	to, err := mail.ParseAddress(m.Recipient)
 	if err != nil || to.Address != m.Recipient || strings.ContainsAny(m.Recipient, "<>\r\n") {

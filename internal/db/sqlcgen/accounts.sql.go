@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const accountMailLocale = `-- name: AccountMailLocale :one
+SELECT u.locale FROM users u JOIN accounts_go.accounts a ON a.id = u.id
+WHERE a.email = $1 AND a.deleted_at IS NULL
+`
+
+func (q *Queries) AccountMailLocale(ctx context.Context, email string) (string, error) {
+	row := q.db.QueryRow(ctx, accountMailLocale, email)
+	var locale string
+	err := row.Scan(&locale)
+	return locale, err
+}
+
 const currentAddress = `-- name: CurrentAddress :one
 SELECT EXISTS (
     SELECT FROM accounts_go.accounts a
@@ -82,6 +94,15 @@ func (q *Queries) EnsureUser(ctx context.Context, arg EnsureUserParams) error {
 		arg.Locale,
 		arg.ID,
 	)
+	return err
+}
+
+const forgetDeletionProofs = `-- name: ForgetDeletionProofs :exec
+DELETE FROM accounts_go.deletion_challenges WHERE account_id = $1
+`
+
+func (q *Queries) ForgetDeletionProofs(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetDeletionProofs, id)
 	return err
 }
 

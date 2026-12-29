@@ -529,6 +529,11 @@ func TestDeletionWithMail(t *testing.T) {
 	proof := challenge(t, c.atProvider("/accounts/current/deletion/oidc/start", nil))
 	c.call(http.MethodPost, current+"deletion", map[string]string{"challenge": proof}, 409, nil)
 	c.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	for _, b := range []*browser{{e: e, origin: "https://other.example.com", cookies: c.cookies}, {e: e, origin: appURL, cookies: c.cookies, noCSRF: true}} {
+		if b.request(http.MethodPost, current+"email-confirmation", nil).Code < 400 {
+			t.Fatal("untrusted request accepted")
+		}
+	}
 	c.call(http.MethodPost, current+"email-confirmation", nil, 202, nil)
 	token := func(i int, purpose accounts.MailPurpose) map[string]string {
 		t.Helper()
@@ -546,6 +551,9 @@ func TestDeletionWithMail(t *testing.T) {
 		t.Fatal("verification reused")
 	}
 	c.call(http.MethodGet, "/v1/me", nil, 200, nil)
+	if c.request(http.MethodPost, current+"deletion", map[string]string{"challenge": proof}).Code < 400 {
+		t.Fatal("old proof accepted")
+	}
 	c.requestDeletion()
 	old := token(1, accounts.DeletionConfirmation)
 	c.call(http.MethodDelete, current+"deletion", nil, 204, nil)
@@ -572,5 +580,70 @@ func TestDeletionWithMail(t *testing.T) {
 	}
 	if token(3, accounts.DeletionCompleted)["token"] != "" {
 		t.Fatal("notice carries a token")
+	}
+}
+
+type unreliableMail struct {
+	capturedMail
+	fail bool
+}
+
+func (m *unreliableMail) Send(ctx context.Context, msg accounts.Message) error {
+	if err := m.capturedMail.Send(ctx, msg); err != nil {
+		return err
+	}
+	if m.fail {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func TestDeletionDeliveryFailure(t *testing.T) {
+	t.Parallel()
+	full := false
+	m := &unreliableMail{fail: true}
+	e := newEnv(t, options{allowed: []string{ada}, delivery: &accounts.MailConfig{Mail: m, Submit: func(work func(context.Context)) bool {
+		if full {
+			return false
+		}
+		work(t.Context())
+		return true
+	}}})
+	c := e.signIn(ada)
+	anon := e.newBrowser()
+	const verify = "/auth/v1/email-confirmations/confirm"
+	const request = "/auth/v1/accounts/current/email-confirmation"
+	const deletion = "/auth/v1/accounts/current/deletion"
+	const confirm = "/auth/v1/account-deletions/confirm"
+	latest := func() map[string]string {
+		t.Helper()
+		if len(m.capturedMail) == 0 {
+			t.Fatal("missing delivery")
+		}
+		return map[string]string{"token": m.capturedMail[len(m.capturedMail)-1].Token}
+	}
+	c.call("POST", request, nil, 202, nil)
+	anon.call("POST", verify, latest(), 400, nil)
+	m.fail = false
+	c.call("POST", request, nil, 202, nil)
+	anon.call("POST", verify, latest(), 204, nil)
+	full = true
+	e.oidc.SetClaims(e.claims(ada))
+	proof := challenge(t, c.atProvider("/accounts/current/deletion/oidc/start", nil))
+	c.call("POST", deletion, map[string]string{"challenge": proof}, 429, nil)
+	full = false
+	m.fail = true
+	c.requestDeletion()
+	anon.call("POST", confirm, latest(), 400, nil)
+	m.fail = false
+	c.requestDeletion()
+	previous := latest()
+	c.requestDeletion()
+	anon.call("POST", confirm, previous, 400, nil)
+	e.clock.Advance(31 * time.Minute)
+	anon.call("POST", confirm, latest(), 400, nil)
+	c.call("GET", "/v1/me", nil, 200, nil)
+	if e.count("SELECT count(*) FROM accounts_go.account_deletions") != 0 {
+		t.Fatal("unexpected deletion")
 	}
 }

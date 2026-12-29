@@ -44,11 +44,11 @@ func TestCapture(t *testing.T) {
 	s := config.SMTP{Host: host, Port: port, Roots: x509.NewCertPool(), From: mail.Address{Name: "Inbox Agent", Address: "accounts@example.com"}}
 	const origin = "https://app.example.com"
 	msg := accounts.Message{Purpose: accounts.Confirmation, Token: strings.Repeat("x", 43), Recipient: "user@example.com"}
-	if err := auth.AccountMail(ctx, s, origin).Mail.Send(ctx, msg); err == nil || strings.Contains(err.Error(), msg.Recipient) {
+	if err := auth.AccountMail(ctx, s, origin, nil).Mail.Send(ctx, msg); err == nil || strings.Contains(err.Error(), msg.Recipient) {
 		t.Fatal("untrusted certificate or unsafe error")
 	}
 	s.Roots.AppendCertsFromPEM(stub.CA)
-	sender := auth.AccountMail(ctx, s, origin).Mail
+	sender := auth.AccountMail(ctx, s, origin, nil).Mail
 	for _, purpose := range []accounts.MailPurpose{accounts.Confirmation, accounts.DeletionConfirmation, accounts.DeletionCompleted} {
 		msg.Purpose = purpose
 		if err := sender.Send(ctx, msg); err != nil {
