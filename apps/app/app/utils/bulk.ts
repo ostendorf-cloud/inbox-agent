@@ -8,6 +8,7 @@ import type {
   MessagePage,
   Result,
   ResultCode,
+  Schemas,
 } from '@inbox-agent/api-client'
 
 // Actions on many messages. A group can hold several hundred, the list of messages is paged and a
@@ -57,7 +58,23 @@ export function openProposals(messages: Message[]) {
     ids.push(message.action.id)
     kinds[message.action.kind] += 1
   }
-  return { ids, kinds }
+  return { ids, kinds, ...archivePreviews(messages, true) }
+}
+
+export function archivePreview(m: Message): Schemas['ExpectedArchive'] | undefined {
+  if (!m.done?.sort_by_service) return
+  return { folder: m.done.folder, create: !!m.done.create }
+}
+
+export function archivePreviews(messages: Message[], proposals = false) {
+  const previews: Record<string, Schemas['ExpectedArchive']> = {}
+  for (const m of messages) {
+    if (proposals ? m.action?.kind !== 'archive' || m.action.state !== 'proposed' : !m.in_inbox) continue
+    const preview = archivePreview(m)
+    const id = proposals ? m.action?.id : m.id
+    if (id && preview) previews[id] = preview
+  }
+  return Object.keys(previews).length ? { previews } : {}
 }
 
 /** What "Undo all" takes: the actions a rule did by itself that are not undone yet. */
@@ -95,10 +112,12 @@ export interface BulkOutcome {
 export async function sendBatches(
   ids: string[],
   send: (batch: string[]) => Promise<Result[]>,
+  previews?: Record<string, Schemas['ExpectedArchive']>,
 ): Promise<BulkOutcome> {
   const outcome: BulkOutcome = { confirmed: 0, refused: {}, unsent: 0, error: null }
   let done = 0
-  for (const batch of batches(ids)) {
+  const groups = previews ? [ids.filter((id) => !previews[id]), ids.filter((id) => previews[id])] : [ids]
+  for (const batch of groups.flatMap((group) => batches(group))) {
     let results: Result[]
     try {
       results = await send(batch)

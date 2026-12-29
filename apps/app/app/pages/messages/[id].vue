@@ -146,7 +146,13 @@ const back = computed(() =>
           :action="message.action"
           :subject="subject"
           :busy="busy"
-          @confirm="decide('confirm', message.action.id)"
+          @confirm="
+            decide(
+              'confirm',
+              message.action.id,
+              message.action.kind === 'archive' ? archivePreview(message) : undefined,
+            )
+          "
           @dismiss="decide('dismiss', message.action.id)"
           @undo="undo(message.action.id)"
         />

@@ -6,9 +6,13 @@ export function useDecide() {
   const notify = useNotify()
   const { decideOne, undoActions, refresh } = useMutations()
 
-  async function decide(decision: 'confirm' | 'dismiss', id: string) {
+  async function decide(
+    decision: 'confirm' | 'dismiss',
+    id: string,
+    expected?: ReturnType<typeof archivePreview>,
+  ) {
     try {
-      const outcome = await decideOne.mutateAsync({ decision, id })
+      const outcome = await decideOne.mutateAsync({ decision, id, expected })
       const result = outcome?.result ?? 'not_found'
       if (result === 'confirmed') notify.success(t('message.proposal.confirmed'))
       else if (result === 'dismissed') notify.success(t('message.proposal.dismissed'))

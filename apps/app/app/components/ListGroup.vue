@@ -18,7 +18,12 @@ function start(kind: Extract<ActionKind, 'archive' | 'mark_read'>) {
   void bulk.prepare(async () => {
     const messages = await walkPages((cursor) => read(date, { list_id: list.list_id }, batchSize, cursor))
     const ids = messages.filter((message) => message.in_inbox).map((message) => message.id)
-    return { kind, ids, kinds: { [kind]: ids.length } }
+    return {
+      kind,
+      ids,
+      kinds: { [kind]: ids.length },
+      ...(kind === 'archive' ? archivePreviews(messages) : {}),
+    }
   }, t('bulk.nothingInInbox'))
 }
 

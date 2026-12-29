@@ -56,13 +56,23 @@ export function useMutations() {
   })
 
   /** Confirms or dismisses up to 100 proposals. The caller refreshes after the last batch. */
-  async function decide(decision: 'confirm' | 'dismiss', ids: string[]) {
-    return body(await $api.POST(`/v1/actions/${decision}`, { body: { ids } })).items
+  async function decide(
+    decision: 'confirm' | 'dismiss',
+    ids: string[],
+    expected_archives?: Schemas['ExpectedArchive'][],
+  ) {
+    return body(await $api.POST(`/v1/actions/${decision}`, { body: { ids, expected_archives } })).items
   }
 
   /** The same action for up to 100 messages. The caller refreshes after the last batch. */
-  async function actOnMessages(kind: ActionKind, messageIds: string[]) {
-    return body(await $api.POST('/v1/actions', { body: { kind, message_ids: messageIds } })).items
+  async function actOnMessages(
+    kind: ActionKind,
+    messageIds: string[],
+    expected_archives?: Schemas['ExpectedArchive'][],
+  ) {
+    return body(
+      await $api.POST('/v1/actions', { body: { kind, message_ids: messageIds, expected_archives } }),
+    ).items
   }
 
   /** Undoes up to 100 actions of rules. The caller refreshes after the last batch. */
@@ -71,8 +81,11 @@ export function useMutations() {
   }
 
   const decideOne = useMutation({
-    mutation: async (input: { decision: 'confirm' | 'dismiss'; id: string }) =>
-      (await decide(input.decision, [input.id]))[0],
+    mutation: async (input: {
+      decision: 'confirm' | 'dismiss'
+      id: string
+      expected?: Schemas['ExpectedArchive']
+    }) => (await decide(input.decision, [input.id], input.expected ? [input.expected] : undefined))[0],
     onSettled: () => refresh('messages'),
   })
 
