@@ -198,3 +198,16 @@ tests:
     set: { api.aiDailyTokens: 1000000 }
     asserts:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_AI_DAILY_TOKENS, value: "1000000" } }
+  - it: reads the password for account mail from an existing Secret
+    set:
+      api.smtpHost: smtp.example.org
+      api.smtpFrom: Inbox Agent <accounts@example.org>
+      api.smtpUser: service
+      api.smtpPasswordSecretName: mail
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INBOX_AGENT_SMTP_PASSWORD
+            valueFrom:
+              secretKeyRef: { name: mail, key: password }

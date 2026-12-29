@@ -74,6 +74,7 @@
         "type": "object"
       }
     },
+    "networkPolicySmtpTo": { "type": "array", "items": { "type": "object" } },
     "networkPolicyOidcTo": {
       "type": "array",
       "items": {
@@ -382,6 +383,13 @@
             "type": "string"
           }
         },
+        "smtpHost": { "type": "string" },
+        "smtpPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "smtpTls": { "enum": ["starttls", "implicit"] },
+        "smtpFrom": { "type": "string" },
+        "smtpUser": { "type": "string" },
+        "smtpPasswordSecretName": { "type": "string" },
+        "smtpPasswordSecretKey": { "type": "string", "minLength": 1 },
         "oidcIssuer": {
           "type": "string",
           "pattern": "^(https?://.+)?$"

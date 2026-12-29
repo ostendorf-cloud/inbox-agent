@@ -109,6 +109,13 @@ Kubernetes: `>=1.30.0-0`
 | api.serviceType | string | `"ClusterIP"` | Type of the Service. |
 | api.sessionTtl | string | `""` | Lifetime of a session, for example `24h` (`INBOX_AGENT_SESSION_TTL`). Empty uses the default of the server, 7 days. |
 | api.shutdownDrainSeconds | int | `5` | Seconds the server waits between failing `/readyz` and closing the listener (`INBOX_AGENT_SHUTDOWN_DRAIN_DELAY`), 0 to 60. The pod gets this plus 30 seconds to stop. |
+| api.smtpFrom | string | `""` | Sender, for example Inbox Agent <accounts@example.org>. Required with smtpHost. |
+| api.smtpHost | string | `""` | SMTP host for account deletion only. Empty turns off mail. |
+| api.smtpPasswordSecretKey | string | `"password"` | Key in the password Secret. |
+| api.smtpPasswordSecretName | string | `""` | Name of the existing Secret with the SMTP password. |
+| api.smtpPort | int | `587` | Port of the SMTP server. |
+| api.smtpTls | string | `"starttls"` | Require STARTTLS (starttls) or use TLS from the start (implicit). |
+| api.smtpUser | string | `""` | Optional SMTP user. Set smtpPasswordSecretName with it. |
 | api.syncInterval | string | `""` | Time between two looks for new mail, for example `30m` (`INBOX_AGENT_SYNC_INTERVAL`). Empty uses the default of the server. |
 | api.tolerations | list | `[]` | Tolerations of the pod. |
 | api.topologySpreadConstraints | list | `[]` | Topology spread constraints of the pod. |
@@ -253,6 +260,7 @@ Kubernetes: `>=1.30.0-0`
 | networkPolicyOwnAiPort | int | `443` | TCP port for those peers. |
 | networkPolicyOwnAiTo | list | `[]` | Additional peers for personal HTTPS providers. Empty adds no egress rule. |
 | networkPolicyPushTo | list | `[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","224.0.0.0/4"]}},{"ipBlock":{"cidr":"2000::/3"}}]` | Peers of the egress rule to the push services of the browser vendors, port 443. The rule exists only with `api.vapidPrivateKeySecretName`. The default is every public address. |
+| networkPolicySmtpTo | list | `[]` | Peers of the SMTP server. The rule exists only with api.smtpHost. Empty allows every destination on api.smtpPort. |
 | operator.city | string | `""` | City. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
 | operator.contentResponsible | string | `""` | Who is responsible for the content. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
 | operator.country | string | `""` | Country, shown in the English text only. At most 200 characters of ASCII: write `ae`, `oe`, `ue` and `ss`. The legal text describes the installation of the project. Whoever runs their own sets `imprintUrl` and `privacyUrl` to their own pages and leaves `operator` empty. |
