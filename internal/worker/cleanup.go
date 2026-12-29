@@ -343,7 +343,8 @@ func (w *Worker) clean(ctx context.Context, j job, box sqlcgen.Mailbox, c sqlcge
 		if err != nil {
 			return err
 		}
-		if c.Sorted {
+		switch {
+		case c.Sorted:
 			if !session.MoveSupported() {
 				return mailbox.ErrMoveMissing
 			}
@@ -351,9 +352,9 @@ func (w *Worker) clean(ctx context.Context, j job, box sqlcgen.Mailbox, c sqlcge
 			if err := r.sortedCleanup(ctx, c); err != nil {
 				return err
 			}
-		} else if c.Kind == "mark_read" {
+		case c.Kind == "mark_read":
 			err = session.MarkRead(present)
-		} else if len(present) > 0 {
+		case len(present) > 0:
 			err = session.Move(present, *c.TargetFolder)
 		}
 		if err != nil {
@@ -461,9 +462,9 @@ func (r *sortBatch) sortedCleanup(ctx context.Context, c sqlcgen.GetCleanupRow) 
 	if len(page) != len(r.uids) {
 		return errScanNeeded
 	}
-	if err := r.file(ctx, layout, page); errors.Is(err, services.ErrUnsafe) {
+	err = r.file(ctx, layout, page)
+	if errors.Is(err, services.ErrUnsafe) {
 		return errScanNeeded
-	} else {
-		return err
 	}
+	return err
 }

@@ -4,10 +4,11 @@ package httpserver
 
 import (
 	"context"
-	"github.com/google/uuid"
 	"net/http"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/ostendorf-cloud/inbox-agent/internal/api/gen"
 	"github.com/ostendorf-cloud/inbox-agent/internal/db/sqlcgen"
