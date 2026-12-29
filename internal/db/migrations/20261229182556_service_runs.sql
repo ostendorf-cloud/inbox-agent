@@ -29,10 +29,10 @@ CREATE TABLE run_routes_rollback.runs (id uuid PRIMARY KEY REFERENCES rule_runs(
 CREATE TABLE run_routes_rollback.routes (id uuid PRIMARY KEY REFERENCES rule_run_mails(id) ON DELETE CASCADE,
     target text NOT NULL, create_folder boolean NOT NULL);
 INSERT INTO run_routes_rollback.runs SELECT id, lease_expires_at FROM rule_runs WHERE sort_by_service;
-UPDATE rule_runs SET lease_expires_at = 'infinity' WHERE sort_by_service;
+UPDATE rule_runs SET lease_expires_at = '9999-12-31 00:00:00+00' WHERE sort_by_service;
 INSERT INTO run_routes_rollback.routes SELECT id, target, create_folder FROM rule_run_mails WHERE target IS NOT NULL;
 ALTER TABLE rule_runs DROP COLUMN sort_by_service;
 ALTER TABLE rule_run_mails DROP COLUMN target, DROP COLUMN create_folder;
--- Old claim functions respect the lease. Hide previews too so a confirmation cannot reset it.
+-- Reserve infinity for account shutdown. Old claim functions respect the finite lease. Hide previews too so a confirmation cannot reset it.
 CREATE POLICY hold_routes ON rule_runs AS RESTRICTIVE TO inbox_agent_app
-    USING (lease_expires_at IS DISTINCT FROM 'infinity'::timestamptz);
+    USING (lease_expires_at IS DISTINCT FROM '9999-12-31 00:00:00+00'::timestamptz);

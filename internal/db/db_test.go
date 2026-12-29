@@ -431,6 +431,10 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		verify := rollbackRoutes(t, p, runtimePool, ids, source.Version)
 		apply(false)
 		verify(false)
+		switch source.Version {
+		case 20261229180558, 20261229181546, 20261229182556:
+			stopOrdinaryJobs(t, p, runtimePool, source.Version)
+		}
 		runtimePool.Close()
 		if preserved != nil {
 			if diff := cmp.Diff(preserved, column(t, p, data)); diff != "" {
@@ -1052,5 +1056,40 @@ func TestServiceMailboxReferences(t *testing.T) {
 		if !errors.As(err, &fk) || fk.Code != "23503" {
 			t.Errorf("%s mailbox mismatch: %v", query, err)
 		}
+	}
+}
+
+func stopOrdinaryJobs(t *testing.T, owner, app *pgxpool.Pool, version int64) {
+	t.Helper()
+	ids := seed(t, owner, fmt.Sprintf("stop %d", version))
+	seedCleanup(t, owner, ids)
+	seedRuns(t, owner, ids)
+	insert(t, owner, []statement{
+		{"UPDATE cleanups SET state='running', confirmed_at=now() WHERE user_id=$1", []any{ids.user}},
+		{"UPDATE rule_runs SET state='running', confirmed_at=now() WHERE user_id=$1", []any{ids.user}},
+	})
+	ctx := t.Context()
+	tx, err := app.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The previous release had no archive_sorts update. Give that part of
+	// the current query an empty table on schemas without archive sorts.
+	if version <= 20261229181546 {
+		if _, err := tx.Exec(ctx, "CREATE TEMP TABLE archive_sorts(user_id uuid, lease_expires_at timestamptz)"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.StopJobs(ctx, tx, ids.user); err != nil {
+		t.Errorf("stop after down %d: %v", version, err)
+		return
+	}
+	var stopped bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM actions WHERE lease_expires_at='infinity')
+		AND EXISTS(SELECT FROM cleanups WHERE lease_expires_at='infinity')
+		AND EXISTS(SELECT FROM rule_runs WHERE lease_expires_at='infinity')`).Scan(&stopped)
+	if err != nil || !stopped {
+		t.Fatalf("stop after down %d: stopped=%v err=%v", version, stopped, err)
 	}
 }

@@ -111,13 +111,13 @@ REVOKE ALL ON SCHEMA sort_rollback FROM PUBLIC, inbox_agent_app;
 CREATE TABLE sort_rollback.jobs (id uuid PRIMARY KEY REFERENCES cleanups(id) ON DELETE CASCADE, lease timestamptz);
 INSERT INTO sort_rollback.jobs SELECT id, lease_expires_at FROM cleanups
     WHERE EXISTS (SELECT FROM archive_sort_mails m WHERE m.cleanup_id = cleanups.id);
-UPDATE cleanups SET lease_expires_at = 'infinity' WHERE id IN (SELECT id FROM sort_rollback.jobs);
+UPDATE cleanups SET lease_expires_at = '9999-12-31 00:00:00+00' WHERE id IN (SELECT id FROM sort_rollback.jobs);
 ALTER TABLE archive_sort_mails DROP CONSTRAINT sort_cleanup_ref;
 ALTER TABLE archive_sort_mails ADD CONSTRAINT rollback_cleanup_ref FOREIGN KEY (cleanup_id)
     REFERENCES sort_rollback.jobs(id) ON DELETE CASCADE;
 ALTER TABLE archive_sort_mails SET SCHEMA sort_rollback;
 ALTER TABLE archive_sorts SET SCHEMA sort_rollback;
 ALTER TABLE cleanups DROP CONSTRAINT cleanup_owner;
--- Old claim functions respect the lease. Hide previews too so a confirmation cannot reset it.
+-- Reserve infinity for account shutdown. Old claim functions respect the finite lease. Hide previews too so a confirmation cannot reset it.
 CREATE POLICY hold_routes ON cleanups AS RESTRICTIVE TO inbox_agent_app
-    USING (lease_expires_at IS DISTINCT FROM 'infinity'::timestamptz);
+    USING (lease_expires_at IS DISTINCT FROM '9999-12-31 00:00:00+00'::timestamptz);
