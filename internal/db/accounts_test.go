@@ -179,10 +179,15 @@ func TestRollbackCountsFirstProfileAfterImport(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	guides, err := os.OpenRoot("../../docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = guides.Close() })
 	check := func(want int) {
 		t.Helper()
-		for _, root := range []string{"../../docs", "../../docs/de"} {
-			page, err := os.ReadFile(filepath.Join(root, "05.operations/4.move-to-shared-accounts.md"))
+		for _, root := range []string{".", "de"} {
+			page, err := guides.ReadFile(filepath.Join(root, "05.operations/4.move-to-shared-accounts.md"))
 			if err != nil {
 				t.Fatal(err)
 			}
