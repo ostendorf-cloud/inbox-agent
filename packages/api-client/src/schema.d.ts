@@ -201,6 +201,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mailboxes/{mailbox_id}/services/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview service folders
+         * @description Search observed senders and preview proposed settings without changing mail or folders.
+         */
+        post: operations["previewServices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/mailboxes/{mailbox_id}/services/{service_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The service to change. */
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a service
+         * @description Set the name, kind and optional existing folder for future filing.
+         */
+        patch: operations["updateService"];
+        trace?: never;
+    };
     "/v1/mailboxes/{mailbox_id}/folders": {
         parameters: {
             query?: never;
@@ -1664,6 +1718,60 @@ export interface components {
              * @example false
              */
             drafts: boolean;
+        };
+        ServicePreview: {
+            /**
+             * Format: int32
+             * @example 5
+             */
+            minimum?: number;
+            /** @example Archive/People */
+            people_folder?: string;
+            /** @example GitHub */
+            search?: string;
+            /** @example 20 */
+            limit?: number;
+            /**
+             * Format: uuid
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+             */
+            cursor?: string;
+        };
+        ServiceChange: {
+            /** @example GitHub */
+            name: string;
+            /**
+             * @example service
+             * @enum {string}
+             */
+            kind: "service" | "person" | "excluded";
+            /** @example Archive/Work */
+            folder_override?: string;
+        };
+        Service: {
+            /** Format: uuid */
+            id: string;
+            settings: components["schemas"]["ServiceChange"];
+            /**
+             * Format: int64
+             * @example 7
+             */
+            count: number;
+            senders: string[];
+            /**
+             * @description Empty when no safe folder can be resolved.
+             * @example Archive/GitHub
+             */
+            folder: string;
+            /** @example true */
+            create: boolean;
+        };
+        ServicePage: {
+            /** @example true */
+            supported: boolean;
+            items: components["schemas"]["Service"][];
+            /** Format: uuid */
+            next_cursor?: string;
         };
         /** @description The folders without the inbox. */
         FolderList: {
@@ -3480,6 +3588,80 @@ export interface operations {
         responses: {
             /** @description The mailbox is due. */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    previewServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "minimum": 5,
+                 *       "limit": 20
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServicePreview"];
+            };
+        };
+        responses: {
+            /** @description Services of this mailbox. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServicePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description The service to change. */
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "GitHub",
+                 *       "kind": "service"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ServiceChange"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

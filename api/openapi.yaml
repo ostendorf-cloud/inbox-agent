@@ -432,6 +432,50 @@ paths:
         "202":
           description: The mailbox is due.
         default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/services/preview:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+    post:
+      tags: [mailboxes]
+      operationId: previewServices
+      summary: Preview service folders
+      description: Search observed senders and preview proposed settings without changing mail or folders.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServicePreview" }
+            example: { minimum: 5, limit: 20 }
+      responses:
+        "200":
+          description: Services of this mailbox.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServicePage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/services/{service_id}:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: service_id
+        in: path
+        required: true
+        description: The service to change.
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [mailboxes]
+      operationId: updateService
+      summary: Change a service
+      description: Set the name, kind and optional existing folder for future filing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceChange" }
+            example: { name: GitHub, kind: service }
+      responses:
+        "204":
+          description: Saved.
+        default: { $ref: "#/components/responses/Problem" }
   /v1/mailboxes/{mailbox_id}/folders:
     parameters:
       - $ref: "#/components/parameters/MailboxID"
@@ -1697,6 +1741,43 @@ components:
         archive: { type: boolean, description: The server marks it as the archive., example: true }
         trash: { type: boolean, description: The server marks it as the trash., example: false }
         drafts: { type: boolean, description: The server marks it for drafts., example: false }
+    ServicePreview:
+      type: object
+      properties:
+        minimum: { type: integer, format: int32, minimum: 1, maximum: 2147483647, example: 5 }
+        people_folder: { type: string, maxLength: 500, example: Archive/People }
+        search: { type: string, maxLength: 320, example: GitHub }
+        limit: { type: integer, minimum: 1, maximum: 100, example: 20 }
+        cursor: { type: string, format: uuid, example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
+    ServiceChange:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 320, example: GitHub }
+        kind: { type: string, enum: [service, person, excluded], example: service }
+        folder_override: { type: string, maxLength: 500, example: Archive/Work }
+    Service:
+      type: object
+      required: [id, settings, count, senders, folder, create]
+      properties:
+        id: { type: string, format: uuid }
+        settings: { $ref: "#/components/schemas/ServiceChange" }
+        count: { type: integer, format: int64, example: 7 }
+        senders:
+          type: array
+          maxItems: 100
+          items: { type: string }
+        folder: { type: string, description: Empty when no safe folder can be resolved., example: Archive/GitHub }
+        create: { type: boolean, example: true }
+    ServicePage:
+      type: object
+      required: [items, supported]
+      properties:
+        supported: { type: boolean, example: true }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Service" }
+        next_cursor: { type: string, format: uuid }
     FolderList:
       type: object
       description: The folders without the inbox.

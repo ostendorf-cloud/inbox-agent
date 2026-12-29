@@ -21,6 +21,70 @@ func (q *Queries) ExpireServices(ctx context.Context, before time.Time) error {
 	return err
 }
 
+const listServices = `-- name: ListServices :many
+SELECT g.id, g.display_name, g.kind, g.folder_override,
+    ARRAY(SELECT s.sender FROM service_senders s WHERE s.user_id = g.user_id AND s.mailbox_id = g.mailbox_id
+        AND s.service_id = g.id ORDER BY s.sender LIMIT 100)::text[] AS senders,
+    (SELECT count(*) FROM service_senders s JOIN service_observations o
+        ON o.user_id = s.user_id AND o.mailbox_id = s.mailbox_id AND o.sender_id = s.id
+        WHERE s.user_id = g.user_id AND s.mailbox_id = g.mailbox_id AND s.service_id = g.id) AS observed
+FROM services g
+WHERE g.user_id = $1 AND g.mailbox_id = $2 AND g.id > $3
+    AND EXISTS (SELECT FROM service_senders s WHERE s.user_id = g.user_id AND s.mailbox_id = g.mailbox_id
+        AND s.service_id = g.id AND (strpos(lower(g.display_name), lower($4::text)) > 0 OR strpos(s.sender, lower($4)) > 0))
+ORDER BY g.id LIMIT $5
+`
+
+type ListServicesParams struct {
+	UserID    uuid.UUID
+	MailboxID uuid.UUID
+	AfterID   uuid.UUID
+	Search    string
+	PageSize  int32
+}
+
+type ListServicesRow struct {
+	ID             uuid.UUID
+	DisplayName    string
+	Kind           string
+	FolderOverride *string
+	Senders        []string
+	Observed       int64
+}
+
+func (q *Queries) ListServices(ctx context.Context, arg ListServicesParams) ([]ListServicesRow, error) {
+	rows, err := q.db.Query(ctx, listServices,
+		arg.UserID,
+		arg.MailboxID,
+		arg.AfterID,
+		arg.Search,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListServicesRow{}
+	for rows.Next() {
+		var i ListServicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayName,
+			&i.Kind,
+			&i.FolderOverride,
+			&i.Senders,
+			&i.Observed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const observeHeaders = `-- name: ObserveHeaders :exec
 WITH headers AS (
     SELECT unnest($4::text[]) AS sender, unnest($5::bytea[]) AS identity_hash,
@@ -94,6 +158,36 @@ func (q *Queries) ObserveService(ctx context.Context, arg ObserveServiceParams) 
 		arg.SenderID,
 		arg.MessageIDHash,
 		arg.ObservedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateService = `-- name: UpdateService :execrows
+UPDATE services SET display_name = $1, kind = $2, folder_override = $3,
+    manual = true, updated_at = now()
+WHERE user_id = $4 AND mailbox_id = $5 AND id = $6
+`
+
+type UpdateServiceParams struct {
+	DisplayName    string
+	Kind           string
+	FolderOverride *string
+	UserID         uuid.UUID
+	MailboxID      uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateService,
+		arg.DisplayName,
+		arg.Kind,
+		arg.FolderOverride,
+		arg.UserID,
+		arg.MailboxID,
+		arg.ID,
 	)
 	if err != nil {
 		return 0, err

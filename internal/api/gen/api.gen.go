@@ -695,6 +695,27 @@ func (e Security) Valid() bool {
 	}
 }
 
+// Defines values for ServiceChangeKind.
+const (
+	ServiceChangeKindExcluded ServiceChangeKind = "excluded"
+	ServiceChangeKindPerson   ServiceChangeKind = "person"
+	ServiceChangeKindService  ServiceChangeKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the ServiceChangeKind enum.
+func (e ServiceChangeKind) Valid() bool {
+	switch e {
+	case ServiceChangeKindExcluded:
+		return true
+	case ServiceChangeKindPerson:
+		return true
+	case ServiceChangeKindService:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UndoState.
 const (
 	UndoStateDone      UndoState = "done"
@@ -2743,6 +2764,65 @@ type SenderPage struct {
 	NextCursor *string `json:"next_cursor,omitempty"`
 }
 
+// Service defines model for Service.
+type Service struct {
+	// Count Example: 7
+	Count int64 `json:"count"`
+
+	// Create Example: true
+	Create bool `json:"create"`
+
+	// Folder Empty when no safe folder can be resolved.
+	//
+	// Example: Archive/GitHub
+	Folder   string             `json:"folder"`
+	Id       openapi_types.UUID `json:"id"`
+	Senders  []string           `json:"senders"`
+	Settings ServiceChange      `json:"settings"`
+}
+
+// ServiceChange defines model for ServiceChange.
+type ServiceChange struct {
+	// FolderOverride Example: Archive/Work
+	FolderOverride *string `json:"folder_override,omitempty"`
+
+	// Kind Example: service
+	Kind ServiceChangeKind `json:"kind"`
+
+	// Name Example: GitHub
+	Name string `json:"name"`
+}
+
+// ServiceChangeKind Example: service
+type ServiceChangeKind string
+
+// ServicePage defines model for ServicePage.
+type ServicePage struct {
+	Items      []Service           `json:"items"`
+	NextCursor *openapi_types.UUID `json:"next_cursor,omitempty"`
+
+	// Supported Example: true
+	Supported bool `json:"supported"`
+}
+
+// ServicePreview defines model for ServicePreview.
+type ServicePreview struct {
+	// Cursor Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+	Cursor *openapi_types.UUID `json:"cursor,omitempty"`
+
+	// Limit Example: 20
+	Limit *int `json:"limit,omitempty"`
+
+	// Minimum Example: 5
+	Minimum *int32 `json:"minimum,omitempty"`
+
+	// PeopleFolder Example: Archive/People
+	PeopleFolder *string `json:"people_folder,omitempty"`
+
+	// Search Example: GitHub
+	Search *string `json:"search,omitempty"`
+}
+
 // UndoState Undo status for Done or an automatic rule action.
 //
 // Example: done
@@ -2838,6 +2918,12 @@ type CreateFolderJSONRequestBody = FolderCreate
 
 // SaveSenderFoldersJSONRequestBody defines body for SaveSenderFolders for application/json ContentType.
 type SaveSenderFoldersJSONRequestBody = SaveSenderFoldersJSONBody
+
+// PreviewServicesJSONRequestBody defines body for PreviewServices for application/json ContentType.
+type PreviewServicesJSONRequestBody = ServicePreview
+
+// UpdateServiceJSONRequestBody defines body for UpdateService for application/json ContentType.
+type UpdateServiceJSONRequestBody = ServiceChange
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MeUpdate
@@ -2943,6 +3029,12 @@ type ServerInterface interface {
 	// SaveSenderFolders Remember selected Done folders
 	// (POST /v1/mailboxes/{mailbox_id}/senders)
 	SaveSenderFolders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// PreviewServices Preview service folders
+	// (POST /v1/mailboxes/{mailbox_id}/services/preview)
+	PreviewServices(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
+	// UpdateService Change a service
+	// (PATCH /v1/mailboxes/{mailbox_id}/services/{service_id})
+	UpdateService(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID)
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
@@ -3565,6 +3657,67 @@ func (siw *ServerInterfaceWrapper) SaveSenderFolders(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SaveSenderFolders(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewServices operation middleware
+func (siw *ServerInterfaceWrapper) PreviewServices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewServices(w, r, mailboxId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateService operation middleware
+func (siw *ServerInterfaceWrapper) UpdateService(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", r.PathValue("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateService(w, r, mailboxId, serviceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4616,6 +4769,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}", wrapper.GetMailbox)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}", wrapper.UpdateMailbox)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/sync", wrapper.SyncMailbox)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/preview", wrapper.PreviewServices)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/{service_id}", wrapper.UpdateService)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/folders", wrapper.ListFolders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/folders", wrapper.CreateFolder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/scan", wrapper.GetScan)
@@ -5461,6 +5616,81 @@ type SaveSenderFoldersdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response SaveSenderFoldersdefaultApplicationProblemPlusJSONResponse) VisitSaveSenderFoldersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewServicesRequestObject struct {
+	MailboxId MailboxID `json:"mailbox_id"`
+	Body      *PreviewServicesJSONRequestBody
+}
+
+type PreviewServicesResponseObject interface {
+	VisitPreviewServicesResponse(w http.ResponseWriter) error
+}
+
+type PreviewServices200JSONResponse ServicePage
+
+func (response PreviewServices200JSONResponse) VisitPreviewServicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewServicesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PreviewServicesdefaultApplicationProblemPlusJSONResponse) VisitPreviewServicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateServiceRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	ServiceId openapi_types.UUID `json:"service_id"`
+	Body      *UpdateServiceJSONRequestBody
+}
+
+type UpdateServiceResponseObject interface {
+	VisitUpdateServiceResponse(w http.ResponseWriter) error
+}
+
+type UpdateService204Response struct {
+}
+
+func (response UpdateService204Response) VisitUpdateServiceResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UpdateServicedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateServicedefaultApplicationProblemPlusJSONResponse) VisitUpdateServiceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7041,6 +7271,12 @@ type StrictServerInterface interface {
 	// SaveSenderFolders Remember selected Done folders
 	// (POST /v1/mailboxes/{mailbox_id}/senders)
 	SaveSenderFolders(ctx context.Context, request SaveSenderFoldersRequestObject) (SaveSenderFoldersResponseObject, error)
+	// PreviewServices Preview service folders
+	// (POST /v1/mailboxes/{mailbox_id}/services/preview)
+	PreviewServices(ctx context.Context, request PreviewServicesRequestObject) (PreviewServicesResponseObject, error)
+	// UpdateService Change a service
+	// (PATCH /v1/mailboxes/{mailbox_id}/services/{service_id})
+	UpdateService(ctx context.Context, request UpdateServiceRequestObject) (UpdateServiceResponseObject, error)
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(ctx context.Context, request SyncMailboxRequestObject) (SyncMailboxResponseObject, error)
@@ -7793,6 +8029,73 @@ func (sh *strictHandler) SaveSenderFolders(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SaveSenderFoldersResponseObject); ok {
 		if err := validResponse.VisitSaveSenderFoldersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewServices operation middleware
+func (sh *strictHandler) PreviewServices(w http.ResponseWriter, r *http.Request, mailboxId MailboxID) {
+	var request PreviewServicesRequestObject
+
+	request.MailboxId = mailboxId
+
+	var body PreviewServicesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewServices(ctx, request.(PreviewServicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewServices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewServicesResponseObject); ok {
+		if err := validResponse.VisitPreviewServicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateService operation middleware
+func (sh *strictHandler) UpdateService(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID) {
+	var request UpdateServiceRequestObject
+
+	request.MailboxId = mailboxId
+	request.ServiceId = serviceId
+
+	var body UpdateServiceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateService(ctx, request.(UpdateServiceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateService")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateServiceResponseObject); ok {
+		if err := validResponse.VisitUpdateServiceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

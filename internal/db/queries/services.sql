@@ -33,3 +33,21 @@ INSERT INTO service_observations (user_id, mailbox_id, sender_id, message_id_has
 SELECT @user_id, @mailbox_id, s.id, h.identity_hash, @observed_at
 FROM headers h JOIN senders_added s ON s.sender = h.sender
 ON CONFLICT (user_id, mailbox_id, message_id_hash) DO NOTHING;
+
+-- name: ListServices :many
+SELECT g.id, g.display_name, g.kind, g.folder_override,
+    ARRAY(SELECT s.sender FROM service_senders s WHERE s.user_id = g.user_id AND s.mailbox_id = g.mailbox_id
+        AND s.service_id = g.id ORDER BY s.sender LIMIT 100)::text[] AS senders,
+    (SELECT count(*) FROM service_senders s JOIN service_observations o
+        ON o.user_id = s.user_id AND o.mailbox_id = s.mailbox_id AND o.sender_id = s.id
+        WHERE s.user_id = g.user_id AND s.mailbox_id = g.mailbox_id AND s.service_id = g.id) AS observed
+FROM services g
+WHERE g.user_id = @user_id AND g.mailbox_id = @mailbox_id AND g.id > @after_id
+    AND EXISTS (SELECT FROM service_senders s WHERE s.user_id = g.user_id AND s.mailbox_id = g.mailbox_id
+        AND s.service_id = g.id AND (strpos(lower(g.display_name), lower(@search::text)) > 0 OR strpos(s.sender, lower(@search)) > 0))
+ORDER BY g.id LIMIT @page_size;
+
+-- name: UpdateService :execrows
+UPDATE services SET display_name = @display_name, kind = @kind, folder_override = @folder_override,
+    manual = true, updated_at = now()
+WHERE user_id = @user_id AND mailbox_id = @mailbox_id AND id = @id;

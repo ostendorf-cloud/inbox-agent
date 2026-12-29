@@ -922,3 +922,30 @@ func TestServiceConsentRevoked(t *testing.T) {
 		t.Fatal("mailbox changed after revocation")
 	}
 }
+
+func TestServicePreviewAndEdit(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.deliver("a", "One", "Mail")
+	box := c.connectMailbox()
+	e.drain()
+	path := "/v1/mailboxes/" + box.Id.String() + "/services"
+	var page gen.ServicePage
+	preview := map[string]any{"minimum": 1, "search": "example.net"}
+	c.call(http.MethodPost, path+"/preview", preview, http.StatusOK, &page)
+	if len(page.Items) != 1 || page.Items[0].Count != 1 || !page.Items[0].Create || e.mail.Count(page.Items[0].Folder) != -1 {
+		t.Fatal("expected a single new service")
+	}
+	edit := path + "/" + page.Items[0].Id.String()
+	changes := map[string]any{"name": "Example", "kind": "excluded"}
+	other := e.signIn(grace)
+	other.call(http.MethodPatch, edit, changes, http.StatusNotFound, nil)
+	c.call(http.MethodPatch, edit, changes, http.StatusNoContent, nil)
+	e.deliver("b", "Two", "Mail")
+	e.sync()
+	c.call(http.MethodPost, path+"/preview", preview, http.StatusOK, &page)
+	if len(page.Items) != 1 || page.Items[0].Count != 2 || page.Items[0].Folder != mailstub.Archive || page.Items[0].Settings.Name != "Example" {
+		t.Fatal("refresh lost manual service edit")
+	}
+}
