@@ -29,6 +29,10 @@
     "counts": "Geprüft {total}, verschoben {moved}, übersprungen {skipped}, zurückverschoben {returned}."
   },
   "services": {
+    "split": "Eigenen Dienst anlegen",
+    "join": "Ausgewählte Absender diesem Dienst zuordnen",
+    "senders": "Absender neu zuordnen",
+    "destination": "Dienst auf dieser Seite wählen oder neu anlegen",
     "mailbox": "Postfach",
     "enable": "Archiv nach Diensten sortieren",
     "consent": "Wenn du Mails archivierst, kann Inbox Agent auch für neue Dienste Ordner im Archiv anlegen. Wenn du das ausschaltest, endet die Sortierung. Leere Ordner bleiben auf dem Server.",

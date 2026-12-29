@@ -104,7 +104,38 @@ async function save() {
     notify.failure(error)
   }
 }
+const selected = ref<string[]>([])
+const group = ref('')
+const newName = ref('')
+const groups = computed(() => [
+  { value: '', label: t('services.split') },
+  ...(page.value?.items ?? [])
+    .filter((s) => s.id !== editing.value)
+    .map((s) => ({ value: s.id, label: s.settings.name })),
+])
+async function regroup() {
+  try {
+    await $api.POST('/v1/mailboxes/{mailbox_id}/services/{service_id}/regroup', {
+      params: { path: { mailbox_id: id.value, service_id: editing.value } },
+      body: {
+        senders: selected.value,
+        ...(group.value ? { destination: group.value } : { name: newName.value }),
+      },
+    })
+    editing.value = ''
+    refresh('services', 'messages')
+    notify.success(t('services.saved'))
+  } catch (error) {
+    notify.failure(error)
+  }
+}
+function toggle(sender: string, checked: boolean) {
+  selected.value = checked ? [...selected.value, sender] : selected.value.filter((s) => s !== sender)
+}
 function edit(item: Schemas['Service']) {
+  selected.value = []
+  group.value = ''
+  newName.value = ''
   editing.value = item.id
   change.value = { ...item.settings }
   override.value = item.settings.folder_override ?? ''
@@ -197,6 +228,24 @@ function find() {
         <UiButton v-else class="justify-self-start" variant="outline" @click="edit(item)">{{
           t('services.edit')
         }}</UiButton>
+        <form v-if="editing === item.id" class="grid gap-3" @submit.prevent="regroup">
+          <fieldset class="grid gap-2">
+            <legend>{{ t('services.senders') }}</legend>
+            <label v-for="sender in item.senders" :key="sender" class="flex items-center gap-2">
+              <UiCheckbox
+                :model-value="selected.includes(sender)"
+                @update:model-value="(checked) => toggle(sender, checked === true)"
+              /><bdi>{{ sender }}</bdi>
+            </label>
+          </fieldset>
+          <SelectField v-model="group" :options="groups" :label="t('services.destination')" />
+          <label v-if="!group"
+            >{{ t('services.name') }}<UiInput v-model="newName" required maxlength="80"
+          /></label>
+          <UiButton type="submit" :disabled="!selected.length">{{
+            group ? t('services.join') : t('services.split')
+          }}</UiButton>
+        </form>
       </article>
       <UiButton v-if="page?.next_cursor" @click="cursor = page.next_cursor">{{
         t('services.next')

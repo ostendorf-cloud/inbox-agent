@@ -51,3 +51,17 @@ ORDER BY g.id LIMIT @page_size;
 UPDATE services SET display_name = @display_name, kind = @kind, folder_override = @folder_override,
     manual = true, updated_at = now()
 WHERE user_id = @user_id AND mailbox_id = @mailbox_id AND id = @id;
+
+-- name: SplitService :exec
+INSERT INTO services(id,user_id,mailbox_id,group_key,display_name,manual,kind)
+VALUES (@id,@user_id,@mailbox_id,@group_key,@display_name,true,'service');
+
+-- name: MoveServiceSenders :execrows
+UPDATE service_senders s SET service_id = @destination, manual = true, updated_at = now()
+WHERE s.user_id = @user_id AND s.mailbox_id = @mailbox_id AND s.service_id = @source
+    AND s.sender = ANY(@senders::text[])
+    AND EXISTS (SELECT FROM services g WHERE g.user_id = s.user_id AND g.mailbox_id = s.mailbox_id AND g.id = @destination);
+
+-- name: PinService :exec
+UPDATE services SET manual = true, updated_at = now()
+WHERE user_id = @user_id AND mailbox_id = @mailbox_id AND id = ANY(@ids::uuid[]);

@@ -29,6 +29,10 @@
     "counts": "Scanned {total}, moved {moved}, skipped {skipped}, returned {returned}."
   },
   "services": {
+    "split": "Create a separate service",
+    "join": "Join selected senders to this service",
+    "senders": "Senders to move",
+    "destination": "Select a service on this page or create one",
     "mailbox": "Mailbox",
     "enable": "Sort the archive by service",
     "consent": "When you archive mail, Inbox Agent can create folders below the archive for new services too. Turning this off stops future sorting. Empty folders stay on the server.",

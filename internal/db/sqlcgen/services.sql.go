@@ -85,6 +85,35 @@ func (q *Queries) ListServices(ctx context.Context, arg ListServicesParams) ([]L
 	return items, nil
 }
 
+const moveServiceSenders = `-- name: MoveServiceSenders :execrows
+UPDATE service_senders s SET service_id = $1, manual = true, updated_at = now()
+WHERE s.user_id = $2 AND s.mailbox_id = $3 AND s.service_id = $4
+    AND s.sender = ANY($5::text[])
+    AND EXISTS (SELECT FROM services g WHERE g.user_id = s.user_id AND g.mailbox_id = s.mailbox_id AND g.id = $1)
+`
+
+type MoveServiceSendersParams struct {
+	Destination uuid.UUID
+	UserID      uuid.UUID
+	MailboxID   uuid.UUID
+	Source      uuid.UUID
+	Senders     []string
+}
+
+func (q *Queries) MoveServiceSenders(ctx context.Context, arg MoveServiceSendersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveServiceSenders,
+		arg.Destination,
+		arg.UserID,
+		arg.MailboxID,
+		arg.Source,
+		arg.Senders,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const observeHeaders = `-- name: ObserveHeaders :exec
 WITH headers AS (
     SELECT unnest($4::text[]) AS sender, unnest($5::bytea[]) AS identity_hash,
@@ -163,6 +192,46 @@ func (q *Queries) ObserveService(ctx context.Context, arg ObserveServiceParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const pinService = `-- name: PinService :exec
+UPDATE services SET manual = true, updated_at = now()
+WHERE user_id = $1 AND mailbox_id = $2 AND id = ANY($3::uuid[])
+`
+
+type PinServiceParams struct {
+	UserID    uuid.UUID
+	MailboxID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+func (q *Queries) PinService(ctx context.Context, arg PinServiceParams) error {
+	_, err := q.db.Exec(ctx, pinService, arg.UserID, arg.MailboxID, arg.Ids)
+	return err
+}
+
+const splitService = `-- name: SplitService :exec
+INSERT INTO services(id,user_id,mailbox_id,group_key,display_name,manual,kind)
+VALUES ($1,$2,$3,$4,$5,true,'service')
+`
+
+type SplitServiceParams struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	MailboxID   uuid.UUID
+	GroupKey    string
+	DisplayName string
+}
+
+func (q *Queries) SplitService(ctx context.Context, arg SplitServiceParams) error {
+	_, err := q.db.Exec(ctx, splitService,
+		arg.ID,
+		arg.UserID,
+		arg.MailboxID,
+		arg.GroupKey,
+		arg.DisplayName,
+	)
+	return err
 }
 
 const updateService = `-- name: UpdateService :execrows

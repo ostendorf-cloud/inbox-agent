@@ -4,6 +4,7 @@ package httpserver
 
 import (
 	"context"
+	"github.com/google/uuid"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -113,4 +114,50 @@ func (a *api) UpdateService(ctx context.Context, r gen.UpdateServiceRequestObjec
 	}
 	a.publish(ctx, events.Messages)
 	return gen.UpdateService204Response{}, nil
+}
+
+// RegroupSenders moves the mappings and their observations in one transaction.
+func (a *api) RegroupSenders(ctx context.Context, r gen.RegroupSendersRequestObject) (gen.RegroupSendersResponseObject, error) {
+	b := r.Body
+	if len(b.Senders) == 0 || len(b.Senders) > 100 || (b.Name == nil) == (b.Destination == nil) {
+		return nil, invalid("Select senders and one destination")
+	}
+	if _, err := a.mailbox(ctx, r.MailboxId); err != nil {
+		return nil, err
+	}
+	user := a.user(ctx)
+	err := a.tx(ctx, func(q *sqlcgen.Queries) error {
+		if err := q.LockUser(ctx, user); err != nil {
+			return err
+		}
+		var dest uuid.UUID
+		if b.Destination != nil {
+			dest = *b.Destination
+			if dest == r.ServiceId {
+				return invalid("Choose a different service")
+			}
+		} else {
+			name, ok := services.Segment(*b.Name, "")
+			if !ok || name != *b.Name {
+				return invalid("Choose a single folder name")
+			}
+			dest = uuid.Must(uuid.NewV7())
+			if err := q.SplitService(ctx, sqlcgen.SplitServiceParams{ID: dest, UserID: user, MailboxID: r.MailboxId, GroupKey: "manual:" + dest.String(), DisplayName: name}); err != nil {
+				return err
+			}
+		}
+		n, err := q.MoveServiceSenders(ctx, sqlcgen.MoveServiceSendersParams{UserID: user, MailboxID: r.MailboxId, Source: r.ServiceId, Destination: dest, Senders: b.Senders})
+		if err != nil {
+			return err
+		}
+		if n != int64(len(b.Senders)) {
+			return errNotFound
+		}
+		return q.PinService(ctx, sqlcgen.PinServiceParams{UserID: user, MailboxID: r.MailboxId, Ids: []uuid.UUID{dest, r.ServiceId}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.publish(ctx, events.Messages)
+	return gen.RegroupSenders204Response{}, nil
 }

@@ -1015,3 +1015,37 @@ func TestArchiveSortAndUndo(t *testing.T) {
 		t.Fatalf("wrong undo %+v", jobs)
 	}
 }
+
+func TestServiceSplitJoin(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.old("a@example.net", 2, 1)
+	e.old("b@example.net", 1, 1)
+	box := c.connectMailbox()
+	e.drain()
+	path := "/v1/mailboxes/" + box.Id.String() + "/services"
+	read := func() []gen.Service {
+		t.Helper()
+		var page gen.ServicePage
+		c.call(http.MethodPost, path+"/preview", map[string]any{}, http.StatusOK, &page)
+		return page.Items
+	}
+	original := read()[0]
+	split := path + "/" + original.Id.String() + "/regroup"
+	c.call(http.MethodPost, split, map[string]any{"name": "Separate", "senders": []string{"a@example.net", "missing@example.net"}}, http.StatusNotFound, nil)
+	if got := read(); len(got) != 1 || got[0].Count != 3 {
+		t.Fatal("partial split")
+	}
+	c.call(http.MethodPost, split, map[string]any{"name": "Separate", "senders": []string{"a@example.net"}}, http.StatusNoContent, nil)
+	e.old("a@example.net", 3, 1)
+	e.sync()
+	got := read()
+	if len(got) != 2 || got[0].Count != 1 || got[1].Count < 2 {
+		t.Fatalf("split lost after sync %+v", got)
+	}
+	c.call(http.MethodPost, path+"/"+got[1].Id.String()+"/regroup", map[string]any{"destination": original.Id, "senders": []string{"a@example.net"}}, http.StatusNoContent, nil)
+	if joined := read(); len(joined) != 1 || joined[0].Count != got[0].Count+got[1].Count {
+		t.Fatal("join lost observations")
+	}
+}

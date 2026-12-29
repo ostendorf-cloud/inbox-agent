@@ -341,6 +341,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/mailboxes/{mailbox_id}/services/{service_id}/regroup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description Current service of the senders. */
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join or split selected senders
+         * @description Choose another service to join or a new name to split. Counts follow the senders.
+         */
+        post: operations["regroupSenders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/mailboxes/{mailbox_id}/services/{service_id}": {
         parameters: {
             query?: never;
@@ -1919,6 +1947,12 @@ export interface components {
              * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
              */
             cursor?: string;
+        };
+        Regroup: {
+            senders: string[];
+            /** Format: uuid */
+            destination?: string;
+            name?: string;
         };
         ServiceChange: {
             /** @example GitHub */
@@ -3975,6 +4009,45 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ServicePage"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    regroupSenders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The mailbox.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+                 */
+                mailbox_id: components["parameters"]["MailboxID"];
+                /** @description Current service of the senders. */
+                service_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "senders": [
+                 *         "updates@example.org"
+                 *       ],
+                 *       "name": "Updates"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Regroup"];
+            };
+        };
+        responses: {
+            /** @description The selected senders changed groups. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

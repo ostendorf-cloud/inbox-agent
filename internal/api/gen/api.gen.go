@@ -2112,6 +2112,13 @@ type PushSubscriptionList struct {
 	Items []PushSubscription `json:"items"`
 }
 
+// Regroup defines model for Regroup.
+type Regroup struct {
+	Destination *openapi_types.UUID `json:"destination,omitempty"`
+	Name        *string             `json:"name,omitempty"`
+	Senders     []string            `json:"senders"`
+}
+
 // ReplyProposal A proposed reply. Only the text comes from the model.
 type ReplyProposal struct {
 	// RecipientAddress Where a draft goes.
@@ -3034,6 +3041,9 @@ type PreviewServicesJSONRequestBody = ServicePreview
 // UpdateServiceJSONRequestBody defines body for UpdateService for application/json ContentType.
 type UpdateServiceJSONRequestBody = ServiceChange
 
+// RegroupSendersJSONRequestBody defines body for RegroupSenders for application/json ContentType.
+type RegroupSendersJSONRequestBody = Regroup
+
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = MeUpdate
 
@@ -3162,6 +3172,9 @@ type ServerInterface interface {
 	// UpdateService Change a service
 	// (PATCH /v1/mailboxes/{mailbox_id}/services/{service_id})
 	UpdateService(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID)
+	// RegroupSenders Join or split selected senders
+	// (POST /v1/mailboxes/{mailbox_id}/services/{service_id}/regroup)
+	RegroupSenders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID)
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(w http.ResponseWriter, r *http.Request, mailboxId MailboxID)
@@ -4028,6 +4041,41 @@ func (siw *ServerInterfaceWrapper) UpdateService(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateService(w, r, mailboxId, serviceId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegroupSenders operation middleware
+func (siw *ServerInterfaceWrapper) RegroupSenders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "mailbox_id" -------------
+	var mailboxId MailboxID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mailbox_id", r.PathValue("mailbox_id"), &mailboxId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mailbox_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_id" -------------
+	var serviceId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_id", r.PathValue("service_id"), &serviceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegroupSenders(w, r, mailboxId, serviceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5085,6 +5133,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/stop", wrapper.StopArchiveSort)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/undo", wrapper.UndoArchiveSort)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/preview", wrapper.PreviewServices)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/{service_id}/regroup", wrapper.RegroupSenders)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/services/{service_id}", wrapper.UpdateService)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/folders", wrapper.ListFolders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/mailboxes/{mailbox_id}/folders", wrapper.CreateFolder)
@@ -6214,6 +6263,41 @@ type UpdateServicedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response UpdateServicedefaultApplicationProblemPlusJSONResponse) VisitUpdateServiceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegroupSendersRequestObject struct {
+	MailboxId MailboxID          `json:"mailbox_id"`
+	ServiceId openapi_types.UUID `json:"service_id"`
+	Body      *RegroupSendersJSONRequestBody
+}
+
+type RegroupSendersResponseObject interface {
+	VisitRegroupSendersResponse(w http.ResponseWriter) error
+}
+
+type RegroupSenders204Response struct {
+}
+
+func (response RegroupSenders204Response) VisitRegroupSendersResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RegroupSendersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegroupSendersdefaultApplicationProblemPlusJSONResponse) VisitRegroupSendersResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7818,6 +7902,9 @@ type StrictServerInterface interface {
 	// UpdateService Change a service
 	// (PATCH /v1/mailboxes/{mailbox_id}/services/{service_id})
 	UpdateService(ctx context.Context, request UpdateServiceRequestObject) (UpdateServiceResponseObject, error)
+	// RegroupSenders Join or split selected senders
+	// (POST /v1/mailboxes/{mailbox_id}/services/{service_id}/regroup)
+	RegroupSenders(ctx context.Context, request RegroupSendersRequestObject) (RegroupSendersResponseObject, error)
 	// SyncMailbox Look for new mail now
 	// (POST /v1/mailboxes/{mailbox_id}/sync)
 	SyncMailbox(ctx context.Context, request SyncMailboxRequestObject) (SyncMailboxResponseObject, error)
@@ -8796,6 +8883,40 @@ func (sh *strictHandler) UpdateService(w http.ResponseWriter, r *http.Request, m
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateServiceResponseObject); ok {
 		if err := validResponse.VisitUpdateServiceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegroupSenders operation middleware
+func (sh *strictHandler) RegroupSenders(w http.ResponseWriter, r *http.Request, mailboxId MailboxID, serviceId openapi_types.UUID) {
+	var request RegroupSendersRequestObject
+
+	request.MailboxId = mailboxId
+	request.ServiceId = serviceId
+
+	var body RegroupSendersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegroupSenders(ctx, request.(RegroupSendersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegroupSenders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegroupSendersResponseObject); ok {
+		if err := validResponse.VisitRegroupSendersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

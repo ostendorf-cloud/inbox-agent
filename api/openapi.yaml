@@ -531,6 +531,29 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ServicePage" }
         default: { $ref: "#/components/responses/Problem" }
+  /v1/mailboxes/{mailbox_id}/services/{service_id}/regroup:
+    parameters:
+      - $ref: "#/components/parameters/MailboxID"
+      - name: service_id
+        in: path
+        required: true
+        description: Current service of the senders.
+        schema: { type: string, format: uuid }
+    post:
+      tags: [mailboxes]
+      operationId: regroupSenders
+      summary: Join or split selected senders
+      description: Choose another service to join or a new name to split. Counts follow the senders.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Regroup" }
+            example: { senders: [updates@example.org], name: Updates }
+      responses:
+        "204":
+          description: The selected senders changed groups.
+        default: { $ref: "#/components/responses/Problem" }
   /v1/mailboxes/{mailbox_id}/services/{service_id}:
     parameters:
       - $ref: "#/components/parameters/MailboxID"
@@ -1860,6 +1883,18 @@ components:
         search: { type: string, maxLength: 320, example: GitHub }
         limit: { type: integer, minimum: 1, maximum: 100, example: 20 }
         cursor: { type: string, format: uuid, example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
+    Regroup:
+      type: object
+      required: [senders]
+      properties:
+        senders:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, minLength: 1, maxLength: 320 }
+        destination: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 80 }
     ServiceChange:
       type: object
       required: [name, kind]
