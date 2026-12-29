@@ -809,7 +809,7 @@
     "account": "Account",
     "security": "Security",
     "apiKeys": "API keys",
-    "warning": "@:app.name deletes your account, your mailboxes, your rules, the stored messages, the browsers that get notifications, your API keys and every session. The mail at your provider stays as it is.",
+    "warning": "Inbox Agent deletes your account, mailbox connections, stored mail data, rules, model settings, keys and sessions. Your mail, folders, drafts and sign-in account stay with your providers.",
     "language": "Account language",
     "secret": "Save this key now. You cannot see it again.",
     "codes": "Save these recovery codes now.",
@@ -831,6 +831,12 @@
       "forbidden": "The server refused this. Reload the page and try again.",
       "conflict": "This would leave you without a way to sign in, or it was already changed. Reload the page.",
       "limited": "Too many tries. Wait a minute and try again."
-    }
+    },
+    "verifyFirst": "Verify your email address first, even if you use OpenID. Then sign in again to request a separate deletion link. Only confirming on the second page deletes your account.",
+    "sendVerification": "Send verification link",
+    "sentVerification": "Check your inbox. If no email arrives, try again.",
+    "verifyAddress": "Verify email address",
+    "verifiedAddress": "Your address is verified. Your account is still active.",
+    "backSettings": "Back to settings"
   }
 }

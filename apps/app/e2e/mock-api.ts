@@ -170,6 +170,7 @@ createServer(async (request, response) => {
     if (action === 'second-mailbox') {
       state.mailboxes.push({ ...state.mailboxes[0]!, id: id(counter++), name: 'Work' })
     }
+    if (action === 'smtp') state.me.smtp_enabled = true
     if (action === 'no-model') state.me.model_configured = false
     // Any 65 bytes do: the browser of a test reaches no push service.
     if (action === 'push') state.me.push_public_key = Buffer.alloc(65, 4).toString('base64url')

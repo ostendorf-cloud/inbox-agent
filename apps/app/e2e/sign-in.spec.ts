@@ -30,7 +30,7 @@ const words = {
     close: 'Close',
     verify: 'Verify your identity',
     delete: 'Delete account',
-    warning: 'deletes your account, your mailboxes',
+    warning: 'deletes your account, mailbox connections',
     download: 'Download account data',
   },
   'de-DE': {
@@ -47,7 +47,7 @@ const words = {
     close: 'Schließen',
     verify: 'Identität bestätigen',
     delete: 'Konto löschen',
-    warning: 'löscht dein Konto, deine Postfächer',
+    warning: 'löscht dein Konto, Postfachverbindungen',
     download: 'Kontodaten herunterladen',
   },
 } as const

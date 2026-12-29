@@ -14,6 +14,7 @@ const challengeValue = 'c'.repeat(43)
 const provider = { id: 'openid', display_name: 'Example ID', kind: 'keycloak' }
 
 interface Person {
+  smtp_enabled: boolean
   id: string
   email: string
   name: string
@@ -28,6 +29,9 @@ interface Attempt {
 function fresh() {
   return {
     provider: 'ok' as 'ok' | 'refused' | 'failed',
+    verified: false,
+    pending: false,
+    verification: false,
     totp: false,
     stale: false,
     passkeys: false,
@@ -116,6 +120,18 @@ export async function accounts(request: IncomingMessage, response: ServerRespons
   const route = `${method} ${path}`
 
   switch (route) {
+    case 'POST /v1/email-confirmations/confirm':
+      if (!state.verification || body.token !== 'v'.repeat(43)) return refuse(400, 'invalid')
+      state.verification = false
+      state.verified = true
+      return send(204)
+    case 'POST /v1/account-deletions/preview':
+    case 'POST /v1/account-deletions/confirm':
+      if (!state.pending || body.token !== 'd'.repeat(43)) return refuse(400, 'invalid')
+      if (path.endsWith('/preview')) return send(200, { email: me.email, expires_at: expires() })
+      state.pending = false
+      signOut()
+      return send(202, { status: 'accepted' })
     case 'GET /v1/sign-in-methods':
       return send(200, {
         password: true,
@@ -270,10 +286,26 @@ export async function accounts(request: IncomingMessage, response: ServerRespons
       state.keys.push(key)
       return send(201, { key, secret: 'ia_' + 'k'.repeat(43) })
     }
+    case 'GET /v1/accounts/current/deletion':
+      return send(200, {
+        pending: state.pending,
+        email_confirmation_required: me.smtp_enabled && state.verified,
+      })
+    case 'POST /v1/accounts/current/email-confirmation':
+      state.verification = true
+      return send(202)
+    case 'DELETE /v1/accounts/current/deletion':
+      state.pending = false
+      return send(204)
     case 'POST /v1/accounts/current/deletion':
       if (!proven()) return
+      if (me.smtp_enabled) {
+        if (!state.verified) return refuse(409, 'deletion_refused')
+        state.pending = true
+        return send(202, { status: 'confirmation_pending' })
+      }
       signOut()
-      return send(202, {})
+      return send(202, { status: 'accepted' })
   }
   if (method === 'DELETE' && path.startsWith('/v1/accounts/current/api-keys/')) {
     state.keys = state.keys.filter((key) => !path.endsWith(key.id))
