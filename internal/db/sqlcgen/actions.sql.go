@@ -84,18 +84,24 @@ func (q *Queries) ClaimUndo(ctx context.Context, arg ClaimUndoParams) ([]ClaimUn
 }
 
 const confirmAction = `-- name: ConfirmAction :execrows
-UPDATE actions SET state = 'confirmed', decided_at = $1, automatic = false, updated_at = now()
-WHERE user_id = $2 AND id = $3 AND state = 'proposed'
+UPDATE actions SET state = 'confirmed', decided_at = $1, automatic = false, moved_to = $2, updated_at = now()
+WHERE user_id = $3 AND id = $4 AND state = 'proposed'
 `
 
 type ConfirmActionParams struct {
-	Now    *time.Time
-	UserID uuid.UUID
-	ID     uuid.UUID
+	Now     *time.Time
+	MovedTo *string
+	UserID  uuid.UUID
+	ID      uuid.UUID
 }
 
 func (q *Queries) ConfirmAction(ctx context.Context, arg ConfirmActionParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmAction, arg.Now, arg.UserID, arg.ID)
+	result, err := q.db.Exec(ctx, confirmAction,
+		arg.Now,
+		arg.MovedTo,
+		arg.UserID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -459,8 +465,8 @@ func (q *Queries) GetAction(ctx context.Context, arg GetActionParams) (GetAction
 
 const insertAction = `-- name: InsertAction :execrows
 
-INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override, moved_to)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 ON CONFLICT (message_id) WHERE state IN ('proposed', 'confirmed') DO NOTHING
 `
 
@@ -479,6 +485,7 @@ type InsertActionParams struct {
 	AlsoMarkRead bool
 	IsDoneAction bool
 	DoneOverride bool
+	MovedTo      *string
 }
 
 // SPDX-License-Identifier: Elastic-2.0
@@ -499,6 +506,7 @@ func (q *Queries) InsertAction(ctx context.Context, arg InsertActionParams) (int
 		arg.AlsoMarkRead,
 		arg.IsDoneAction,
 		arg.DoneOverride,
+		arg.MovedTo,
 	)
 	if err != nil {
 		return 0, err

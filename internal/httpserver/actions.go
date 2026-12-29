@@ -43,9 +43,26 @@ func possible(kind string, box sqlcgen.Mailbox) gen.ResultResult {
 	return gen.ResultResult(rules.Missing(kind, abilities(box)))
 }
 
+func archiveSnapshot(kind string, box sqlcgen.Mailbox, expected *gen.ExpectedArchive) (*string, bool) {
+	if expected == nil {
+		return nil, true
+	}
+	if kind != rules.Archive || box.ArchiveFolder == nil || expected.Create || expected.Folder != *box.ArchiveFolder {
+		return nil, false
+	}
+	return box.ArchiveFolder, true
+}
+
+func previewAt(previews *[]gen.ExpectedArchive, index int) *gen.ExpectedArchive {
+	if previews == nil {
+		return nil
+	}
+	return &(*previews)[index]
+}
+
 // choose confirms an action of the person for one message. It returns the action or the reason why
 // there is none.
-func (a *api) choose(ctx context.Context, q *sqlcgen.Queries, messageID uuid.UUID, kind string, folder *string) (uuid.UUID, gen.ResultResult, error) {
+func (a *api) choose(ctx context.Context, q *sqlcgen.Queries, messageID uuid.UUID, kind string, folder *string, expected *gen.ExpectedArchive) (uuid.UUID, gen.ResultResult, error) {
 	user := a.user(ctx)
 	m, err := q.GetMessage(ctx, sqlcgen.GetMessageParams{UserID: user, ID: messageID})
 	if db.IsNoRows(err) {
@@ -64,6 +81,10 @@ func (a *api) choose(ctx context.Context, q *sqlcgen.Queries, messageID uuid.UUI
 	if reason := possible(kind, box); reason != "" {
 		return uuid.Nil, reason, nil
 	}
+	snapshot, ok := archiveSnapshot(kind, box, expected)
+	if !ok {
+		return uuid.Nil, gen.ResultResultDestinationChanged, nil
+	}
 	now := a.s.Now()
 	if err := q.DismissOpenProposal(ctx, sqlcgen.DismissOpenProposalParams{UserID: user, MessageID: m.ID, Now: &now}); err != nil {
 		return uuid.Nil, "", err
@@ -71,7 +92,7 @@ func (a *api) choose(ctx context.Context, q *sqlcgen.Queries, messageID uuid.UUI
 	id := uuid.Must(uuid.NewV7())
 	n, err := q.InsertAction(ctx, sqlcgen.InsertActionParams{
 		ID: id, UserID: user, MessageID: m.ID, Kind: kind, TargetFolder: folder, ProposedBy: "person",
-		State: "confirmed", DecidedAt: &now, CreatedAt: now,
+		State: "confirmed", MovedTo: snapshot, DecidedAt: &now, CreatedAt: now,
 	})
 	if err != nil {
 		return uuid.Nil, "", err
@@ -95,7 +116,7 @@ func (a *api) CreateAction(ctx context.Context, r gen.CreateActionRequestObject)
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
 		var result gen.ResultResult
 		var err error
-		id, result, err = a.choose(ctx, q, r.MessageId, string(r.Body.Kind), folder)
+		id, result, err = a.choose(ctx, q, r.MessageId, string(r.Body.Kind), folder, r.Body.ExpectedArchive)
 		if err != nil {
 			return err
 		}
@@ -114,7 +135,9 @@ func (a *api) CreateAction(ctx context.Context, r gen.CreateActionRequestObject)
 			return refuse(http.StatusBadGateway, gen.ProblemCodeMailboxUnavailable, "The mail server did not answer")
 		case gen.ResultResultSignInFailed:
 			return refuse(http.StatusUnprocessableEntity, gen.ProblemCodeSignInFailed, "The mail server refused the sign-in")
-		case gen.ResultResultDestinationChanged, gen.ResultResultFolderUnavailable, gen.ResultResultActionOpen, gen.ResultResultDismissed, gen.ResultResultUndoRequested:
+		case gen.ResultResultDestinationChanged:
+			return refuse(http.StatusConflict, gen.ProblemCodeDestinationChanged, "The archive destination changed")
+		case gen.ResultResultFolderUnavailable, gen.ResultResultActionOpen, gen.ResultResultDismissed, gen.ResultResultUndoRequested:
 		}
 		return refuse(http.StatusConflict, gen.ProblemCodeActionOpen, "An action of this mail is not done yet")
 	})
@@ -136,6 +159,9 @@ func idsOK(n int) error {
 
 // CreateActions implements gen.StrictServerInterface.
 func (a *api) CreateActions(ctx context.Context, r gen.CreateActionsRequestObject) (gen.CreateActionsResponseObject, error) {
+	if previews := r.Body.ExpectedArchives; previews != nil && (len(*previews) != len(r.Body.MessageIds) || r.Body.Done != nil || r.Body.Kind != gen.ActionKindArchive) {
+		return nil, invalid("Send one preview per archived message.")
+	}
 	if r.Body.Done != nil {
 		return a.finishMail(ctx, r.Body)
 	}
@@ -148,8 +174,8 @@ func (a *api) CreateActions(ctx context.Context, r gen.CreateActionsRequestObjec
 	}
 	out := gen.CreateActions200JSONResponse{Items: []gen.Result{}}
 	err = a.tx(ctx, func(q *sqlcgen.Queries) error {
-		for _, id := range r.Body.MessageIds {
-			_, result, err := a.choose(ctx, q, id, string(r.Body.Kind), folder)
+		for i, id := range r.Body.MessageIds {
+			_, result, err := a.choose(ctx, q, id, string(r.Body.Kind), folder, previewAt(r.Body.ExpectedArchives, i))
 			if err != nil {
 				return err
 			}
@@ -165,7 +191,7 @@ func (a *api) CreateActions(ctx context.Context, r gen.CreateActionsRequestObjec
 }
 
 // decide confirms or dismisses one proposal.
-func (a *api) decide(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, confirm bool) (gen.ResultResult, error) {
+func (a *api) decide(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, confirm bool, expected *gen.ExpectedArchive) (gen.ResultResult, error) {
 	user := a.user(ctx)
 	action, err := q.GetAction(ctx, sqlcgen.GetActionParams{UserID: user, ID: id})
 	if db.IsNoRows(err) {
@@ -192,8 +218,12 @@ func (a *api) decide(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, conf
 		if reason := possible(action.Kind, box); reason != "" {
 			return reason, nil
 		}
+		snapshot, ok := archiveSnapshot(action.Kind, box, expected)
+		if !ok {
+			return gen.ResultResultDestinationChanged, nil
+		}
 		result = gen.ResultResultConfirmed
-		n, err = q.ConfirmAction(ctx, sqlcgen.ConfirmActionParams{UserID: user, ID: id, Now: &now})
+		n, err = q.ConfirmAction(ctx, sqlcgen.ConfirmActionParams{MovedTo: snapshot, UserID: user, ID: id, Now: &now})
 		if err != nil {
 			return "", err
 		}
@@ -209,14 +239,17 @@ func (a *api) decide(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, conf
 	return result, nil
 }
 
-func (a *api) decideAll(ctx context.Context, ids []uuid.UUID, confirm bool) ([]gen.Result, error) {
+func (a *api) decideAll(ctx context.Context, ids []uuid.UUID, confirm bool, previews *[]gen.ExpectedArchive) ([]gen.Result, error) {
 	if err := idsOK(len(ids)); err != nil {
 		return nil, err
 	}
+	if previews != nil && (!confirm || len(*previews) != len(ids)) {
+		return nil, invalid("Send one preview per archive proposal.")
+	}
 	results := []gen.Result{}
 	err := a.tx(ctx, func(q *sqlcgen.Queries) error {
-		for _, id := range ids {
-			result, err := a.decide(ctx, q, id, confirm)
+		for i, id := range ids {
+			result, err := a.decide(ctx, q, id, confirm, previewAt(previews, i))
 			if err != nil {
 				return err
 			}
@@ -233,7 +266,7 @@ func (a *api) decideAll(ctx context.Context, ids []uuid.UUID, confirm bool) ([]g
 
 // ConfirmActions implements gen.StrictServerInterface.
 func (a *api) ConfirmActions(ctx context.Context, r gen.ConfirmActionsRequestObject) (gen.ConfirmActionsResponseObject, error) {
-	results, err := a.decideAll(ctx, r.Body.Ids, true)
+	results, err := a.decideAll(ctx, r.Body.Ids, true, r.Body.ExpectedArchives)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +275,7 @@ func (a *api) ConfirmActions(ctx context.Context, r gen.ConfirmActionsRequestObj
 
 // DismissActions implements gen.StrictServerInterface.
 func (a *api) DismissActions(ctx context.Context, r gen.DismissActionsRequestObject) (gen.DismissActionsResponseObject, error) {
-	results, err := a.decideAll(ctx, r.Body.Ids, false)
+	results, err := a.decideAll(ctx, r.Body.Ids, false, r.Body.ExpectedArchives)
 	if err != nil {
 		return nil, err
 	}

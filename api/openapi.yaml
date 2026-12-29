@@ -1505,6 +1505,7 @@ components:
         - move_not_supported
         - archive_unknown
         - action_open
+        - destination_changed
         - trash_unknown
         - scan_needed
         - recipient_unknown
@@ -1800,11 +1801,19 @@ components:
       description: Undo status for Done or an automatic rule action.
       enum: [requested, done, failed]
       example: done
+    ExpectedArchive:
+      type: object
+      description: Archive preview seen before the click. Omit for ordinary single-folder archiving.
+      required: [folder, create]
+      properties:
+        folder: { type: string, minLength: 1, maxLength: 500, description: Expected destination., example: Archive }
+        create: { type: boolean, description: Whether the preview indicated a missing folder. This grants no permission., example: false }
     ActionCreate:
       type: object
       description: An action of your own choice.
       required: [kind]
       properties:
+        expected_archive: { $ref: "#/components/schemas/ExpectedArchive" }
         kind: { $ref: "#/components/schemas/ActionKind" }
         target_folder: { type: string, maxLength: 500, description: Required for move and only for move., example: Invoices }
     ActionsCreate:
@@ -1812,6 +1821,12 @@ components:
       description: One action for several messages.
       required: [message_ids, kind]
       properties:
+        expected_archives:
+          type: array
+          description: For archive submissions or confirmations only. One preview per ID in request order.
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ExpectedArchive" }
         done:
           type: array
           example: [{ folder: Archive }]
@@ -1868,6 +1883,12 @@ components:
       description: Proposals.
       required: [ids]
       properties:
+        expected_archives:
+          type: array
+          description: For archive submissions or confirmations only. One preview per ID in request order.
+          minItems: 1
+          maxItems: 100
+          items: { $ref: "#/components/schemas/ExpectedArchive" }
         ids:
           type: array
           description: The ids of the actions.

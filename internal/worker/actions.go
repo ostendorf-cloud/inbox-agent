@@ -351,13 +351,17 @@ func (w *Worker) change(ctx context.Context, session *mailbox.Session, inbox mai
 		return w.give(ctx, c, err)
 	}
 	// Without a click nothing goes where the server may delete it by itself.
-	if (action.Automatic || action.IsDoneAction) && target != nil {
+	checkedArchive := action.Kind == rules.Archive && action.MovedTo != nil && !action.Automatic
+	if checkedArchive && *action.MovedTo != *box.ArchiveFolder {
+		return w.finish(ctx, c, "failed", "destination_changed", nil)
+	}
+	if (action.Automatic || action.IsDoneAction || checkedArchive) && target != nil {
 		if *folders == nil {
 			if *folders, err = session.Folders(); err != nil {
 				return w.give(ctx, c, err)
 			}
 		}
-		if action.IsDoneAction && !mailbox.CanFile(*folders, *target) {
+		if (action.IsDoneAction || checkedArchive) && !mailbox.CanFile(*folders, *target) {
 			return w.finish(ctx, c, "failed", "folder_unavailable", nil)
 		}
 		if mailbox.TrashOrJunk(*folders, *target) {

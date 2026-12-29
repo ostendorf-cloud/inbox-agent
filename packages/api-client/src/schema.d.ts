@@ -1261,7 +1261,7 @@ export interface components {
          * @example not_found
          * @enum {string}
          */
-        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_budget" | "model_disabled" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
+        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "destination_changed" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_budget" | "model_disabled" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
         /**
          * @description A language of Inbox Agent.
          * @example de-DE
@@ -1834,8 +1834,22 @@ export interface components {
          * @enum {string}
          */
         UndoState: "requested" | "done" | "failed";
+        /** @description Archive preview seen before the click. Omit for ordinary single-folder archiving. */
+        ExpectedArchive: {
+            /**
+             * @description Expected destination.
+             * @example Archive
+             */
+            folder: string;
+            /**
+             * @description Whether the preview indicated a missing folder. This grants no permission.
+             * @example false
+             */
+            create: boolean;
+        };
         /** @description An action of your own choice. */
         ActionCreate: {
+            expected_archive?: components["schemas"]["ExpectedArchive"];
             kind: components["schemas"]["ActionKind"];
             /**
              * @description Required for move and only for move.
@@ -1845,6 +1859,8 @@ export interface components {
         };
         /** @description One action for several messages. */
         ActionsCreate: {
+            /** @description For archive submissions or confirmations only. One preview per ID in request order. */
+            expected_archives?: components["schemas"]["ExpectedArchive"][];
             /**
              * @description For Done use move with one choice per message in order.
              * @example [
@@ -1956,6 +1972,8 @@ export interface components {
         };
         /** @description Proposals. */
         ActionIDs: {
+            /** @description For archive submissions or confirmations only. One preview per ID in request order. */
+            expected_archives?: components["schemas"]["ExpectedArchive"][];
             /**
              * @description The ids of the actions.
              * @example [

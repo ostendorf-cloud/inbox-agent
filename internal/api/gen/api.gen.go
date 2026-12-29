@@ -388,6 +388,7 @@ const (
 	ProblemCodeActionOpen            ProblemCode = "action_open"
 	ProblemCodeArchiveUnknown        ProblemCode = "archive_unknown"
 	ProblemCodeConnectFailed         ProblemCode = "connect_failed"
+	ProblemCodeDestinationChanged    ProblemCode = "destination_changed"
 	ProblemCodeDraftUnconfirmed      ProblemCode = "draft_unconfirmed"
 	ProblemCodeDraftsUnknown         ProblemCode = "drafts_unknown"
 	ProblemCodeFolderNotAllowed      ProblemCode = "folder_not_allowed"
@@ -432,6 +433,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeArchiveUnknown:
 		return true
 	case ProblemCodeConnectFailed:
+		return true
+	case ProblemCodeDestinationChanged:
 		return true
 	case ProblemCodeDraftUnconfirmed:
 		return true
@@ -818,6 +821,9 @@ type ActionProposedBy string
 
 // ActionCreate An action of your own choice.
 type ActionCreate struct {
+	// ExpectedArchive Archive preview seen before the click. Omit for ordinary single-folder archiving.
+	ExpectedArchive *ExpectedArchive `json:"expected_archive,omitempty"`
+
 	// Kind What happens in the mailbox.
 	//
 	// Example: archive
@@ -831,6 +837,9 @@ type ActionCreate struct {
 
 // ActionIDs Proposals.
 type ActionIDs struct {
+	// ExpectedArchives For archive submissions or confirmations only. One preview per ID in request order.
+	ExpectedArchives *[]ExpectedArchive `json:"expected_archives,omitempty"`
+
 	// Ids The ids of the actions.
 	//
 	// Example: ["01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71"]
@@ -853,6 +862,9 @@ type ActionsCreate struct {
 	//
 	// Example: [{"folder":"Archive"}]
 	Done *[]DoneChoice `json:"done,omitempty"`
+
+	// ExpectedArchives For archive submissions or confirmations only. One preview per ID in request order.
+	ExpectedArchives *[]ExpectedArchive `json:"expected_archives,omitempty"`
 
 	// Kind What happens in the mailbox.
 	//
@@ -1200,6 +1212,19 @@ type DraftCreate struct {
 	//
 	// Example: Hello, Thursday suits me.
 	Text string `json:"text"`
+}
+
+// ExpectedArchive Archive preview seen before the click. Omit for ordinary single-folder archiving.
+type ExpectedArchive struct {
+	// Create Whether the preview indicated a missing folder. This grants no permission.
+	//
+	// Example: false
+	Create bool `json:"create"`
+
+	// Folder Expected destination.
+	//
+	// Example: Archive
+	Folder string `json:"folder"`
 }
 
 // ExportedIdentity A linked account at the provider.

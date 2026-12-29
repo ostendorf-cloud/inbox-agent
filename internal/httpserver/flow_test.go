@@ -793,3 +793,39 @@ func TestConcurrentMailboxUpdates(t *testing.T) {
 		t.Fatal("an independent mailbox change was lost")
 	}
 }
+
+func TestArchivePreviewChanged(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	e.deliver("n", "News", "Something happened.")
+	c.connectMailbox()
+	e.drain()
+	m := c.messages()["News"]
+	stale := gen.ExpectedArchive{Folder: mailstub.Invoices}
+	var problem gen.Problem
+	c.call(http.MethodPost, "/v1/messages/"+m.Id.String()+"/actions", map[string]any{"kind": "archive", "expected_archive": stale}, http.StatusConflict, &problem)
+	if problem.Code != gen.ProblemCodeDestinationChanged {
+		t.Fatalf("code %v", problem.Code)
+	}
+	var result gen.ResultList
+	c.call(http.MethodPost, "/v1/actions", map[string]any{"kind": "archive", "message_ids": []uuid.UUID{m.Id}, "expected_archives": []gen.ExpectedArchive{{Folder: mailstub.Archive, Create: true}}}, http.StatusOK, &result)
+	if len(result.Items) != 1 || result.Items[0].Result != gen.ResultResultDestinationChanged {
+		t.Fatalf("bulk %v", result)
+	}
+	body := map[string]any{"ids": []uuid.UUID{m.Action.Id}, "expected_archives": []gen.ExpectedArchive{stale}}
+	c.call(http.MethodPost, "/v1/actions/confirm", body, http.StatusOK, &result)
+	if len(result.Items) != 1 || result.Items[0].Result != gen.ResultResultDestinationChanged {
+		t.Fatalf("proposal %v", result)
+	}
+	e.drain()
+	if e.mail.Count(mailstub.Inbox) != 1 {
+		t.Fatal("stale preview moved mail")
+	}
+	body["expected_archives"] = []gen.ExpectedArchive{{Folder: mailstub.Archive}}
+	c.call(http.MethodPost, "/v1/actions/confirm", body, http.StatusOK, &result)
+	e.drain()
+	if e.mail.Count(mailstub.Archive) != 1 {
+		t.Fatal("fresh preview did not archive")
+	}
+}
