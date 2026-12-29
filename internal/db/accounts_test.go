@@ -401,6 +401,12 @@ func TestAccountGrants(t *testing.T) {
 		WHERE table_schema = 'accounts_go' AND grantee NOT IN ('inbox_agent_owner', 'inbox_agent_app')`); len(got) != 0 {
 		t.Errorf("other grants: %v", got)
 	}
+	grants := column(t, owner, `SELECT privilege_type FROM information_schema.role_table_grants
+		WHERE table_schema = 'accounts_go' AND table_name = 'apple_refresh_tokens'
+		AND grantee = 'inbox_agent_app' ORDER BY 1`)
+	if diff := cmp.Diff([]string{"DELETE", "SELECT"}, grants); diff != "" {
+		t.Errorf("Apple token cleanup privileges:\n%s", diff)
+	}
 	bare := column(t, owner, `SELECT c.relname FROM pg_class c WHERE c.relnamespace = 'accounts_go'::regnamespace AND c.relkind = 'r'
 		AND NOT has_table_privilege('inbox_agent_app', c.oid, 'SELECT') ORDER BY 1`)
 	if diff := cmp.Diff([]string{"accounts_go_version"}, bare); diff != "" {
