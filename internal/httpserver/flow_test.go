@@ -829,3 +829,25 @@ func TestArchivePreviewChanged(t *testing.T) {
 		t.Fatal("fresh preview did not archive")
 	}
 }
+
+func TestServiceSortCapability(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		noMove bool
+	}{{"nested", false}, {"no MOVE", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, options{mail: mailstub.Options{NoMove: tc.noMove}})
+			c := e.signIn(ada)
+			box := c.connectMailbox()
+			var folders gen.FolderList
+			c.call(http.MethodGet, "/v1/mailboxes/"+box.Id.String()+"/folders", nil, http.StatusOK, &folders)
+			if folders.ServiceSortSupported == nil || *folders.ServiceSortSupported == tc.noMove {
+				t.Fatal("wrong service sorting capability")
+			}
+			if e.mail.Count("Archive/GitHub") != -1 {
+				t.Fatal("preview created a folder")
+			}
+		})
+	}
+}

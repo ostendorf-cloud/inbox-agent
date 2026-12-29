@@ -22,6 +22,7 @@ import (
 	"github.com/ostendorf-cloud/inbox-agent/internal/mailbox"
 	"github.com/ostendorf-cloud/inbox-agent/internal/rules"
 	"github.com/ostendorf-cloud/inbox-agent/internal/secret"
+	"github.com/ostendorf-cloud/inbox-agent/internal/services"
 	"github.com/ostendorf-cloud/inbox-agent/internal/worker"
 )
 
@@ -551,6 +552,12 @@ func (a *api) ListFolders(ctx context.Context, r gen.ListFoldersRequestObject) (
 		return nil, mailError(err)
 	}
 	out := gen.ListFolders200JSONResponse{Items: []gen.Folder{}, MoveSupported: session.MoveSupported()}
+	supported := false
+	if out.MoveSupported && box.ArchiveFolder != nil {
+		layout, inspectErr := services.Inspect(session, folders, *box.ArchiveFolder)
+		supported = inspectErr == nil && layout.CanSort(*box.ArchiveFolder)
+	}
+	out.ServiceSortSupported = &supported
 	for _, f := range folders {
 		out.Items = append(out.Items, gen.Folder{Separator: &f.Separator, Junk: &f.Junk, Name: f.Name, Archive: f.Archive, Trash: f.Trash, Drafts: f.Drafts})
 	}

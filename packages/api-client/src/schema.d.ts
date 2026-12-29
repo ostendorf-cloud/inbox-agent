@@ -1636,6 +1636,11 @@ export interface components {
         /** @description The folders without the inbox. */
         FolderList: {
             /**
+             * @description Whether the server supports MOVE and the selected archive can contain service folders.
+             * @example true
+             */
+            service_sort_supported?: boolean;
+            /**
              * @description The folders.
              * @example []
              */

@@ -113,3 +113,18 @@ func (l Layout) Resolve(archive, name string) (Destination, error) {
 	}
 	return Destination{Folder: match}, nil
 }
+
+// Inspect uses the delimiter of the selected archive, never a global default.
+func Inspect(s *mailbox.Session, folders []mailbox.Folder, archive string) (Layout, error) {
+	for _, f := range folders {
+		if f.Name != archive || f.NoInferiors || f.Separator == "" {
+			continue
+		}
+		prefix, ok, err := s.PersonalPrefix(archive, f.Separator)
+		if err != nil || !ok {
+			return Layout{}, err
+		}
+		return Layout{Prefix: prefix, Separator: f.Separator, Folders: folders}, nil
+	}
+	return Layout{}, nil
+}

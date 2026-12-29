@@ -832,3 +832,24 @@ func (c guardedConn) Write(p []byte) (int, error) {
 	}
 	return total, nil
 }
+
+// PersonalPrefix returns the most specific personal namespace containing folder.
+// Without NAMESPACE the hierarchy starts at the root of LIST.
+func (s *Session) PersonalPrefix(folder, separator string) (string, bool, error) {
+	if !s.client.Caps().Has(imap.CapNamespace) {
+		return "", true, nil
+	}
+	defer s.begin(controlBytes)()
+	data, err := s.client.Namespace().Wait()
+	if err != nil {
+		return "", false, s.wrap(err)
+	}
+	var prefix string
+	var found bool
+	for _, ns := range data.Personal {
+		if string(ns.Delim) == separator && strings.HasPrefix(folder, ns.Prefix) && len(ns.Prefix) >= len(prefix) {
+			prefix, found = ns.Prefix, true
+		}
+	}
+	return prefix, found, nil
+}

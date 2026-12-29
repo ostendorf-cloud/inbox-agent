@@ -1696,6 +1696,7 @@ components:
       description: The folders without the inbox.
       required: [items, move_supported]
       properties:
+        service_sort_supported: { type: boolean, description: Whether the server supports MOVE and the selected archive can contain service folders., example: true }
         items:
           type: array
           example: []

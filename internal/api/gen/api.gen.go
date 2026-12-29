@@ -1374,6 +1374,11 @@ type FolderList struct {
 	//
 	// Example: true
 	MoveSupported bool `json:"move_supported"`
+
+	// ServiceSortSupported Whether the server supports MOVE and the selected archive can contain service folders.
+	//
+	// Example: true
+	ServiceSortSupported *bool `json:"service_sort_supported,omitempty"`
 }
 
 // GitHubKind What a mail of GitHub is about.
