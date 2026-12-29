@@ -65,7 +65,7 @@ type Options struct {
 	Push *push.Sender
 	// Allowed reports whether a person with this address may still use the service. It is needed
 	// with Push.
-	Allowed func(ctx context.Context, id uuid.UUID, email string) bool
+	Allowed func(ctx context.Context, id uuid.UUID, email string) (bool, error)
 	// AutomaticLimit is the most mails a rule changes by itself per look, AutomaticLimit when 0.
 	AutomaticLimit int
 }

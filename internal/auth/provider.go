@@ -455,7 +455,11 @@ func (p *provider) login(ctx context.Context, result accounts.OIDCReturn, locale
 	if err != nil {
 		return c, "", "", "", err
 	}
-	if !p.Admitted(ctx, c.ID, c.Email) {
+	ok, err := p.Admitted(ctx, c.ID, c.Email)
+	if err != nil {
+		return c, "", "", "", err
+	}
+	if !ok {
 		return c, "", "", "", accounts.ErrForbidden
 	}
 	if err = p.ensureUser(ctx, c.ID, result.Identity, locale); err != nil {

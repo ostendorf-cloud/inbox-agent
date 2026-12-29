@@ -369,3 +369,27 @@ func TestFirstSignInsAtOnce(t *testing.T) {
 		c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
 	}
 }
+
+func TestAdmissionQueryFailure(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, options{})
+	c := e.signIn(ada)
+	_, key := c.key("read")
+	reader := &browser{e: e, bearer: key}
+	// The session and key lookups still work. Only the admission check
+	// needs the verified addresses of the identities.
+	if _, err := e.admin.Exec(t.Context(), "REVOKE SELECT ON accounts_go.oidc_identity_emails FROM inbox_agent_app"); err != nil {
+		t.Fatal(err)
+	}
+	for name, client := range map[string]*browser{"session": c, "key": reader} {
+		w := client.request(http.MethodGet, "/v1/me", nil)
+		if w.Code != http.StatusInternalServerError || code(w) != "internal" {
+			t.Errorf("%s: %d %s", name, w.Code, code(w))
+		}
+	}
+	if _, err := e.admin.Exec(t.Context(), "GRANT SELECT ON accounts_go.oidc_identity_emails TO inbox_agent_app"); err != nil {
+		t.Fatal(err)
+	}
+	c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
+	reader.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
+}

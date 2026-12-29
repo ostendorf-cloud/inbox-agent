@@ -169,7 +169,7 @@ func New(o Options) (*Service, error) {
 	}}
 	s.config = accounts.Config{
 		Store: s.store, Clock: s.clock, Lifetime: o.SessionTTL,
-		Admit: func(ctx context.Context, a accounts.Account) bool { return s.Admitted(ctx, a.ID, a.Email) },
+		Admit: s.admit,
 		Allow: s.allow,
 	}
 	if s.totp, err = totpConfig(o.EncryptionKey); err != nil {
@@ -245,13 +245,39 @@ func (s *Service) Allowed(email string) bool {
 	return email != "" && slices.Contains(s.allowed, db.AddressKey(email))
 }
 
-// Admitted checks both the list and the last verified primary address.
-func (s *Service) Admitted(ctx context.Context, id uuid.UUID, email string) bool {
-	if !s.Allowed(email) {
+// The library accepts only a boolean. Keep the error for the caller of
+// VerifyAPIKey so it can distinguish a failed check from an invalid key.
+type admissionKey struct{}
+
+func (s *Service) admit(ctx context.Context, a accounts.Account) bool {
+	ok, err := s.Admitted(ctx, a.ID, a.Email)
+	if err != nil {
+		if failure, found := ctx.Value(admissionKey{}).(*error); found {
+			*failure = err
+		} else {
+			s.o.Logger.ErrorContext(ctx, "checking account access failed", "cause", cause(err))
+		}
 		return false
 	}
+	return ok
+}
+
+// admissionError keeps database details out of request and worker logs.
+type admissionError struct{ err error }
+
+func (e admissionError) Error() string { return "check the account address: " + cause(e.err) }
+func (e admissionError) Unwrap() error { return e.err }
+
+// Admitted checks both the list and the last verified primary address.
+func (s *Service) Admitted(ctx context.Context, id uuid.UUID, email string) (bool, error) {
+	if !s.Allowed(email) {
+		return false, nil
+	}
 	current, err := sqlcgen.New(s.o.Pool).CurrentAddress(ctx, sqlcgen.CurrentAddressParams{ID: id, Email: email})
-	return err == nil && current
+	if err != nil {
+		return false, admissionError{err}
+	}
+	return current, nil
 }
 
 func (s *Service) allow(ctx context.Context, _ string) bool {
@@ -297,11 +323,18 @@ func (s *Service) active(r *http.Request) (accounts.Credential, [32]byte, string
 	}
 	value := cookies[0].Value
 	c, csrf, err := s.store.Active(r.Context(), sha256.Sum256([]byte(value)), s.o.Now())
-	if errors.Is(err, accounts.ErrUnauthorized) || (err == nil && !s.Admitted(r.Context(), c.ID, c.Email)) {
+	if errors.Is(err, accounts.ErrUnauthorized) {
 		return accounts.Credential{}, [32]byte{}, "", ErrUnauthenticated
 	}
 	if err != nil {
 		return accounts.Credential{}, [32]byte{}, "", fmt.Errorf("find the session: %w", err)
+	}
+	ok, err := s.Admitted(r.Context(), c.ID, c.Email)
+	if err != nil {
+		return accounts.Credential{}, [32]byte{}, "", err
+	}
+	if !ok {
+		return accounts.Credential{}, [32]byte{}, "", ErrUnauthenticated
 	}
 	return c, csrf, value, nil
 }
@@ -328,7 +361,12 @@ func (s *Service) Session(r *http.Request, writing bool) (Person, error) {
 
 // Key finds the person of an API key.
 func (s *Service) Key(ctx context.Context, bearer string, need Scope) (Person, error) {
+	var failure error
+	ctx = context.WithValue(ctx, admissionKey{}, &failure)
 	p, err := s.svc.VerifyAPIKey(ctx, bearer, channel, string(need))
+	if failure != nil {
+		return Person{}, failure
+	}
 	if errors.Is(err, accounts.ErrUnauthorized) || errors.Is(err, accounts.ErrForbidden) {
 		return Person{}, ErrUnauthenticated
 	}
