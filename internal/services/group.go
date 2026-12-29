@@ -65,7 +65,7 @@ func Segment(name, delimiter string) (string, bool) {
 		return "", false
 	}
 	switch strings.ToLower(clean) {
-	case "", "inbox", "trash", "junk", "spam", "[gmail]", "[google mail]", "drafts", "sent", "all mail":
+	case "", "inbox", "trash", "junk", "spam", "drafts", "sent":
 		return "", false
 	}
 	return clean, true

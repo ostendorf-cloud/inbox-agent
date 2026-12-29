@@ -16,8 +16,8 @@ func TestIdentify(t *testing.T) {
 		{"info@amazon.example", "domain:amazon.example", "amazon.example"},
 		{"news@e.linkedin.com", "domain:linkedin.com", "LinkedIn"},
 		{"alerts@notifications.github.com", "domain:github.com", "GitHub"},
-		{"A@gmail.com", "person:a@gmail.com", "People"},
-		{"b@gmail.com", "person:b@gmail.com", "People"},
+		{"A@outlook.com", "person:a@outlook.com", "People"},
+		{"b@outlook.com", "person:b@outlook.com", "People"},
 		{"bad", "", ""},
 	} {
 		t.Run(tc.sender, func(t *testing.T) {

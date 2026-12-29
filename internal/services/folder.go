@@ -54,12 +54,12 @@ func (l Layout) safe(path string) bool {
 	}
 	for i, part := range parts {
 		switch strings.ToLower(strings.TrimSpace(part)) {
-		case "", "inbox", "[gmail]", "[google mail]", "trash", "junk":
+		case "", "inbox", "trash", "junk":
 			return false
 		}
 		ancestor := l.Prefix + strings.Join(parts[:i+1], l.Separator)
 		for _, f := range l.Folders {
-			if f.Name == ancestor && (f.Trash || f.Junk || f.All || f.Drafts || (i < len(parts)-1 && f.NoInferiors)) {
+			if f.Name == ancestor && (f.Trash || f.Junk || f.Drafts || (i < len(parts)-1 && f.NoInferiors)) {
 				return false
 			}
 		}
@@ -67,33 +67,25 @@ func (l Layout) safe(path string) bool {
 	return true
 }
 
-// Resolve defaults to the archive when it can have children. An explicit
-// empty parent selects the namespace root.
-func (l Layout) Resolve(archive string, parent *string, name string) (Destination, error) {
-	if !mailbox.CanFile(l.Folders, archive) {
+// CanSort requires a selectable archive with room for one safe child.
+func (l Layout) CanSort(archive string) bool {
+	if l.Separator == "" || !mailbox.CanFile(l.Folders, archive) || !l.safe(archive+l.Separator+"x") {
+		return false
+	}
+	for _, f := range l.Folders {
+		if f.Name == archive {
+			return f.Separator == l.Separator && !f.NoInferiors
+		}
+	}
+	return false
+}
+
+// Resolve only proposes a direct child of the configured archive.
+func (l Layout) Resolve(archive, name string) (Destination, error) {
+	if !l.CanSort(archive) {
 		return Destination{}, ErrUnsafe
 	}
-	base := ""
-	for _, f := range l.Folders {
-		if f.Name == archive && !f.All && !f.NoInferiors && f.Separator != "" {
-			base = archive
-		}
-	}
-	if parent != nil {
-		base = *parent
-	}
-	prefix := l.Prefix
-	if base != "" {
-		if !mailbox.CanFile(l.Folders, base) || l.Separator == "" {
-			return Destination{}, ErrUnsafe
-		}
-		for _, f := range l.Folders {
-			if f.Name == base && f.Separator != l.Separator {
-				return Destination{}, ErrUnsafe
-			}
-		}
-		prefix = base + l.Separator
-	}
+	prefix := archive + l.Separator
 	segment, ok := Segment(name, l.Separator)
 	path := prefix + segment
 	if !ok || normalized(segment) == "" || !l.safe(path) || strings.EqualFold(path, archive) {

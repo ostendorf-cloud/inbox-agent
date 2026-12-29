@@ -26,7 +26,7 @@ func TestResolve(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := services.Layout{Separator: "/", Folders: append([]mailbox.Folder{{Name: "Archive", Separator: "/"}}, tc.extra...)}
-			got, err := l.Resolve("Archive", nil, "GitHub")
+			got, err := l.Resolve("Archive", "GitHub")
 			if got != tc.want || !errors.Is(err, tc.err) {
 				t.Fatalf("got %+v, %v", got, err)
 			}
@@ -37,18 +37,23 @@ func TestResolve(t *testing.T) {
 func TestNamespace(t *testing.T) {
 	t.Parallel()
 	l := services.Layout{Prefix: "INBOX.", Separator: ".", Folders: []mailbox.Folder{{Name: "INBOX.Archive", Separator: "."}}}
-	got, err := l.Resolve("INBOX.Archive", nil, "Git.Hub")
+	got, err := l.Resolve("INBOX.Archive", "Git.Hub")
 	if err != nil || got.Folder != "INBOX.Archive.GitHub" {
 		t.Fatalf("dot namespace %+v %v", got, err)
 	}
-	const all = "[Gmail]/All Mail"
-	l = services.Layout{Separator: "/", Folders: []mailbox.Folder{{Name: all, Separator: "/", All: true}}}
-	got, err = l.Resolve(all, nil, "GitHub")
-	if err != nil || got.Folder != "GitHub" {
-		t.Fatalf("all mail %+v %v", got, err)
-	}
-	parent := all
-	if _, err = l.Resolve(all, &parent, "GitHub"); !errors.Is(err, services.ErrUnsafe) {
-		t.Fatalf("system parent %v", err)
+}
+
+func TestFlatArchive(t *testing.T) {
+	t.Parallel()
+	for _, folder := range []mailbox.Folder{
+		{Name: "Archive", Separator: "/", NoInferiors: true},
+		{Name: "Archive"},
+		{Name: "Archive", Separator: "."},
+	} {
+		l := services.Layout{Separator: "/", Folders: []mailbox.Folder{folder}}
+		got, err := l.Resolve("Archive", "GitHub")
+		if l.CanSort("Archive") || !errors.Is(err, services.ErrUnsafe) || got != (services.Destination{}) {
+			t.Fatalf("flat archive %+v returned %+v, %v", folder, got, err)
+		}
 	}
 }
