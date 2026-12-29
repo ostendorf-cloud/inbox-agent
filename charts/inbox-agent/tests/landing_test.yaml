@@ -298,8 +298,8 @@ tests:
     asserts:
       - failedTemplate: { errorMessage: "modelProvider.country must fit 200 ASCII text characters in en-US" }
 
-  - it: says in the release notes that the legal pages have no text without the operator
+  - it: says in the release notes that the legal pages show a fallback for incomplete operator details
     templates: [templates/NOTES.txt]
     set: { landing.enabled: true, landing.ingressHost: landing.example.com }
     asserts:
-      - matchRegexRaw: { pattern: "show no text until operator.name" }
+      - matchRegexRaw: { pattern: "show a title and a fallback message until operator[.]name" }
