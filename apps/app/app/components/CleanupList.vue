@@ -8,12 +8,10 @@ const props = defineProps<{ mailboxId: string }>()
 const { t } = useI18n()
 const { calendarDate, dateTime, number } = useFormat()
 const notify = useNotify()
-const { stopCleanup, refresh } = useMutations()
-const { $api } = useNuxtApp()
+const { stopCleanup, undoCleanup } = useMutations()
 async function undo(cleanup: Cleanup) {
   try {
-    await $api.POST('/v1/cleanups/{cleanup_id}/undo', { params: { path: { cleanup_id: cleanup.id } } })
-    refresh('cleanup', 'messages')
+    await undoCleanup.mutateAsync(cleanup.id)
   } catch (error) {
     notify.failure(error)
   }

@@ -1,26 +1,8 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { useQuery } from '@pinia/colada'
 const props = defineProps<{ mailboxId: string; enabled: boolean }>()
-const { $api } = useNuxtApp()
 const { t } = useI18n()
-const notify = useNotify()
-const busy = ref(false)
-const { refresh } = useMutations()
-const query = useQuery({
-  key: () => ['cleanup', 'archive-sort', props.mailboxId],
-  query: async ({ signal }) =>
-    body(
-      await $api.GET('/v1/mailboxes/{mailbox_id}/archive-sorts', {
-        signal,
-        params: { path: { mailbox_id: props.mailboxId } },
-      }),
-    )[0] ?? null,
-})
-const job = computed(() => query.data.value)
-const active = computed(
-  () => job.value && ['scan', 'resolving', 'running', 'preview', 'undo'].includes(job.value.state),
-)
+const { query, job, active, busy, request } = useArchiveSort(() => props.mailboxId)
 const states = {
   scan: messageKey('sort.scan'),
   resolving: messageKey('sort.resolving'),
@@ -31,24 +13,6 @@ const states = {
   stopped: messageKey('sort.stopped'),
   undo: messageKey('sort.undoing'),
   undone: messageKey('sort.undone'),
-}
-async function request(action: 'scan' | 'confirm' | 'stop' | 'undo') {
-  if (busy.value) return
-  busy.value = true
-  const mailbox_id = props.mailboxId
-  try {
-    if (action === 'scan')
-      await $api.POST('/v1/mailboxes/{mailbox_id}/archive-sorts', { params: { path: { mailbox_id } } })
-    else if (job.value)
-      await $api.POST(`/v1/mailboxes/{mailbox_id}/archive-sorts/{sort_id}/${action}`, {
-        params: { path: { mailbox_id, sort_id: job.value.id } },
-      })
-    refresh('cleanup', 'services', 'folders')
-  } catch (error) {
-    notify.failure(error)
-  } finally {
-    busy.value = false
-  }
 }
 </script>
 <template>
