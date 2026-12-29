@@ -88,6 +88,10 @@ spec:
             - name: INBOX_AGENT_OIDC_NAME
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.api.oidcIcon }}
+            - name: INBOX_AGENT_OIDC_ICON
+              value: {{ . | quote }}
+            {{- end }}
             - name: INBOX_AGENT_ALLOWED_EMAILS
               {{- /* `required` accepts an empty list, so the list is checked by hand. */}}
               {{- if not .Values.api.allowedEmails }}{{ fail "set api.allowedEmails" }}{{ end }}

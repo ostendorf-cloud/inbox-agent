@@ -262,3 +262,32 @@ func TestModelNameLength(t *testing.T) {
 		t.Fatal("expected a safe model length error")
 	}
 }
+
+func TestProviderPresentation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ issuer, icon, name, kind, label string }{
+		{"https://accounts.google.com", "", "  Example  ", "google", "Example"},
+		{"https://accounts.google.com.example.com", "", "", "oidc", "accounts.google.com.example.com"},
+		{"https://login.microsoftonline.com/org/v2.0", "", "", "microsoft", "login.microsoftonline.com"},
+		{"https://login.microsoftonline.com/org/x/v2.0", "", "", "oidc", "login.microsoftonline.com"},
+		{"https://id.example.com:8443/path", "keycloak", " ", "keycloak", "id.example.com"},
+		{"https://accounts.google.com", "keycloak", "", "", ""},
+		{"https://login.microsoftonline.com/org/v2.0", "keycloak", "", "", ""},
+		{"https://id.example.com", "other", "", "", ""},
+	} {
+		env := complete()
+		env["INBOX_AGENT_OIDC_ISSUER"] = tc.issuer
+		env["INBOX_AGENT_OIDC_ICON"] = tc.icon
+		env["INBOX_AGENT_OIDC_NAME"] = tc.name
+		got, err := load(env)
+		if tc.kind == "" {
+			if err == nil || !strings.Contains(err.Error(), "INBOX_AGENT_OIDC_ICON") {
+				t.Error("expected an icon error")
+			}
+			continue
+		}
+		if err != nil || got.OIDCKind != tc.kind || got.OIDCName != tc.label {
+			t.Errorf("unexpected provider for %s: %v", tc.issuer, err)
+		}
+	}
+}

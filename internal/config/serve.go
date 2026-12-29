@@ -77,6 +77,7 @@ type Service struct {
 	OIDCIssuer   string
 	// OIDCName is on the button of the sign-in page.
 	OIDCName         string
+	OIDCKind         string
 	OIDCClientID     string
 	OIDCClientSecret secret.String
 	AllowedEmails    []string
@@ -363,8 +364,20 @@ func LoadService(getenv Getenv) (Service, error) {
 	if utf8.RuneCountInString(s.OIDCName) > 60 {
 		r.fail("OIDC_NAME", "want at most 60 characters")
 	}
-	if issuer, err := url.Parse(s.OIDCIssuer); s.OIDCIssuer != "" && (err != nil || issuer.Host == "" || (issuer.Scheme != "https" && (issuer.Scheme != "http" || !local))) {
+	if issuer, err := url.Parse(s.OIDCIssuer); s.OIDCIssuer != "" && (err != nil || issuer.Hostname() == "" || (issuer.Scheme != "https" && (issuer.Scheme != "http" || !local))) {
 		r.fail("OIDC_ISSUER", "needs https, except while %sAPP_URL is a loopback address", Prefix)
+	} else if issuer != nil {
+		if s.OIDCName == "" {
+			s.OIDCName = issuer.Hostname()
+		}
+		s.OIDCKind = providerKind(s.OIDCIssuer)
+		if icon := r.value("OIDC_ICON"); icon != "" {
+			if icon != "keycloak" || s.OIDCKind != "oidc" {
+				r.fail("OIDC_ICON", "want keycloak only for a provider other than Google or Microsoft")
+			} else {
+				s.OIDCKind = icon
+			}
+		}
 	}
 	for e := range strings.SplitSeq(r.value("ALLOWED_EMAILS"), ",") {
 		if e = strings.TrimSpace(e); e != "" {
@@ -400,4 +413,16 @@ func LoadService(getenv Getenv) (Service, error) {
 		return Service{}, err
 	}
 	return s, nil
+}
+
+func providerKind(issuer string) string {
+	if issuer == "https://accounts.google.com" {
+		return "google"
+	}
+	if rest, ok := strings.CutPrefix(issuer, "https://login.microsoftonline.com/"); ok {
+		if tenant, found := strings.CutSuffix(rest, "/v2.0"); found && tenant != "" && !strings.ContainsAny(tenant, "/?#%") {
+			return "microsoft"
+		}
+	}
+	return "oidc"
 }

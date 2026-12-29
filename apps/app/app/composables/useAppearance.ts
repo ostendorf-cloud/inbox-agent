@@ -2,13 +2,8 @@
 
 import { storeLocale } from '#ui/locale'
 
-/** The language and the color mode of the person, for the places that offer them. */
-export const colorModes = ['light', 'dark', 'system'] as const
-export type ColorMode = (typeof colorModes)[number]
-
 export function useAppearance() {
   const { locale, locales, setLocale } = useI18n()
-  const colorMode = useColorMode()
   const { $api } = useNuxtApp()
   const session = useSessionStore()
   const notify = useNotify()
@@ -38,19 +33,5 @@ export function useAppearance() {
     () => languages.value.find((item) => item.code === locale.value)?.name ?? locale.value,
   )
 
-  const mode = computed<ColorMode>({
-    get: () =>
-      colorModes.includes(colorMode.preference as ColorMode) ? (colorMode.preference as ColorMode) : 'system',
-    set: (value) => {
-      colorMode.preference = value
-    },
-  })
-  const nextMode = computed<ColorMode>(
-    () => colorModes[(colorModes.indexOf(mode.value) + 1) % colorModes.length]!,
-  )
-  function cycleMode() {
-    mode.value = nextMode.value
-  }
-
-  return { languages, language, languageName, mode, nextMode, cycleMode }
+  return { languages, language, languageName }
 }

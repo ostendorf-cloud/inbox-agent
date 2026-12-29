@@ -26,8 +26,7 @@
   "preferences": {
     "language": "Sprache",
     "languageNow": "Sprache: {name}",
-    "theme": "Farbmodus",
-    "colorModeNow": "Farbmodus: {mode}. Zu {next} wechseln"
+    "theme": "Farbmodus"
   },
   "theme": {
     "light": "Hell",

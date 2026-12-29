@@ -148,8 +148,9 @@ tests:
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_APP_URL, value: "https://app.example.com" } }
 
   - it: names the provider of the sign-in
-    set: { api.oidcName: Example ID }
+    set: { api.oidcName: Example ID, api.oidcIcon: keycloak }
     asserts:
+      - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_OIDC_ICON, value: keycloak } }
       - contains: { path: 'spec.template.spec.containers[0].env', content: { name: INBOX_AGENT_OIDC_NAME, value: Example ID } }
 
   - it: accepts the old address of the API when it is the one of the app

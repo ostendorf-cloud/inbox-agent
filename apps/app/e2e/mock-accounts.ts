@@ -11,7 +11,7 @@ export const sessionCookie = 'mock_session'
 export const csrfCookie = 'inbox_agent_csrf'
 export const code = '123456'
 const challengeValue = 'c'.repeat(43)
-const provider = { id: 'openid', display_name: 'Example ID' }
+const provider = { id: 'openid', display_name: 'Example ID', kind: 'keycloak' }
 
 interface Person {
   id: string

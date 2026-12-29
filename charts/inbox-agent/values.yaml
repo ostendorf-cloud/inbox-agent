@@ -180,8 +180,10 @@ api:
   allowedHosts: []
   # -- Issuer of the OpenID Connect provider, with `https` (`INBOX_AGENT_OIDC_ISSUER`). Required.
   oidcIssuer: ""
-  # -- Name of the provider on the sign-in page, for example `Example ID` (`INBOX_AGENT_OIDC_NAME`). Empty shows `OpenID Connect`.
+  # -- Name of the provider on the sign-in page, for example `Example ID` (`INBOX_AGENT_OIDC_NAME`). Empty shows the issuer host.
   oidcName: ""
+  # -- Set `keycloak` to show its logo (`INBOX_AGENT_OIDC_ICON`). Google and Microsoft are recognized by issuer.
+  oidcIcon: ""
   # -- Client ID at the provider (`INBOX_AGENT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/auth/v1/oidc/openid/callback`.
   oidcClientId: ""
   # -- E-mail addresses that may sign in (`INBOX_AGENT_ALLOWED_EMAILS`). Required.

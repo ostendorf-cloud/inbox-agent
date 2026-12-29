@@ -90,8 +90,9 @@ Kubernetes: `>=1.30.0-0`
 | api.oidcClientId | string | `""` | Client ID at the provider (`INBOX_AGENT_OIDC_CLIENT_ID`). Required. Its redirect URI is `appUrl` plus `/auth/v1/oidc/openid/callback`. |
 | api.oidcClientSecretKey | string | `"clientSecret"` | Key in that Secret. |
 | api.oidcClientSecretName | string | `""` | Name of the existing Secret with the client secret of the provider (`INBOX_AGENT_OIDC_CLIENT_SECRET`). Required. |
+| api.oidcIcon | string | `""` | Set `keycloak` to show its logo (`INBOX_AGENT_OIDC_ICON`). Google and Microsoft are recognized by issuer. |
 | api.oidcIssuer | string | `""` | Issuer of the OpenID Connect provider, with `https` (`INBOX_AGENT_OIDC_ISSUER`). Required. |
-| api.oidcName | string | `""` | Name of the provider on the sign-in page, for example `Example ID` (`INBOX_AGENT_OIDC_NAME`). Empty shows `OpenID Connect`. |
+| api.oidcName | string | `""` | Name of the provider on the sign-in page, for example `Example ID` (`INBOX_AGENT_OIDC_NAME`). Empty shows the issuer host. |
 | api.podAnnotations | object | `{}` | Annotations of the pod. |
 | api.podLabels | object | `{}` | Labels of the pod, added to the labels of the chart. |
 | api.podSecurityContext | object | `{}` | Pod security context. Used only with `hardeningEnabled: false`. |

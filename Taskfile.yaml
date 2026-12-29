@@ -465,6 +465,7 @@ tasks:
       INBOX_AGENT_MIGRATE_DATABASE_URL: postgres://inbox_agent_owner:inbox_agent_owner@127.0.0.1:5432/inbox_agent?sslmode=disable
       INBOX_AGENT_APP_URL: http://localhost:3000
       INBOX_AGENT_ALLOWED_HOSTS: 127.0.0.1
+      INBOX_AGENT_OIDC_NAME: Example ID
       INBOX_AGENT_OIDC_ISSUER: http://localhost:8090
       INBOX_AGENT_OIDC_CLIENT_ID: inbox-agent-local
       INBOX_AGENT_OIDC_CLIENT_SECRET: inbox-agent-local-secret

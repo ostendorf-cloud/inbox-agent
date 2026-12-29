@@ -124,6 +124,7 @@ api:
   shutdownDrainSeconds: 10
   allowedHosts: [inbox-agent-api.example.com]
   oidcIssuer: "https://id.example.com:8443/realms/main"
+  oidcIcon: keycloak
   oidcName: "Example ID"
   oidcClientId: "inbox-agent"
   allowedEmails:

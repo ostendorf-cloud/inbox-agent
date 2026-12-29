@@ -120,6 +120,7 @@ services:
       INBOX_AGENT_APP_URL: http://localhost:${WEB_PORT:-3000}
       INBOX_AGENT_ALLOWED_HOSTS: 127.0.0.1
       # The server reads this address, the browser is sent to STUB_BROWSER_URL.
+      INBOX_AGENT_OIDC_NAME: Example ID
       INBOX_AGENT_OIDC_ISSUER: http://oidc-stub:8090
       INBOX_AGENT_OIDC_CLIENT_ID: inbox-agent-local
       INBOX_AGENT_OIDC_CLIENT_SECRET: inbox-agent-local-secret

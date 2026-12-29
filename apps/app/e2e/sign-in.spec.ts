@@ -203,7 +203,7 @@ test('a name and a picture show in the menu and stay removed', async ({ page, co
   await expectAccessible(page)
   await account.getByRole('textbox', { name: 'Display name' }).fill('Robin Example')
   await account.getByRole('button', { name: 'Save name' }).click()
-  await expect(page.getByRole('button', { name: /Robin Example Open your menu/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Open your menu Robin Example/ })).toBeVisible()
   // A picture of 1 by 1 pixel.
   const png =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -219,7 +219,7 @@ test('a name and a picture show in the menu and stay removed', async ({ page, co
   await account.getByRole('button', { name: 'Remove picture' }).click()
   await expect(page.locator('[data-slot=sidebar] img')).toHaveCount(0)
   await account.getByRole('button', { name: 'Clear name' }).click()
-  await expect(page.getByRole('button', { name: /alex@example.com Open your menu/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Open your menu alex@example.com/ })).toBeVisible()
 })
 
 test('an API key shows once and can be revoked', async ({ page, context }) => {
@@ -256,7 +256,7 @@ test.describe('changes that need a proof', () => {
     await dialog.getByRole('textbox', { name: /New password/ }).fill('a long enough passphrase')
     await dialog.getByRole('button', { name: 'Change password' }).click()
     await expect(dialog).toContainText('Verify your identity again.')
-    await dialog.getByRole('textbox', { name: /New password/ }).fill('a long enough passphrase')
+    await expect(dialog.getByRole('textbox', { name: /New password/ })).toHaveCount(0)
     await dialog.getByRole('button', { name: 'Change password' }).click()
     await expect(page).toHaveURL(/\/account\/return$/)
     const resumed = page.getByRole('dialog', { name: 'Change password' })

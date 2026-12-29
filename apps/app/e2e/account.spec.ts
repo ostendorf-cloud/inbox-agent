@@ -141,3 +141,31 @@ for (const locale of ['en-US', 'de-DE']) {
     })
   }
 }
+
+test('the menu changes the theme before settings open', async ({ page, context }) => {
+  await signIn(context)
+  await page.goto('/en-US')
+  const trigger = page.getByRole('button', { name: /Open your menu/ })
+  await trigger.focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('menuitem', { name: 'Color mode' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await page.getByRole('menuitemradio', { name: 'Dark' }).press('Enter')
+  await trigger.click()
+  await page.getByRole('menuitem', { name: 'Settings' }).click()
+  await expect(page.getByTitle('Theme')).toContainText('Dark')
+  await page.reload()
+  await expect(page.getByTitle('Theme')).toContainText('Dark')
+})
+
+test('the sign-in logo loads in both color modes', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.goto('/en-US/sign-in')
+    const image = page.getByRole('button', { name: 'Sign in with Example ID' }).locator('img:visible')
+    await expect(image).toBeVisible()
+    await expect
+      .poll(() => image.evaluate((node) => (node as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0)
+  }
+})

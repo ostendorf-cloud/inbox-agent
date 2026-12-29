@@ -187,7 +187,7 @@ func serve(ctx context.Context, logger *slog.Logger, getenv config.Getenv, cfg c
 	attempts := auth.NewLimiter(accountAttempts, time.Minute, nil)
 	people, err := auth.New(auth.Options{
 		Pool: pool, Logger: logger, Issuer: service.OIDCIssuer, ClientID: service.OIDCClientID, ClientSecret: service.OIDCClientSecret,
-		ProviderName: service.OIDCName, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL,
+		ProviderName: service.OIDCName, ProviderKind: service.OIDCKind, AllowedEmails: service.AllowedEmails, AppURL: service.AppURL,
 		EncryptionKey: service.EncryptionKey, SessionTTL: service.SessionTTL,
 		Limit: func(client string) bool { ok, _ := attempts.Allow(client); return ok },
 	})
