@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/ostendorf-cloud/accounts-go"
 
@@ -136,7 +137,7 @@ func (d delivery) send(ctx context.Context, to *mail.Address, body string) error
 	if err != nil {
 		return err
 	}
-	if _, err = fmt.Fprintf(writer, "From: %s\r\nTo: %s\r\nDate: %s\r\nSubject: Inbox Agent - Account / Konto\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", d.From.String(), to.String(), time.Now().UTC().Format(time.RFC1123Z)); err != nil {
+	if _, err = fmt.Fprintf(writer, "From: %s\r\nTo: %s\r\nDate: %s\r\nMessage-ID: <%s@inbox-agent.invalid>\r\nSubject: Inbox Agent - Account / Konto\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n", d.From.String(), to.String(), time.Now().UTC().Format(time.RFC1123Z), uuid.NewString()); err != nil {
 		return err
 	}
 	enc := quotedprintable.NewWriter(writer)

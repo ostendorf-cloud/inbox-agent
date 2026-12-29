@@ -93,7 +93,7 @@ services:
   # The mail server and the model of `task up`. Only the API reaches it.
   mail-stub:
     ports:
-      - "127.0.0.1:${CAPTURE_PORT:-8092}:8092"
+      - "127.0.0.1:${CAPTURE_MAIL:+${CAPTURE_PORT:-8092}}:8092"
     <<: *mail-stub
     profiles: [app]
     volumes:
