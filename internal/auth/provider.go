@@ -557,6 +557,21 @@ func (p *provider) finish(w http.ResponseWriter, r *http.Request, v accounts.OID
 	case "deletion":
 		err = p.store.VerifyDeletionIdentity(ctx, c, p.clock, a, v.Identity, digest(challenge))
 	case "link":
+		// A link cannot change the account address. Refuse a mismatch before
+		// restoring the identity that supplies it.
+		if v.Email != c.Email {
+			original, lookupErr := sqlcgen.New(p.o.Pool).OriginalIdentity(ctx, sqlcgen.OriginalIdentityParams{
+				ID: c.ID, Issuer: v.Identity.Issuer, Subject: v.Identity.Subject,
+			})
+			if lookupErr != nil {
+				err = lookupErr
+				break
+			}
+			if original {
+				err = accounts.ErrConflict
+				break
+			}
+		}
 		if err = p.store.LinkIdentity(ctx, c, a, v.Identity, v.Email, p.clock); err == nil {
 			w.WriteHeader(http.StatusNoContent)
 			return

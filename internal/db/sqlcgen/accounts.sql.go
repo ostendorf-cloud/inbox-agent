@@ -202,6 +202,24 @@ func (q *Queries) Notify(ctx context.Context, arg NotifyParams) error {
 	return err
 }
 
+const originalIdentity = `-- name: OriginalIdentity :one
+SELECT EXISTS (SELECT FROM users WHERE id = $1 AND issuer = $2 AND subject = $3)
+`
+
+type OriginalIdentityParams struct {
+	ID      uuid.UUID
+	Issuer  string
+	Subject string
+}
+
+// The settings row keeps the original sign-in even after it was unlinked.
+func (q *Queries) OriginalIdentity(ctx context.Context, arg OriginalIdentityParams) (bool, error) {
+	row := q.db.QueryRow(ctx, originalIdentity, arg.ID, arg.Issuer, arg.Subject)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const saveIdentityAddress = `-- name: SaveIdentityAddress :exec
 INSERT INTO accounts_go.oidc_identity_emails (id, issuer, subject, email, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $5)

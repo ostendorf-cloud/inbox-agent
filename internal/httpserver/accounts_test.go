@@ -466,3 +466,40 @@ func TestDeletionIsImmediateAndRepeats(t *testing.T) {
 		}
 	}
 }
+
+func TestRelinkWithChangedAddress(t *testing.T) {
+	t.Parallel()
+	for _, address := range []string{"free@example.com", grace} {
+		t.Run(address, func(t *testing.T) {
+			const second = "ada.second@example.com"
+			e := newEnv(t, options{allowed: []string{ada, grace, second, "free@example.com"}})
+			if e.signIn(grace) == nil {
+				t.Fatal("no other account")
+			}
+			c := e.signIn(ada)
+			_, key := c.key("read")
+			proof := c.prove(ada, "link_oidc")
+			e.oidc.SetClaims(e.claims(second))
+			if w := c.atProvider("/accounts/current/oidc/start", map[string]any{"challenge": proof}); w.Code != http.StatusNoContent {
+				t.Fatalf("link: %d", w.Code)
+			}
+			c.call(http.MethodPost, "/auth/v1/accounts/current/oidc/unlink", map[string]any{
+				"provider": "openid", "subject": "sub-" + ada, "challenge": c.prove(second, "unlink_oidc"),
+			}, http.StatusNoContent, nil)
+			proof = c.prove(second, "link_oidc")
+			claims := e.claims(ada)
+			claims["email"] = address
+			e.oidc.SetClaims(claims)
+			if w := c.atProvider("/accounts/current/oidc/start", map[string]any{"challenge": proof}); w.Code != http.StatusConflict || code(w) != "conflict" {
+				t.Errorf("relink: %d %s", w.Code, code(w))
+			}
+			var me gen.Me
+			c.call(http.MethodGet, "/v1/me", nil, http.StatusOK, &me)
+			reader := &browser{e: e, bearer: key}
+			reader.call(http.MethodGet, "/v1/me", nil, http.StatusOK, nil)
+			if me.Email != ada || e.signIn(second) == nil {
+				t.Error("lost the original account")
+			}
+		})
+	}
+}

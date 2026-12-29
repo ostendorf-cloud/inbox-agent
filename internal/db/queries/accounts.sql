@@ -49,6 +49,10 @@ LEFT JOIN users u ON u.id = a.id
 LEFT JOIN accounts_go.oidc_identity_emails e ON e.issuer = i.issuer AND e.subject = i.subject
 WHERE i.issuer = @issuer AND i.subject = @subject AND i.account_id = @account_id;
 
+-- name: OriginalIdentity :one
+-- The settings row keeps the original sign-in even after it was unlinked.
+SELECT EXISTS (SELECT FROM users WHERE id = @id AND issuer = @issuer AND subject = @subject);
+
 -- name: CurrentAddress :one
 -- An unlinked original identity no longer supplies an address. While linked, its verified
 -- address must agree with the account, even when another account holds the new address.
