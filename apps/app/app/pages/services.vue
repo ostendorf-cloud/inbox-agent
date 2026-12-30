@@ -36,7 +36,12 @@ const {
   <CustomPageFrame kind="full">
     <div class="flex flex-col gap-5">
       <h1 class="text-2xl font-semibold">{{ t('nav.services') }}</h1>
-      <p v-if="boxes.error.value || preview.error.value" role="alert">{{ t('services.failed') }}</p>
+      <div v-if="boxes.error.value">
+        <p role="alert">{{ t('services.mailboxesFailed') }}</p>
+        <UiButton variant="outline" size="sm" class="mt-3" @click="boxes.refetch()">
+          {{ t('states.error.retry') }}
+        </UiButton>
+      </div>
       <p v-if="boxes.data.value?.length === 0">{{ t('services.connect') }}</p>
       <template v-if="box">
         <SelectField v-model="id" :label="t('services.mailbox')" :options="options" />
@@ -74,6 +79,12 @@ const {
             t('services.search')
           }}</UiButton>
         </form>
+        <div v-if="preview.error.value">
+          <p role="alert">{{ t('services.failed') }}</p>
+          <UiButton variant="outline" size="sm" class="mt-3" @click="preview.refetch()">
+            {{ t('states.error.retry') }}
+          </UiButton>
+        </div>
         <p v-if="page?.items.length === 0">{{ t('services.empty') }}</p>
         <article
           v-for="item in page?.items"

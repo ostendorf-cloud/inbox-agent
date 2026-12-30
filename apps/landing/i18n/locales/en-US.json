@@ -57,7 +57,7 @@
     },
     "cleanup": {
       "title": "Cleanup",
-      "text": "See which senders fill your inbox. Archive, move or delete all mail of a sender or older than a date, after you have seen the number. Delete moves the mail to the trash of your mailbox when you click."
+      "text": "See which senders fill your inbox. Preview how many messages match a sender or date. Then archive them, move them to another folder or mark them as read. You can also move them to the trash."
     },
     "replies": {
       "title": "Replies",
@@ -82,7 +82,7 @@
     },
     "decide": {
       "title": "Finish a mail",
-      "text": "Done shows where the mail will go. You can let Inbox Agent create a folder for each service under the archive. Choose another folder once or remember it for the sender or list. You can undo the move on the day page."
+      "text": "Done shows where the mail will go. Turn on service sorting to file future mail in folders such as Archive/GitHub. You can also preview how older mail in the archive would be sorted, then move it and undo those moves. Choose another folder once or remember it for the sender or list. You can undo the move on the day page."
     }
   },
   "hosting": {

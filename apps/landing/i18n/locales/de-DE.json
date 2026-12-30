@@ -57,7 +57,7 @@
     },
     "cleanup": {
       "title": "Aufräumen",
-      "text": "Du siehst, welche Absender deinen Posteingang füllen. Alle Mails eines Absenders oder alle vor einem Datum kannst du archivieren, verschieben oder löschen, nachdem du ihre Anzahl gesehen hast. Gelöschte Mail landet nach deinem Klick im Papierkorb deines Postfachs."
+      "text": "Du siehst, welche Absender deinen Posteingang füllen. Die Vorschau zählt die Mails eines Absenders oder die Mails vor einem gewählten Datum. Danach kannst du sie archivieren, in einen Ordner verschieben, als gelesen markieren oder in den Papierkorb legen."
     },
     "replies": {
       "title": "Antworten",
@@ -82,7 +82,7 @@
     },
     "decide": {
       "title": "Mail erledigen",
-      "text": "„Erledigt“ zeigt dir den Zielordner. Auf Wunsch legt Inbox Agent im Archiv für jeden Dienst einen Ordner an. Du kannst einen anderen wählen und ihn für den Absender oder die Liste speichern. Auf der Tagesseite kannst du das Verschieben rückgängig machen."
+      "text": "„Erledigt“ zeigt dir den Zielordner. Mit eingeschalteter Sortierung kannst du neue Mails in Ordner wie Archiv/GitHub ablegen. Für ältere Mails im Archiv kannst du die Zielordner vorab prüfen und das Verschieben rückgängig machen. Du kannst einen anderen wählen und ihn für den Absender oder die Liste speichern. Auf der Tagesseite kannst du das Verschieben rückgängig machen."
     }
   },
   "hosting": {

@@ -12,7 +12,10 @@
   "sort": {
     "back": "{count} message returned to the inbox. | {count} messages returned to the inbox.",
     "title": "Sort existing mail",
-    "scope": "Scan only the archive itself. Review the folders before moving mail. Starting another scan replaces the previous undo option.",
+    "scope": "Scan the archive itself. Review the folders before moving mail.",
+    "rescanTitle": "Scan the archive again?",
+    "rescanWarning": "You will lose the option to undo the previous sort.",
+    "loadFailed": "The archive sort status could not load.",
     "start": "Scan archive",
     "confirm": "Move these messages",
     "stop": "Stop",
@@ -29,6 +32,7 @@
     "counts": "Scanned {total}, moved {moved}, skipped {skipped}, returned {returned}."
   },
   "services": {
+    "mailboxesFailed": "The mailboxes could not load.",
     "split": "Create a separate service",
     "join": "Join selected senders to this service",
     "senders": "Senders to move",

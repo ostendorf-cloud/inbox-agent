@@ -3,6 +3,15 @@
 const props = defineProps<{ mailboxId: string; enabled: boolean }>()
 const { t } = useI18n()
 const { query, job, active, busy, request } = useArchiveSort(() => props.mailboxId)
+const confirmScan = ref(false)
+const canUndo = computed(() => {
+  const current = job.value
+  return !!current && !active.value && (current.can_undo ?? current.moved > 0)
+})
+const canScan = computed(() => props.enabled && !active.value && query.status.value === 'success')
+watch([() => job.value?.id, canScan, canUndo], () => {
+  confirmScan.value = false
+})
 const states = {
   scan: messageKey('sort.scan'),
   resolving: messageKey('sort.resolving'),
@@ -16,10 +25,15 @@ const states = {
 }
 </script>
 <template>
-  <section v-if="enabled || job" class="grid gap-3 rounded-lg border p-4 wrap-anywhere">
+  <section v-if="enabled || job || query.error.value" class="grid gap-3 rounded-lg border p-4 wrap-anywhere">
     <h2 class="text-lg font-semibold">{{ t('sort.title') }}</h2>
     <p>{{ t('sort.scope') }}</p>
-    <p v-if="query.error.value" role="alert">{{ t('services.failed') }}</p>
+    <div v-if="query.error.value">
+      <p role="alert">{{ t('sort.loadFailed') }}</p>
+      <UiButton variant="outline" size="sm" class="mt-3" @click="query.refetch()">
+        {{ t('states.error.retry') }}
+      </UiButton>
+    </div>
     <template v-if="job">
       <p role="status">
         {{ t(states[job.state]) }}
@@ -49,12 +63,19 @@ const states = {
       </ul>
     </details>
     <div class="flex flex-wrap gap-2">
-      <UiButton
-        v-if="enabled && !active && query.status.value === 'success'"
-        :disabled="busy"
-        @click="request('scan')"
-        >{{ t('sort.start') }}</UiButton
+      <ConfirmDialog
+        v-if="canScan && canUndo"
+        v-model:open="confirmScan"
+        :title="t('sort.rescanTitle')"
+        :description="t('sort.rescanWarning')"
+        :confirm-label="t('sort.start')"
+        @confirm="request('scan')"
       >
+        <template #trigger>
+          <UiButton :disabled="busy">{{ t('sort.start') }}</UiButton>
+        </template>
+      </ConfirmDialog>
+      <UiButton v-else-if="canScan" :disabled="busy" @click="request('scan')">{{ t('sort.start') }}</UiButton>
       <UiButton
         v-if="enabled && job?.state === 'preview' && job.destinations.length"
         :disabled="busy"
@@ -64,13 +85,9 @@ const states = {
       <UiButton v-if="active" variant="outline" :disabled="busy" @click="request('stop')">{{
         t('sort.stop')
       }}</UiButton>
-      <UiButton
-        v-if="!active && job && (job.can_undo ?? job.moved > 0)"
-        variant="outline"
-        :disabled="busy"
-        @click="request('undo')"
-        >{{ t('sort.undo') }}</UiButton
-      >
+      <UiButton v-if="canUndo" variant="outline" :disabled="busy" @click="request('undo')">{{
+        t('sort.undo')
+      }}</UiButton>
     </div>
   </section>
 </template>

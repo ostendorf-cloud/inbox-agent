@@ -1,10 +1,17 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { useSidebar } from '#ui/components/ui/sidebar'
 import { BrushCleaning, CalendarDays, Folders, ListFilter, Mail, Settings } from '@lucide/vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
+const { setOpenMobile } = useSidebar()
+
+watch(
+  () => route.path,
+  () => setOpenMobile(false),
+)
 
 const { languages, language } = useAppearance()
 const session = useSessionStore()

@@ -12,7 +12,10 @@
   "sort": {
     "back": "{count} Mail ist wieder im Posteingang. | {count} Mails sind wieder im Posteingang.",
     "title": "Vorhandene Mails sortieren",
-    "scope": "Die Suche umfasst nur das Archiv selbst. Prüfe die Ordner vor dem Verschieben. Mit einer neuen Suche entfällt die Möglichkeit, die vorherige Sortierung rückgängig zu machen.",
+    "scope": "Die Suche umfasst nur das Archiv selbst. Prüfe die Zielordner, bevor du Mails verschiebst.",
+    "rescanTitle": "Archiv erneut durchsuchen?",
+    "rescanWarning": "Du kannst die vorherige Sortierung danach nicht mehr rückgängig machen.",
+    "loadFailed": "Der Stand der Sortierung konnte nicht geladen werden.",
     "start": "Archiv durchsuchen",
     "confirm": "Diese Mails verschieben",
     "stop": "Stoppen",
@@ -29,6 +32,7 @@
     "counts": "Geprüft {total}, verschoben {moved}, übersprungen {skipped}, zurückverschoben {returned}."
   },
   "services": {
+    "mailboxesFailed": "Die Postfächer konnten nicht geladen werden.",
     "split": "Eigenen Dienst anlegen",
     "join": "Ausgewählte Absender diesem Dienst zuordnen",
     "senders": "Absender neu zuordnen",
