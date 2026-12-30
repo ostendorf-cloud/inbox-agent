@@ -43,7 +43,7 @@ const undoable = computed(
       {{ ' ' }}
       <bdi class="font-medium break-all">{{ what }}</bdi>
     </p>
-    <div class="flex gap-2">
+    <div class="flex flex-wrap gap-2">
       <UiButton
         size="sm"
         class="max-md:h-11"

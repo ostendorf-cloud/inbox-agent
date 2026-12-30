@@ -14,9 +14,9 @@ export function signIn(context: BrowserContext) {
 }
 
 /** Stands in for the page of the provider, which sends the browser back at once. */
-export function provider(context: BrowserContext) {
+export function provider(context: BrowserContext, suffix: '' | '/' = '') {
   return context.route('https://id.example.com/**', (route) =>
-    route.fulfill({ status: 303, headers: { Location: `${apiOrigin}/account/return` } }),
+    route.fulfill({ status: 303, headers: { Location: `${apiOrigin}/account/return${suffix}` } }),
   )
 }
 

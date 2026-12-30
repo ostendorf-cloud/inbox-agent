@@ -44,7 +44,7 @@ function unsubscribe(value: Sender) {
 </script>
 
 <template>
-  <div class="max-w-3xl">
+  <CustomPageFrame kind="full">
     <ViewFrame
       :title="t('nav.cleanup')"
       :description="t('cleanup.intro')"
@@ -88,5 +88,5 @@ function unsubscribe(value: Sender) {
         <UnsubscribeDialog v-model:open="unsubscribing" :sender="sender" />
       </template>
     </ViewFrame>
-  </div>
+  </CustomPageFrame>
 </template>

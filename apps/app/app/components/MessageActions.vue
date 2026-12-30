@@ -55,7 +55,12 @@ async function act(kind: ActionKind) {
         <UiAlertDescription>{{ t(errorMessageKey(folders.error.value)) }}</UiAlertDescription>
       </UiAlert>
       <div>
-        <UiButton variant="outline" size="sm" class="max-md:h-11" @click="folders.refetch()">
+        <UiButton
+          variant="outline"
+          size="sm"
+          class="h-auto min-h-9 max-w-full whitespace-normal max-md:min-h-11"
+          @click="folders.refetch()"
+        >
           {{ t('states.error.retry') }}
         </UiButton>
       </div>
@@ -74,14 +79,19 @@ async function act(kind: ActionKind) {
             (!message.done || message.done.folder !== mailbox?.archive_folder)
           "
           variant="outline"
-          class="max-md:h-11"
+          class="h-auto min-h-9 max-w-full whitespace-normal max-md:min-h-11"
           :disabled="busy"
           @click="act('archive')"
         >
           <Archive aria-hidden="true" />
           {{ t('message.actions.archive') }}
         </UiButton>
-        <UiButton variant="outline" class="max-md:h-11" :disabled="busy" @click="act('mark_read')">
+        <UiButton
+          variant="outline"
+          class="h-auto min-h-9 max-w-full whitespace-normal max-md:min-h-11"
+          :disabled="busy"
+          @click="act('mark_read')"
+        >
           <MailOpen aria-hidden="true" />
           {{ t('message.actions.markRead') }}
         </UiButton>
@@ -103,7 +113,12 @@ async function act(kind: ActionKind) {
         <div class="min-w-0 flex-1 basis-56">
           <SelectField v-model="folder" :label="t('message.actions.folder')" :options="options" />
         </div>
-        <UiButton type="submit" variant="outline" class="max-md:h-11" :disabled="busy || !folder">
+        <UiButton
+          type="submit"
+          variant="outline"
+          class="h-auto min-h-9 max-w-full whitespace-normal max-md:min-h-11"
+          :disabled="busy || !folder"
+        >
           <FolderInput aria-hidden="true" />
           {{ t('message.actions.move') }}
         </UiButton>

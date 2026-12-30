@@ -8,6 +8,8 @@
     "tests/**/*",
     "scripts/**/*",
     "e2e/**/*",
+    "image/**/*",
+    "playwright.image.ts",
     "*.config.ts"
   ]
 }

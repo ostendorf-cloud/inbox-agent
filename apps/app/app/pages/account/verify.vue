@@ -30,25 +30,27 @@ async function confirm() {
 }
 </script>
 <template>
-  <section class="space-y-4">
-    <h1 tabindex="-1" class="text-xl font-semibold">{{ t('accounts.verifyAddress') }}</h1>
-    <p role="status">
-      {{
-        state === 'verified'
-          ? t('accounts.verifiedAddress')
-          : state === 'invalid'
-            ? labels.accountDeletion.invalid
-            : state === 'pending'
-              ? labels.pending
-              : state === 'retry'
-                ? labels.error
-                : t('accounts.verifyFirst')
-      }}
-    </p>
-    <UiButton v-if="state === 'ready'" @click="confirm">{{ t('accounts.verifyAddress') }}</UiButton>
-    <UiButton v-if="state === 'retry'" @click="confirm">{{ labels.retry }}</UiButton>
-    <NuxtLink class="block underline" :to="localePath('/settings')">{{
-      t('accounts.backSettings')
-    }}</NuxtLink>
-  </section>
+  <CustomPageFrame kind="reading">
+    <section class="space-y-4">
+      <h1 tabindex="-1" class="text-xl font-semibold">{{ t('accounts.verifyAddress') }}</h1>
+      <p role="status">
+        {{
+          state === 'verified'
+            ? t('accounts.verifiedAddress')
+            : state === 'invalid'
+              ? labels.accountDeletion.invalid
+              : state === 'pending'
+                ? labels.pending
+                : state === 'retry'
+                  ? labels.error
+                  : t('accounts.verifyFirst')
+        }}
+      </p>
+      <UiButton v-if="state === 'ready'" @click="confirm">{{ t('accounts.verifyAddress') }}</UiButton>
+      <UiButton v-if="state === 'retry'" @click="confirm">{{ labels.retry }}</UiButton>
+      <NuxtLink class="block underline" :to="localePath('/settings')">{{
+        t('accounts.backSettings')
+      }}</NuxtLink>
+    </section>
+  </CustomPageFrame>
 </template>

@@ -13,11 +13,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const locale = preferredLocale(locales, 'en-US')
     return navigateTo({ path: `/${locale}`, query: to.query, hash: to.hash }, { replace: true })
   }
-  if (['/account/delete', '/account/verify'].includes(to.path)) {
+  const landing = accountLanding(to.path)
+  if (landing === 'mail') {
     await nuxtApp.$i18n.setLocale(preferredLocale(locales, 'en-US'))
     return
   }
-  if (to.path === providerReturnPath) {
+  if (landing === 'provider') {
     // This page has no language in its path.
     await nuxtApp.$i18n.setLocale(returnLocale(locales) ?? preferredLocale(locales, 'en-US'))
     return

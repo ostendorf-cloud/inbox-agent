@@ -23,8 +23,8 @@ const errorText = computed(() => t(errorMessageKey(props.error)))
 <template>
   <section class="flex flex-col gap-6" :aria-busy="status === 'loading'">
     <header class="flex flex-wrap items-end justify-between gap-4">
-      <div class="flex max-w-2xl flex-col gap-1">
-        <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ title }}</h1>
+      <div class="flex min-w-0 flex-col gap-1">
+        <h1 tabindex="-1" class="text-xl font-semibold wrap-anywhere outline-none">{{ title }}</h1>
         <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
       </div>
       <div class="flex flex-wrap items-end gap-3">

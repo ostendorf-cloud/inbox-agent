@@ -29,18 +29,20 @@ async function deleted() {
 }
 </script>
 <template>
-  <section class="space-y-4">
-    <CustomAccountDeletionPage
-      :config="config"
-      :labels="labels"
-      :consequences="
-        labels.warning + (expires ? ' ' + labels.accountDeletion.expires.replace('{date}', expires) : '')
-      "
-      :link="link"
-      @deleted="deleted"
-    />
-    <NuxtLink class="block underline" :to="localePath('/settings')">{{
-      t('accounts.backSettings')
-    }}</NuxtLink>
-  </section>
+  <CustomPageFrame kind="reading">
+    <section class="space-y-4">
+      <CustomAccountDeletionPage
+        :config="config"
+        :labels="labels"
+        :consequences="
+          labels.warning + (expires ? ' ' + labels.accountDeletion.expires.replace('{date}', expires) : '')
+        "
+        :link="link"
+        @deleted="deleted"
+      />
+      <NuxtLink class="block underline" :to="localePath('/settings')">{{
+        t('accounts.backSettings')
+      }}</NuxtLink>
+    </section>
+  </CustomPageFrame>
 </template>

@@ -118,7 +118,7 @@ const setupOpen = ref(false)
 </script>
 
 <template>
-  <div class="max-w-3xl">
+  <CustomPageFrame kind="full">
     <ViewFrame
       :title="t('nav.rules')"
       :description="t('rules.intro')"
@@ -294,5 +294,5 @@ const setupOpen = ref(false)
         <SenderFolders v-for="box in mailboxes" :key="box.id" :mailbox="box"
       /></template>
     </section>
-  </div>
+  </CustomPageFrame>
 </template>

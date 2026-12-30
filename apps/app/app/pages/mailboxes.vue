@@ -56,7 +56,7 @@ async function remove() {
 </script>
 
 <template>
-  <div class="max-w-3xl">
+  <CustomPageFrame kind="full">
     <ViewFrame
       :title="t('nav.mailboxes')"
       :description="t('mailboxes.intro')"
@@ -105,5 +105,5 @@ async function remove() {
         />
       </template>
     </ViewFrame>
-  </div>
+  </CustomPageFrame>
 </template>

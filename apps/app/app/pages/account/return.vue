@@ -15,7 +15,6 @@ useSessionStore().forget()
 const providerReturn = await takeProviderReturn(router, $accounts)
 const localePath = useLocalePath()
 
-// The destination waits for the session. A dialog opened here during that wait would disappear.
 const leaving = ref(false)
 onBeforeRouteLeave(() => {
   leaving.value = true
@@ -24,22 +23,12 @@ const removeHook = router.afterEach((_to, _from, failure) => {
   if (failure) leaving.value = false
 })
 onUnmounted(removeHook)
+if (!providerReturn) await navigateTo(localePath('/sign-in'), { replace: true })
 </script>
 
 <template>
-  <section class="flex flex-col gap-6">
-    <h1 tabindex="-1" class="text-xl font-semibold outline-none">{{ t('signIn.returnTitle') }}</h1>
-    <template v-if="providerReturn">
-      <p class="text-muted-foreground">{{ t('signIn.returnText') }}</p>
-      <div v-show="!leaving">
-        <AccountView :provider-return="providerReturn" />
-      </div>
-    </template>
-    <div v-else>
-      <UiButton as-child class="max-md:h-11">
-        <NuxtLink :to="localePath('/sign-in')">{{ t('signIn.toSignIn') }}</NuxtLink>
-      </UiButton>
-    </div>
-    <LegalLinks />
-  </section>
+  <CustomPageFrame kind="full">
+    <div v-if="providerReturn" v-show="!leaving"><AccountView :provider-return="providerReturn" /></div>
+    <LegalLinks class="mx-auto mt-6 w-fit" />
+  </CustomPageFrame>
 </template>

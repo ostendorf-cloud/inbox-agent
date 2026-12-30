@@ -11,8 +11,8 @@ const { t } = useI18n()
     <div class="fixed top-3 right-3 z-50 flex items-center gap-1 sm:top-4 sm:right-4">
       <HeaderControls />
     </div>
-    <main id="main" tabindex="-1" class="mx-auto w-full max-w-md p-4 pt-20 outline-none md:pt-28">
-      <p class="mb-8 flex items-center gap-2 font-semibold">
+    <main id="main" tabindex="-1" class="w-full p-4 pt-20 outline-none md:pt-28">
+      <p class="mb-8 flex justify-center items-center gap-2 font-semibold">
         <BrandMark />
         {{ t('app.name') }}
       </p>
