@@ -246,6 +246,19 @@ test('the sign-in logo loads in both color modes', async ({ page }) => {
   }
 })
 
+test('mobile navigation closes the sidebar and focuses the new heading', async ({ page, context }) => {
+  await signIn(context)
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  await page.goto('/en-US')
+  await page.getByRole('button', { name: 'Toggle the sidebar' }).first().press('Enter')
+  const sidebar = page.getByRole('dialog', { name: 'Sidebar' })
+  await sidebar.getByRole('link', { name: 'Clean up' }).press('Enter')
+  await expect(page).toHaveURL('/en-US/cleanup')
+  await expect(sidebar).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Clean up', exact: true })).toBeFocused()
+})
+
 test('the phone menu keeps the language after a reload', async ({ page, context, request }) => {
   await signIn(context)
   await page.setViewportSize({ width: 360, height: 800 })
