@@ -19,6 +19,9 @@ function confirm() {
 
 <template>
   <UiAlertDialog v-model:open="open">
+    <UiAlertDialogTrigger v-if="$slots.trigger" as-child>
+      <slot name="trigger" />
+    </UiAlertDialogTrigger>
     <UiAlertDialogContent class="max-h-dvh overflow-y-auto">
       <UiAlertDialogHeader class="min-w-0">
         <UiAlertDialogTitle class="wrap-anywhere">{{ title }}</UiAlertDialogTitle>

@@ -2,6 +2,12 @@
 
 import { expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
+const unavailable = {
+  status: 503,
+  contentType: 'application/problem+json',
+  json: { title: 'Unavailable', status: 503, code: 'internal' },
+}
+
 for (const locale of ['en-US', 'de-DE']) {
   for (const width of [360, 1280]) {
     test(`service consent and scan in ${locale} at ${width}`, async ({ page, context, allowStatuses }) => {
@@ -16,11 +22,7 @@ for (const locale of ['en-US', 'de-DE']) {
         if (route.request().method() === 'PATCH') {
           if (refuse) {
             refuse = false
-            return route.fulfill({
-              status: 503,
-              contentType: 'application/problem+json',
-              json: { title: 'Unavailable', status: 503, code: 'internal' },
-            })
+            return route.fulfill(unavailable)
           }
           name = route.request().postDataJSON().name
           return route.fulfill({ status: 204 })
@@ -100,4 +102,121 @@ for (const locale of ['en-US', 'de-DE']) {
       await expect(main.getByText(en ? /Undo finished/ : /Zurückverschieben ist abgeschlossen/)).toBeVisible()
     })
   }
+}
+
+test('a new archive scan asks before replacing an available undo', async ({ page, context }) => {
+  await signIn(context)
+  await page.route('**/v1/mailboxes', async (route) => {
+    const response = await route.fetch()
+    const boxes = await response.json()
+    boxes.items[0].sort_by_service = true
+    await route.fulfill({ response, json: boxes })
+  })
+  await page.route('**/v1/mailboxes/*/services/preview', (route) =>
+    route.fulfill({ json: { supported: true, items: [] } }),
+  )
+  let scans = 0
+  await page.route('**/v1/mailboxes/*/archive-sorts', (route) => {
+    if (route.request().method() === 'POST') {
+      scans++
+      return route.fulfill({ status: 202 })
+    }
+    return route.fulfill({
+      json: scans
+        ? [{ id: 'next', state: 'scan', total: 0, moved: 0, skipped: 0, returned: 0, destinations: [] }]
+        : [
+            {
+              id: 'last',
+              state: 'done',
+              total: 9800,
+              moved: 9799,
+              can_undo: true,
+              skipped: 1,
+              returned: 0,
+              destinations: [],
+            },
+          ],
+    })
+  })
+
+  await page.goto('/en-US/services')
+  const scan = page.getByRole('button', { name: 'Scan archive', exact: true })
+  const undo = page.getByRole('button', { name: 'Undo moves' })
+  await expect(undo).toBeVisible()
+  await scan.press('Enter')
+  const dialog = page.getByRole('alertdialog', { name: 'Scan the archive again?' })
+  await expect(dialog).toContainText('You will lose the option to undo the previous sort.')
+  expect(scans).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(scan).toBeFocused()
+  await expect(undo).toBeVisible()
+  expect(scans).toBe(0)
+  await scan.press('Enter')
+  await dialog.getByRole('button', { name: 'Scan archive' }).press('Enter')
+  await expect(page.getByText('Scanning the archive.')).toBeVisible()
+  await expect(undo).toBeHidden()
+  expect(scans).toBe(1)
+})
+
+test('a failed service preview retries with the same search', async ({ page, context, allowStatuses }) => {
+  await signIn(context)
+  allowStatuses.push(503)
+  let available = false
+  await page.route('**/v1/mailboxes/*/services/preview', (route) => {
+    if (!available) {
+      return route.fulfill(unavailable)
+    }
+    expect(route.request().postDataJSON().search).toBe('Example Research')
+    return route.fulfill({
+      json: {
+        supported: true,
+        items: [
+          { id: 'one', settings: { name: 'Example Research', kind: 'service' }, count: 1, senders: [] },
+        ],
+      },
+    })
+  })
+  await page.goto('/en-US/services#Example%20Research')
+  const search = page.getByRole('searchbox', { name: 'Search by service or sender' })
+  await expect(search).toHaveValue('Example Research')
+  await expect(page.getByRole('alert')).toContainText('The preview could not load.')
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await expect(retry).toBeVisible()
+  available = true
+  await retry.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Example Research' })).toBeVisible()
+  await expect(search).toHaveValue('Example Research')
+})
+
+for (const source of ['mailboxes', 'archive-sorts'] as const) {
+  test(`the Services page retries a failed ${source} request`, async ({ page, context, allowStatuses }) => {
+    await signIn(context)
+    allowStatuses.push(503)
+    let available = false
+    const mailboxFailure = source === 'mailboxes'
+    await page.route('**/v1/mailboxes', async (route) => {
+      if (mailboxFailure && !available) return route.fulfill(unavailable)
+      const response = await route.fetch()
+      const boxes = await response.json()
+      boxes.items[0].sort_by_service = true
+      await route.fulfill({ response, json: boxes })
+    })
+    await page.route('**/v1/mailboxes/*/services/preview', (route) =>
+      route.fulfill({ json: { supported: true, items: [] } }),
+    )
+    await page.route('**/v1/mailboxes/*/archive-sorts', (route) =>
+      route.fulfill(mailboxFailure || available ? { json: [] } : unavailable),
+    )
+
+    await page.goto('/en-US/services')
+    await expect(page.getByRole('alert')).toHaveText(
+      mailboxFailure ? 'The mailboxes could not load.' : 'The archive sort status could not load.',
+    )
+    await expect(page.getByRole('button', { name: 'Scan archive' })).toBeHidden()
+    available = true
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('button', { name: 'Scan archive' })).toBeVisible()
+    await expect(page.getByRole('alert')).toBeHidden()
+  })
 }
