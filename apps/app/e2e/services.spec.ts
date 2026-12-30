@@ -2,10 +2,10 @@
 
 import { expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
-const unavailable = {
-  status: 503,
+const internalError = {
+  status: 500,
   contentType: 'application/problem+json',
-  json: { title: 'Unavailable', status: 503, code: 'internal' },
+  json: { title: 'Internal error', status: 500, code: 'internal' },
 }
 
 for (const locale of ['en-US', 'de-DE']) {
@@ -17,12 +17,12 @@ for (const locale of ['en-US', 'de-DE']) {
       let name = 'GitHub'
       let state = ''
       let refuse = en && width === 360
-      if (refuse) allowStatuses.push(503)
+      if (refuse) allowStatuses.push(500)
       await page.route('**/v1/mailboxes/*/services/**', async (route) => {
         if (route.request().method() === 'PATCH') {
           if (refuse) {
             refuse = false
-            return route.fulfill(unavailable)
+            return route.fulfill(internalError)
           }
           name = route.request().postDataJSON().name
           return route.fulfill({ status: 204 })
@@ -161,11 +161,11 @@ test('a new archive scan asks before replacing an available undo', async ({ page
 
 test('a failed service preview retries with the same search', async ({ page, context, allowStatuses }) => {
   await signIn(context)
-  allowStatuses.push(503)
+  allowStatuses.push(500)
   let available = false
   await page.route('**/v1/mailboxes/*/services/preview', (route) => {
     if (!available) {
-      return route.fulfill(unavailable)
+      return route.fulfill(internalError)
     }
     expect(route.request().postDataJSON().search).toBe('Example Research')
     return route.fulfill({
@@ -192,31 +192,53 @@ test('a failed service preview retries with the same search', async ({ page, con
 for (const source of ['mailboxes', 'archive-sorts'] as const) {
   test(`the Services page retries a failed ${source} request`, async ({ page, context, allowStatuses }) => {
     await signIn(context)
-    allowStatuses.push(503)
+    allowStatuses.push(500)
     let available = false
     const mailboxFailure = source === 'mailboxes'
     await page.route('**/v1/mailboxes', async (route) => {
-      if (mailboxFailure && !available) return route.fulfill(unavailable)
+      if (mailboxFailure && !available) return route.fulfill(internalError)
       const response = await route.fetch()
       const boxes = await response.json()
-      boxes.items[0].sort_by_service = true
+      boxes.items[0].sort_by_service = mailboxFailure
       await route.fulfill({ response, json: boxes })
     })
     await page.route('**/v1/mailboxes/*/services/preview', (route) =>
       route.fulfill({ json: { supported: true, items: [] } }),
     )
-    await page.route('**/v1/mailboxes/*/archive-sorts', (route) =>
-      route.fulfill(mailboxFailure || available ? { json: [] } : unavailable),
-    )
+    await page.route('**/v1/mailboxes/*/archive-sorts', (route) => {
+      if (mailboxFailure) return route.fulfill({ json: [] })
+      if (!available) return route.fulfill(internalError)
+      return route.fulfill({
+        json: [
+          {
+            id: 'last',
+            state: 'done',
+            total: 5,
+            moved: 5,
+            can_undo: true,
+            skipped: 0,
+            returned: 0,
+            destinations: [],
+          },
+        ],
+      })
+    })
 
     await page.goto('/en-US/services')
     await expect(page.getByRole('alert')).toHaveText(
       mailboxFailure ? 'The mailboxes could not load.' : 'The archive sort status could not load.',
     )
-    await expect(page.getByRole('button', { name: 'Scan archive' })).toBeHidden()
+    const scan = page.getByRole('button', { name: 'Scan archive' })
+    await expect(scan).toBeHidden()
+    if (!mailboxFailure) await expectAccessible(page)
     available = true
-    await page.getByRole('button', { name: 'Try again' }).click()
-    await expect(page.getByRole('button', { name: 'Scan archive' })).toBeVisible()
+    await page.getByRole('button', { name: 'Try again' }).press('Enter')
+    if (mailboxFailure) {
+      await expect(scan).toBeVisible()
+    } else {
+      await expect(page.getByRole('button', { name: 'Undo moves' })).toBeVisible()
+      await expect(scan).toBeHidden()
+    }
     await expect(page.getByRole('alert')).toBeHidden()
   })
 }

@@ -25,7 +25,7 @@ const states = {
 }
 </script>
 <template>
-  <section v-if="enabled || job" class="grid gap-3 rounded-lg border p-4 wrap-anywhere">
+  <section v-if="enabled || job || query.error.value" class="grid gap-3 rounded-lg border p-4 wrap-anywhere">
     <h2 class="text-lg font-semibold">{{ t('sort.title') }}</h2>
     <p>{{ t('sort.scope') }}</p>
     <div v-if="query.error.value">
