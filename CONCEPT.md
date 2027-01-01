@@ -16,7 +16,7 @@ People with busy inboxes who use a self-hosted service.
 - Shows the mail of one mailing list as one group.
 - Proposes to archive a mail, to move it into a folder the person chose, or to mark it as read. The action runs after a click, or by a rule the person switched on.
 - Archives or marks a whole group at once. Separately previews, sorts and undoes filing by service in the archive.
-- Shows where Done will move a mail. The person can choose another folder, remember it for a sender or list, and undo the move.
+- Shows where Done will move a mail. The person can choose another folder, remember it for a sender or list, and undo the move. A remembered folder is selected for Done, or moves new mail on arrival when the person chooses that.
 - Shows the text of a mail, read from the mail server at that moment.
 - Reads the whole inbox after a click and shows which senders fill it, with the address to unsubscribe where a mail names one.
 - Archives, moves, marks as read or deletes all mail of a sender, or all mail older than a date. It first shows the number and a sample, and runs after a click.
@@ -41,7 +41,7 @@ People with busy inboxes who use a self-hosted service.
 ## Basics
 
 - Only derived mail data stays for 90 days. [Why](decisions/0001-keep-derived-data-only.md).
-- Remembered folders apply to Done and service sorting. Manual choices stay until changed or the mailbox is removed.
+- Remembered folders apply to Done and service sorting. Each is listed under "Rules", where it can be changed, switched off and deleted. It stays until then or until the mailbox is removed.
 - Rules stay until they are deleted, because the person wrote them.
 - Suggestions are counted by code, not by the model, and apply only after a click.
 - Mail processing starts off for everyone. Each person approves the disclosed model for summaries and replies. A personal model takes priority where allowed. A new destination needs fresh approval. Tests use invented data.
