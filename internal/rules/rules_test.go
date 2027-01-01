@@ -317,3 +317,72 @@ func TestDoneFolder(t *testing.T) {
 		})
 	}
 }
+
+func TestMailKey(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		list, sender string
+		want         rules.Key
+		ok           bool
+	}{
+		{" News.Example.ORG ", "a@example.org", rules.Key{Kind: rules.KeyList, Value: "news.example.org"}, true},
+		{"", " A@Example.org", rules.Key{Kind: rules.KeySender, Value: "a@example.org"}, true},
+		{"", "  ", rules.Key{Kind: rules.KeySender}, false},
+		{strings.Repeat("l", 256), "a@example.org", rules.Key{Kind: rules.KeyList, Value: strings.Repeat("l", 256)}, false},
+	} {
+		if got, ok := rules.MailKey(tc.list, tc.sender); got != tc.want || ok != tc.ok {
+			t.Errorf("%q %q: %v %v", tc.list, tc.sender, got, ok)
+		}
+	}
+}
+
+// A remembered folder becomes a rule for the same mail and back. A sender never becomes a domain.
+func TestRememberedRule(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		key      rules.Key
+		category string
+		want     string
+		ok       bool
+	}{
+		{rules.Key{Kind: rules.KeySender, Value: "a@example.org"}, "", "info", true},
+		{rules.Key{Kind: rules.KeyList, Value: "news.example.org"}, "", "automated", true},
+		{rules.Key{Kind: rules.KeySender, Value: "a@example.org"}, "needs_you", "needs_you", true},
+		{rules.Key{Kind: rules.KeySender, Value: "example.org"}, "", "", false},
+		{rules.Key{Kind: rules.KeySender, Value: "@example.org"}, "", "", false},
+		{rules.Key{Kind: rules.KeySender, Value: "a@"}, "", "", false},
+	} {
+		r, err := tc.key.Remembered(box, "Work", tc.category)
+		if (err == nil) != tc.ok || r.Category != tc.want {
+			t.Errorf("%v: %+v %v", tc.key, r, err)
+			continue
+		}
+		if key, ok := r.Key(); tc.ok && (!ok || key != tc.key) {
+			t.Errorf("%v comes back as %v", tc.key, key)
+		}
+	}
+	move := rules.Rule{MailboxID: box, Action: rules.Move, Folder: "Work", Conditions: rules.Conditions{Sender: "A@example.org"}}
+	with := func(change func(r *rules.Rule)) rules.Rule {
+		r := move
+		change(&r)
+		return r
+	}
+	others := []rules.Rule{
+		with(func(r *rules.Rule) { r.MailboxID = uuid.Nil }),
+		with(func(r *rules.Rule) { r.Action, r.Folder = rules.Archive, "" }),
+		with(func(r *rules.Rule) { r.Subject = "Bill" }),
+		with(func(r *rules.Rule) { r.ListID = "l" }),
+		with(func(r *rules.Rule) { r.Sender = "example.org" }),
+		with(func(r *rules.Rule) { r.Sender = "@example.org" }),
+		with(func(r *rules.Rule) { r.Sender, r.GithubOwner = "", "acme" }),
+	}
+	for _, r := range others {
+		if key, ok := r.Key(); ok {
+			t.Errorf("%+v says the same as %v", r.Conditions, key)
+		}
+	}
+	another := with(func(r *rules.Rule) { r.MailboxID = uuid.New() })
+	if same := rules.WithKey(append(others, another, move), box, rules.Key{Kind: rules.KeySender, Value: "a@example.org"}); len(same) != 1 || same[0] != move {
+		t.Errorf("rules with the key: %+v", same)
+	}
+}
