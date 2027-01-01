@@ -51,7 +51,8 @@ async function changeRun(run: RuleRun, kind: 'stop' | 'undo') {
 
 <template>
   <div class="flex min-w-0 flex-col gap-3 border-t pt-3">
-    <div class="flex items-center justify-between gap-3">
+    <!-- On a wide screen the switch stays near its label. -->
+    <div class="flex max-w-3xl items-center justify-between gap-3">
       <div class="flex min-w-0 flex-col">
         <UiLabel :for="id">{{ t('rules.automatic.label') }}</UiLabel>
         <p class="text-sm text-muted-foreground">

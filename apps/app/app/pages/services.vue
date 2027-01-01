@@ -44,8 +44,8 @@ const {
       </div>
       <p v-if="boxes.data.value?.length === 0">{{ t('services.connect') }}</p>
       <template v-if="box">
-        <SelectField v-model="id" :label="t('services.mailbox')" :options="options" />
-        <form class="grid gap-3" @submit.prevent="save">
+        <SelectField v-model="id" class="max-w-2xl" :label="t('services.mailbox')" :options="options" />
+        <form class="grid max-w-2xl gap-3" @submit.prevent="save">
           <p v-if="page && !page.supported">{{ t('services.unsupported') }}</p>
           <template v-if="page?.supported || box.sort_by_service">
             <p>{{ t('services.consent') }}</p>
@@ -73,7 +73,7 @@ const {
           :enabled="!!box.sort_by_service && !!page?.supported"
         />
         <h2 class="text-lg font-semibold">{{ t('services.preview') }}</h2>
-        <form class="grid gap-2" @submit.prevent="find">
+        <form class="grid max-w-2xl gap-2" @submit.prevent="find">
           <UiInput v-model="search" type="search" :aria-label="t('services.search')" maxlength="320" />
           <UiButton class="justify-self-start" type="submit" variant="outline">{{
             t('services.search')
@@ -102,7 +102,7 @@ const {
           <ul class="text-sm text-muted-foreground">
             <li v-for="sender in item.senders" :key="sender">{{ sender }}</li>
           </ul>
-          <form v-if="editing === item.id" class="grid gap-2" @submit.prevent="saveEdit">
+          <form v-if="editing === item.id" class="grid max-w-2xl gap-2" @submit.prevent="saveEdit">
             <label>{{ t('services.name') }}<UiInput v-model="change.name" maxlength="320" required /></label>
             <SelectField v-model="change.kind" :options="kinds" :label="t('services.kind')" />
             <SelectField
@@ -116,7 +116,7 @@ const {
           <UiButton v-else class="justify-self-start" variant="outline" @click="edit(item)">{{
             t('services.edit')
           }}</UiButton>
-          <form v-if="editing === item.id" class="grid gap-3" @submit.prevent="regroup">
+          <form v-if="editing === item.id" class="grid max-w-2xl gap-3" @submit.prevent="regroup">
             <fieldset class="grid gap-2">
               <legend>{{ t('services.senders') }}</legend>
               <label v-for="sender in item.senders" :key="sender" class="flex items-center gap-2">

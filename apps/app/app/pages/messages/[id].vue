@@ -41,8 +41,8 @@ const back = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <div>
+  <CustomPageFrame kind="full">
+    <div class="mb-4">
       <UiButton as-child variant="ghost" size="sm" class="max-md:h-11">
         <NuxtLink :to="back">
           <ChevronLeft aria-hidden="true" />
@@ -175,5 +175,5 @@ const back = computed(() =>
         <UiAlertDescription>{{ t(errorMessageKey(mailboxes.error.value)) }}</UiAlertDescription>
       </UiAlert>
     </ViewFrame>
-  </div>
+  </CustomPageFrame>
 </template>
