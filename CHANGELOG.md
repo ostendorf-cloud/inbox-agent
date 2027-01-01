@@ -1,5 +1,23 @@
 # Changelog
 
+## [v0.7.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.6.0...v0.7.0) (2027-01-01)
+
+### Features
+
+- **app:** add the account page and center every page ([#52](https://github.com/ostendorf-cloud/inbox-agent/pull/52))
+- **app:** streamline sign-in and fit pages to the workspace ([#49](https://github.com/ostendorf-cloud/inbox-agent/pull/49))
+- sort the archive into a folder per service ([#48](https://github.com/ostendorf-cloud/inbox-agent/pull/48))
+
+### Bug Fixes
+
+- **landing:** show the note on consumer dispute resolution ([#51](https://github.com/ostendorf-cloud/inbox-agent/pull/51))
+- **app:** improve recovery in the first-use walkthrough ([#50](https://github.com/ostendorf-cloud/inbox-agent/pull/50))
+- **deps:** update vue-router to v5.7.7 ([#46](https://github.com/ostendorf-cloud/inbox-agent/pull/46))
+- preserve settings edits and wrap long mailbox names ([#45](https://github.com/ostendorf-cloud/inbox-agent/pull/45))
+- **deps:** update @pinia/colada to v2.0.4 ([#44](https://github.com/ostendorf-cloud/inbox-agent/pull/44))
+- **deps:** update minor and patch updates ([#36](https://github.com/ostendorf-cloud/inbox-agent/pull/36))
+- **ci:** read Postgres image from Compose and omit sqlc versions ([#38](https://github.com/ostendorf-cloud/inbox-agent/pull/38))
+
 ## [v0.6.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.5.0...v0.6.0) (2026-12-29)
 
 ### Breaking Changes
