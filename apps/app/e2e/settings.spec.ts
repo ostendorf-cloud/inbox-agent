@@ -4,6 +4,16 @@ import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, te
 
 const zoneOf = (page: Page) => page.getByRole('combobox', { name: 'Time zone' })
 
+/** The list fades out. Opened again before its end, reka-ui leaves it hidden from the roles. */
+const listGone = (page: Page) => expect(page.locator('[role=listbox]')).toHaveCount(0)
+
+/** Chooses the only time zone that a search finds. */
+async function chooseZone(page: Page, search: string) {
+  await zoneOf(page).fill(search)
+  await page.getByRole('option').click()
+  await listGone(page)
+}
+
 /** The time zones that reached the server, in order. */
 async function savedZones(page: Page) {
   const calls: { path: string; method: string; body: { time_zone?: string } }[] = await (
@@ -46,17 +56,45 @@ test('a time zone and the read mark save at once and outlive a reload', async ({
   await signIn(context)
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/en-US/settings?tab=mail')
-  await zoneOf(page).selectOption('America/New_York')
+  await chooseZone(page, 'New York')
   await expect(page.getByText('The time zone is saved.')).toBeVisible()
   const read = page.getByRole('switch', { name: 'Mark mail as read on Done' })
   await expect(read).toBeChecked()
   await read.click()
   await expect(read).not.toBeChecked()
   await page.reload()
-  await expect(zoneOf(page)).toHaveValue('America/New_York')
+  await expect(zoneOf(page)).toHaveValue('America/New York')
   await expect(read).not.toBeChecked()
   await expectNoSidewaysScroll(page)
 })
+
+for (const [locale, name, none] of [
+  ['en-US', 'Time zone', 'No time zone found.'],
+  ['de-DE', 'Zeitzone', 'Keine Zeitzone gefunden.'],
+] as const) {
+  test(`the search finds a city and saves only a choice, in ${locale}`, async ({ page, context }) => {
+    await signIn(context)
+    await page.goto(`/${locale}/settings?tab=mail`)
+    const zone = page.getByRole('combobox', { name })
+    await expect(zone).toHaveAccessibleDescription(/\.$/)
+    await zone.focus()
+    await page.keyboard.type('Nowhere')
+    await expect(page.getByText(none).first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(zone).toHaveValue('Europe/Berlin')
+    await listGone(page)
+    await page.keyboard.type('tokyo')
+    await expect(page.getByRole('option')).toHaveText(['Asia/Tokyo'])
+    await expectAccessible(page)
+    expect(await savedZones(page)).toEqual([])
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await expect(zone).toHaveValue('Asia/Tokyo')
+    await expect.poll(() => savedZones(page)).toEqual(['Asia/Tokyo'])
+    await page.reload()
+    await expect(zone).toHaveValue('Asia/Tokyo')
+  })
+}
 
 async function openTimeZoneTabs(page: Page) {
   const context = page.context()
@@ -65,11 +103,12 @@ async function openTimeZoneTabs(page: Page) {
   await page.goto('/en-US/settings?tab=mail')
   await expect(zoneOf(page)).toBeVisible()
   await other.goto('/en-US/settings?tab=mail')
+  // Takes a zone whose name and label are the same.
   async function changeElsewhere(value: string) {
     const saved = other.waitForResponse(
       (response) => response.url().endsWith('/v1/me') && response.request().method() === 'PATCH',
     )
-    await zoneOf(other).selectOption(value)
+    await chooseZone(other, value)
     expect((await saved).ok()).toBe(true)
     const refreshed = page.waitForResponse(
       (response) => response.url().endsWith('/v1/me') && response.request().method() === 'GET',
@@ -93,14 +132,14 @@ test('fast selections save in order and the newest stays through a refresh', asy
     open--
     await route.fulfill({ response })
   })
-  await zone.selectOption('Asia/Tokyo')
-  await zone.selectOption('Europe/London')
-  await zone.selectOption('America/New_York')
+  await chooseZone(page, 'Tokyo')
+  await chooseZone(page, 'Europe/London')
+  await chooseZone(page, 'New York')
   await changeElsewhere('Europe/Paris')
-  await expect(zone).toHaveValue('America/New_York')
+  await expect(zone).toHaveValue('America/New York')
   held.resolve(undefined)
   await expect(page.getByText('The time zone is saved.')).toBeVisible()
-  await expect(zone).toHaveValue('America/New_York')
+  await expect(zone).toHaveValue('America/New York')
   // The middle selection was replaced before its turn came.
   expect(await savedZones(page)).toEqual(['Europe/Paris', 'Asia/Tokyo', 'America/New_York'])
   expect(most).toBe(1)
@@ -115,7 +154,7 @@ test('a late answer of a refresh does not replace a saved time zone', async ({ p
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   const read = await late.promise
   const stale = await read.fetch()
-  await zoneOf(page).selectOption('Asia/Tokyo')
+  await chooseZone(page, 'Tokyo')
   await expect(page.getByText('The time zone is saved.')).toBeVisible()
   const answered = page.waitForResponse((r) => r.url().endsWith('/v1/me') && r.request().method() === 'GET')
   await read.fulfill({ response: stale })
@@ -125,8 +164,8 @@ test('a late answer of a refresh does not replace a saved time zone', async ({ p
 
 test('a saved time zone follows a change in another tab', async ({ page }) => {
   const { zone, changeElsewhere } = await openTimeZoneTabs(page)
-  await changeElsewhere('America/New_York')
-  await expect(zone).toHaveValue('America/New_York')
+  await changeElsewhere('Europe/Paris')
+  await expect(zone).toHaveValue('Europe/Paris')
 })
 
 test.describe('a refused save', () => {
@@ -143,7 +182,7 @@ test.describe('a refused save', () => {
         }),
       { times: 1 },
     )
-    await zone.selectOption('Asia/Tokyo')
+    await chooseZone(page, 'Tokyo')
     const alert = page.getByRole('alert').filter({ hasText: 'The time zone is not saved yet.' })
     await expect(alert).toBeVisible()
     await changeElsewhere('Europe/London')
@@ -153,6 +192,25 @@ test.describe('a refused save', () => {
     await expect(alert).toBeHidden()
     await expect(page.getByText('The time zone is saved.')).toBeVisible()
     expect(await savedZones(page)).toEqual(['Europe/London', 'Asia/Tokyo'])
+  })
+
+  test('shows on the next page when the person has left the settings', async ({ page, context }) => {
+    await signIn(context)
+    await page.goto('/en-US/settings?tab=mail')
+    await expect(zoneOf(page)).toBeVisible()
+    const held = Promise.withResolvers<Route>()
+    await page.route('**/v1/me', (route) => held.resolve(route), { times: 1 })
+    await chooseZone(page, 'Tokyo')
+    const save = await held.promise
+    expect(save.request().method()).toBe('PATCH')
+    await page.getByRole('link', { name: 'Rules' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Rules' })).toBeVisible()
+    await save.fulfill({
+      status: 503,
+      contentType: 'application/problem+json',
+      json: { title: 'unavailable', status: 503, code: 'unavailable' },
+    })
+    await expect(page.getByText('The time zone is not saved yet.')).toBeVisible()
   })
 })
 

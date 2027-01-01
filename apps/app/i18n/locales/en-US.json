@@ -473,6 +473,8 @@
       "title": "Your day",
       "text": "Decides when a day starts and how times appear.",
       "field": "Time zone",
+      "search": "Search for a city",
+      "empty": "No time zone found. Search for a large city nearby, for example Berlin.",
       "done": "The time zone is saved.",
       "failed": "The time zone is not saved yet."
     },

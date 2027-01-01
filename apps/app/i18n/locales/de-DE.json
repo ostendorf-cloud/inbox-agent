@@ -473,6 +473,8 @@
       "title": "Dein Tag",
       "text": "Bestimmt, wann ein Tag beginnt und wie Uhrzeiten erscheinen.",
       "field": "Zeitzone",
+      "search": "Stadt suchen",
+      "empty": "Keine Zeitzone gefunden. Suche den englischen Namen einer großen Stadt, zum Beispiel Vienna.",
       "done": "Die Zeitzone ist gespeichert.",
       "failed": "Die Zeitzone ist noch nicht gespeichert."
     },
