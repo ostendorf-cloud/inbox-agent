@@ -90,6 +90,12 @@ const rows = [
   '[&_[role=switch][aria-checked=true]]:bg-primary [&_[role=switch][aria-checked=false]]:bg-input',
   '[&_li>button]:-mx-3 [&_li>button]:w-[calc(100%+1.5rem)]',
 ]
+// The draft shows the language as a select. The switch passes no class on, so its frame gives the
+// button a border and an arrow.
+const select = [
+  '*:min-h-11 *:border *:border-input *:bg-background *:shadow-xs',
+  "*:after:-mt-1 *:after:size-2 *:after:rotate-45 *:after:border-r-[1.5px] *:after:border-b-[1.5px] *:after:content-['']",
+]
 const message = computed(() => (state.selected || state.deletionMessage ? '' : state.message))
 </script>
 
@@ -156,13 +162,14 @@ const message = computed(() => (state.selected || state.deletionMessage ? '' : s
               <p class="text-sm font-medium">{{ t('preferences.language') }}</p>
             </div>
             <template #control>
-              <CustomLanguageSwitch
-                v-model="language"
-                class="min-h-11"
-                show-name
-                :locales="languages"
-                :label="t('preferences.language')"
-              />
+              <div :class="select">
+                <CustomLanguageSwitch
+                  v-model="language"
+                  show-name
+                  :locales="languages"
+                  :label="t('preferences.language')"
+                />
+              </div>
             </template>
           </CustomSettingsRow>
           <CustomSettingsRow class="py-2">
