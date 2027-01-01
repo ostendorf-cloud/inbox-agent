@@ -204,31 +204,50 @@ async function picture(page: Page, entry: Case, message: string, info: TestInfo)
   }
 }
 
-/** The frames keep their limit and stand in the middle of the space beside the navigation. */
+/**
+ * The frames keep their limit and stand in the middle of the space beside the navigation. Each finding
+ * starts with its width and theme like those of `checkLayout`, so `picture` finds them.
+ */
 async function checkFrames(page: Page, entry: Case) {
-  for (const width of [1280, 1920, 2560]) {
-    await page.setViewportSize({ width, height: 900 })
-    const boxes = await page
-      .locator('main [data-layout-frame]:not(main [data-layout-frame] *)')
-      .evaluateAll((frames) =>
-        frames.map((frame) => {
-          const main = frame.closest('main')!
-          const css = getComputedStyle(main)
-          const area = main.getBoundingClientRect()
-          const box = frame.getBoundingClientRect()
-          return {
-            width: box.width,
-            before: box.left - area.left - parseFloat(css.paddingLeft),
-            after: area.right - parseFloat(css.paddingRight) - box.right,
-          }
-        }),
-      )
-    expect(boxes.length, `${width}px: a frame`).toBeGreaterThan(0)
-    for (const box of boxes) {
-      expect(box.width, `${width}px: the width`).toBeLessThanOrEqual(entry.limit + 1)
-      expect(Math.abs(box.before - box.after), `${width}px: the middle`).toBeLessThanOrEqual(1)
+  const faults: string[] = []
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+    for (const width of [1280, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 900 })
+      const fault = (text: string) => faults.push(`${entry.url} ${width}px ${theme} ${text}`)
+      const boxes = await page
+        .locator('main [data-layout-frame]:not(main [data-layout-frame] *)')
+        .evaluateAll((frames) =>
+          frames.map((frame) => {
+            const main = frame.closest('main')!
+            const css = getComputedStyle(main)
+            const area = main.getBoundingClientRect()
+            const box = frame.getBoundingClientRect()
+            return {
+              width: box.width,
+              before: box.left - area.left - parseFloat(css.paddingLeft),
+              after: area.right - parseFloat(css.paddingRight) - box.right,
+            }
+          }),
+        )
+      if (!boxes.length) fault('has no frame')
+      for (const box of boxes) {
+        if (box.width > entry.limit + 1) fault(`frame ${box.width}px exceeds ${entry.limit}px`)
+        if (Math.abs(box.before - box.after) > 1)
+          fault(`frame is off the middle: ${box.before}px before, ${box.after}px after`)
+      }
     }
   }
+  if (faults.length) throw new Error(faults.join('\n'))
+}
+
+/** Account controls stand only on Your account. Their place does not depend on the theme. */
+async function checkPlacement(page: Page, entry: Case) {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await checkAccountPlacement(page).catch((reason: Error) => {
+    throw new Error(`${entry.url} 1280px light ${reason.message}`)
+  })
 }
 
 test.describe('the layout', () => {
@@ -243,13 +262,13 @@ test.describe('the layout', () => {
       if (entry.accounts) await request.post(`${apiOrigin}/__mock/accounts`, { data: entry.accounts })
       try {
         await checkLayout(page, [entry.url], () => open(page, entry))
+        await checkFrames(page, entry)
+        if (!entry.open) await checkPlacement(page, entry)
       } catch (error) {
         // A picture that fails must not hide the finding.
         await picture(page, entry, String(error), info).catch((reason) => console.warn(reason))
         throw error
       }
-      await checkFrames(page, entry)
-      if (!entry.open) await checkAccountPlacement(page)
     })
   }
 
