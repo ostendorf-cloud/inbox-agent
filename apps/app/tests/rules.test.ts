@@ -6,6 +6,7 @@ import { walkGroup } from '../app/utils/bulk'
 import {
   accountNames,
   githubRules,
+  isGitHub,
   lastRuns,
   ruleBody,
   ruleConditions,
@@ -13,6 +14,7 @@ import {
   ruleFromMessage,
   ruleInput,
   ruleProblem,
+  waitsForDone,
 } from '../app/utils/rules'
 
 const message = (values: Partial<Message> = {}): Message => ({
@@ -170,4 +172,28 @@ describe('lastRuns', () => {
     ]
     expect(lastRuns(runs, 'r').map((entry) => entry.id)).toEqual(['last', 'other-mailbox'])
   })
+})
+
+describe('waitsForDone', () => {
+  const rule = { category: 'info', action: 'move', target_folder: 'Bills', mailbox_id: 'b' } as const
+
+  it('takes a move of exactly one address or list', () => {
+    expect(waitsForDone({ ...rule, sender: 'a@example.com' })).toBe(true)
+    expect(waitsForDone({ ...rule, list_id: 'news.example' })).toBe(true)
+  })
+
+  it('refuses what Done cannot remember', () => {
+    expect(waitsForDone(rule)).toBe(false)
+    expect(waitsForDone({ ...rule, sender: 'example.com' })).toBe(false)
+    expect(waitsForDone({ ...rule, sender: '@example.com' })).toBe(false)
+    expect(waitsForDone({ ...rule, sender: 'a@example.com', subject: 'Bill' })).toBe(false)
+    expect(waitsForDone({ ...rule, subject: 'Bill' })).toBe(false)
+    expect(waitsForDone({ ...rule, sender: 'a@example.com', action: 'archive' })).toBe(false)
+    expect(waitsForDone({ ...rule, sender: 'a@example.com', mailbox_id: undefined })).toBe(false)
+  })
+})
+
+it('a rule about GitHub mail is known by its conditions', () => {
+  expect(isGitHub({ category: 'info', action: 'keep', github_reason: 'subscribed' })).toBe(true)
+  expect(isGitHub({ category: 'info', action: 'keep', sender: 'a@github.com' })).toBe(false)
 })

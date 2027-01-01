@@ -22,12 +22,15 @@ const errorText = computed(() => t(errorMessageKey(props.error)))
 
 <template>
   <section class="flex flex-col gap-6" :aria-busy="status === 'loading'">
-    <header class="flex flex-wrap items-end justify-between gap-4">
+    <!-- The one action of a page stands beside its title, filters below when there is no room. -->
+    <header
+      class="flex flex-wrap items-end justify-between gap-4 has-data-page-action:flex-nowrap has-data-page-action:items-start"
+    >
       <div class="flex min-w-0 flex-col gap-1">
         <h1 tabindex="-1" class="text-xl font-semibold wrap-anywhere outline-none">{{ title }}</h1>
         <p v-if="description" class="text-sm text-muted-foreground">{{ description }}</p>
       </div>
-      <div class="flex flex-wrap items-end gap-3">
+      <div class="flex flex-wrap items-end gap-3 has-data-page-action:shrink-0">
         <slot name="filters" />
       </div>
     </header>

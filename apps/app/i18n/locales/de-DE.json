@@ -571,24 +571,16 @@
     }
   },
   "rules": {
-    "intro": "Sortiere Mail nach festen Bedingungen. Eine Regel schlägt vor, und du bestätigst. Eine Regel, die du einschaltest, handelt bei neuer Mail ohne Klick.",
+    "intro": "Was mit deiner Mail geschieht",
     "empty": {
       "title": "Noch keine Regeln",
-      "text": "Eine Regel sagt, was eine Mail ist und was dafür vorgeschlagen wird. Lege eine an oder beginne mit den Regeln für GitHub-Mail."
+      "text": "Eine Regel verschiebt, archiviert oder markiert Mail für dich. Lege hier eine an, oder merke dir beim Erledigen einer Mail den Ordner."
     },
     "new": "Neue Regel",
-    "list": "Deine Regeln",
-    "order": "Die erste Regel, die auf eine Mail passt, entscheidet.",
-    "number": "Regel {number}",
     "up": "Nach oben",
-    "upNamed": "Regel {number} nach oben schieben",
     "down": "Nach unten",
-    "downNamed": "Regel {number} nach unten schieben",
-    "edit": "Bearbeiten",
-    "editNamed": "Regel {number} bearbeiten",
     "delete": {
       "action": "Löschen",
-      "named": "Regel {number} löschen",
       "title": "Diese Regel löschen?",
       "text": "Ihre offenen Vorschläge für Mail der letzten 7 Tage gelten dann nicht mehr. Ältere Vorschläge bleiben offen. Die Regel handelt nicht mehr selbst. Die Mail in deinem Postfach bleibt, wo sie ist.",
       "done": "Die Regel ist gelöscht."
@@ -642,7 +634,9 @@
       "notify": "Benachrichtige mich",
       "notifyHint": "Du bekommst eine Benachrichtigung mit Absender und Betreff, wenn eine neue Mail passt. Sie erscheint in den Browsern, die du unter Einstellungen eingeschaltet hast. Eine schon gelesene Mail löst keine aus.",
       "alsoMarkRead": "Die Mail auch als gelesen markieren",
-      "switchesOff": "Diese Regel handelt selbst. Speicherst du eine Änderung, ist das wieder ausgeschaltet."
+      "switchesOff": "Diese Regel handelt selbst. Speicherst du eine Änderung, ist das wieder ausgeschaltet.",
+      "becomesFolder": "Die Regel wird gelöscht. Neue Mail bleibt im Posteingang, und beim Erledigen ist der Ordner schon ausgewählt. Platz, Gruppe und „als gelesen markieren“ gehen verloren.",
+      "replacesFolder": "Für diese Mail ist schon ein anderer oder ein ausgeschalteter Ordner gemerkt. Speichere noch einmal, um ihn zu ersetzen."
     },
     "preview": {
       "title": "Passende Mail",
@@ -664,10 +658,10 @@
       "why": "So hast du {count}-mal entschieden:",
       "add": "Regel übernehmen",
       "refuse": "Nicht mehr vorschlagen",
-      "refused": "Diese Regel wird nicht mehr vorgeschlagen."
+      "refused": "Diese Regel wird nicht mehr vorgeschlagen.",
+      "text": "Sie beruhen auf deinen früheren Entscheidungen."
     },
     "github": {
-      "action": "GitHub einrichten",
       "title": "Regeln für GitHub-Mail",
       "text": "Mail zu deinen eigenen Repositorys geht in einen Ordner. Releases von anderen bleiben im Posteingang.",
       "add": "Diese Regeln anlegen",
@@ -683,10 +677,7 @@
     },
     "notification": "Benachrichtigung",
     "automatic": {
-      "label": "Selbst handeln",
-      "named": "Selbst handeln, Regel {number}",
-      "on": "Neue Mail, auf die diese Regel passt, wird ohne Klick geändert.",
-      "off": "Diese Regel schlägt nur vor. Schalte sie ein, damit sie neue Mail ohne Klick ändert.",
+      "named": "Ohne Klick handeln: {name}",
       "switchedOff": "Die Regel schlägt wieder nur vor.",
       "switchedOn": "Die Regel handelt ab jetzt selbst.",
       "title": "Diese Regel selbst handeln lassen?",
@@ -702,7 +693,6 @@
     },
     "run": {
       "action": "Auf den Posteingang anwenden",
-      "named": "Auf den Posteingang anwenden, Regel {number}",
       "title": "Diese Regel auf den Posteingang anwenden",
       "text": "@:app.name zählt die Mails im Posteingang, über die diese Regel entscheidet. Nichts wird geändert, bevor du die Zahl bestätigst.",
       "count": "Mails zählen",
@@ -727,6 +717,50 @@
       "undone": "Rückgängig gemacht: {count} Mail ist zurück. | Rückgängig gemacht: {count} Mails sind zurück.",
       "lost": "{count} Mail wurde nicht gefunden. Suche sie in deinem Mailprogramm. | {count} Mails wurden nicht gefunden. Suche sie in deinem Mailprogramm.",
       "undoFailed": "Das Rückgängigmachen ist fehlgeschlagen. Starte es erneut."
+    },
+    "menu": {
+      "own": "Eigene Regel anlegen",
+      "senders": "Ordner für häufige Absender",
+      "suggestions": "Vorgeschlagene Regeln ({count})"
+    },
+    "groups": {
+      "arrival": "Sofort, wenn eine Mail ankommt",
+      "finish": "Wenn du auf Erledigt klickst",
+      "finishNote": "gemerkt beim Erledigen",
+      "noArrival": "Für neue Mail gibt es noch keine Regel. Mit „Neue Regel“ legst du eine an.",
+      "noFinish": "Noch kein Ordner gemerkt. Wähle beim Erledigen einer Mail einen Ordner und merke ihn."
+    },
+    "name": {
+      "list": "Liste {value}",
+      "recipient": "An {value}",
+      "subject": "Betreff enthält „{value}“",
+      "subscribed": "nur mitgelesen",
+      "reason": "Grund {value}",
+      "into": "Nach {folder}",
+      "notify": "{action}, mit Benachrichtigung"
+    },
+    "state": {
+      "held": "Wartet auf dich, {count} Mails auf einmal",
+      "proposes": "Nur Vorschlag",
+      "always": "Immer an",
+      "off": "Aus"
+    },
+    "gone": "Diese Regel oder diesen Ordner gibt es nicht mehr. Der Eintrag wurde inzwischen gelöscht oder geändert.",
+    "position": "Platz {number} von {total}. Die erste Regel, die auf eine Mail passt, entscheidet.",
+    "folders": {
+      "title": "Gemerkten Ordner ändern",
+      "save": "Ordner speichern",
+      "done": "Der Ordner ist gespeichert.",
+      "deleted": "Der Ordner ist nicht mehr gemerkt.",
+      "proposes": "Aus dem Ordner ist eine Regel geworden, die nur vorschlägt.",
+      "switchedOn": "Der Ordner ist beim Erledigen wieder ausgewählt.",
+      "switchedOff": "Der Ordner ist beim Erledigen nicht mehr ausgewählt.",
+      "named": "Beim Erledigen auswählen: {name}",
+      "off": "Dieser Ordner ist ausgeschaltet und beim Erledigen nicht ausgewählt.",
+      "offArrival": "Dieser Ordner ist ausgeschaltet. Die neue Regel schlägt nur vor, bis du sie einschaltest.",
+      "replacesRule": "Für diese Mail gibt es schon eine Regel, die einen anderen Ordner nennt oder nur vorschlägt. Speichere noch einmal, um sie zu ändern.",
+      "deleteTitle": "Ordner für {owner} vergessen?",
+      "deleteText": "Beim Erledigen ist dann das Archiv ausgewählt oder der Ordner, den eine andere Regel nennt. Schon verschobene Mail bleibt, wo sie ist."
     }
   },
   "undo": {
@@ -759,7 +793,7 @@
   "done": {
     "into": "Erledigt, nach {folder}",
     "create": "Erledigt, {folder} anlegen und die Mail dorthin verschieben",
-    "submit": "Als erledigt markieren",
+    "submit": "Erledigen",
     "warning": "Keine Antwort erkannt. Vielleicht hat dein Mailprogramm die Antwort nicht markiert.",
     "unavailable": "Wähle einen anderen Ordner. Dieses Ziel ist nicht verfügbar.",
     "pick": "Ordner wählen",
@@ -776,10 +810,24 @@
     "selectGroup": "Alle zum Erledigen auswählen",
     "save": "Gewählte Ordner speichern ({count})",
     "saved": "Ordner für künftige Klicks auf Erledigt gespeichert.",
-    "setup": "Ordner für häufige Absender wählen",
-    "setupHint": "Wähle Absender aus der letzten Posteingangsanalyse. Die Auswahl gilt beim nächsten Klick auf Erledigt. Speichern verschiebt keine Mail und aktiviert keine Regel.",
+    "setupHint": "Wähle Absender aus der letzten Posteingangsanalyse. Beim Erledigen ist ihr Ordner dann schon ausgewählt. Speichern verschiebt keine Mail.",
     "cancel": "Abbrechen",
-    "read": "Beim Erledigen als gelesen markieren"
+    "read": "Beim Erledigen als gelesen markieren",
+    "rememberHint": "Legt eine Regel an, die du jederzeit ändern kannst",
+    "timing": {
+      "label": "Wann der Ordner gilt",
+      "finish": "Wenn ich auf Erledigt klicke",
+      "finishHint": "Der Ordner ist dann schon ausgewählt",
+      "arrival": "Sofort, wenn eine Mail ankommt",
+      "arrivalHint": "Sie landet ohne Klick im Ordner und fehlt im Posteingang"
+    },
+    "replacesFolder": "Damit ersetzt du {folder}. Diesen Ordner hast du für solche Mails gemerkt.",
+    "replacesRule": "Damit löschst du die Regel, die solche Mails sofort nach {folder} verschiebt.",
+    "earlierRule": "Auf diese Mail passt zuerst eine andere Regel. Solange du sie nicht änderst, bleibt beim Erledigen {folder} ausgewählt.",
+    "showRule": "Regel anzeigen",
+    "savedFinish": "Beim Erledigen ist für {owner} jetzt {folder} ausgewählt.",
+    "savedArrival": "Neue Mail von {owner} landet jetzt sofort in {folder}.",
+    "missing": "Den Ordner {folder} gibt es nicht mehr, oder er geht hier nicht. Wähle einen anderen."
   },
   "ai": {
     "unknownLocation": "Standort unbekannt",

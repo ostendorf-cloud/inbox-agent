@@ -213,6 +213,39 @@ export function useRulesQuery() {
   })
 }
 
+/** The folders remembered for Done, newest first. */
+export function useDoneFoldersQuery() {
+  const { $api } = useNuxtApp()
+  return useInfiniteQuery({
+    key: () => ['done-folders', 'list'],
+    query: async ({ pageParam, signal }) =>
+      body(
+        await $api.GET('/v1/done-folders', {
+          params: { query: { limit: pageSize, ...(pageParam ? { cursor: pageParam } : {}) } },
+          signal,
+        }),
+      ),
+    initialPageParam: '',
+    getNextPageParam: (page) => page.next_cursor,
+  })
+}
+
+/** One remembered folder, also one that is on no page read so far. */
+export function useDoneFolderQuery(id: MaybeRefOrGetter<string>) {
+  const { $api } = useNuxtApp()
+  return useQuery({
+    key: () => ['done-folders', 'one', toValue(id)],
+    enabled: () => toValue(id) !== '',
+    query: async ({ signal }) =>
+      body(
+        await $api.GET('/v1/done-folders/{done_folder_id}', {
+          params: { path: { done_folder_id: toValue(id) } },
+          signal,
+        }),
+      ),
+  })
+}
+
 export function useSuggestionsQuery() {
   const { $api } = useNuxtApp()
   return useQuery({

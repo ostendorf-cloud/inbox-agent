@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { Message, Schemas } from '@inbox-agent/api-client'
+import type { DoneTiming, Message, SavedEntry, Schemas } from '@inbox-agent/api-client'
 
 export function distinctProposal(m: Message) {
   const a = m.action
@@ -42,3 +42,30 @@ export function folderCounts(messages: Message[]) {
   }
   return [...counts]
 }
+
+/** What a folder is remembered for: the mailing list of the mail, or else its sender. */
+export function messageKeyOf(message: Message): { kind: 'sender' | 'list'; value: string } | undefined {
+  if (message.list_id) return { kind: 'list', value: message.list_id }
+  return /^[^@]+@.+/.test(message.sender_address)
+    ? { kind: 'sender', value: message.sender_address }
+    : undefined
+}
+
+/**
+ * The choice of the panel as the server takes it. What is saved for the other time would count
+ * twice, so the choice names it for removal. The panel says so before.
+ */
+export function finishChoice(
+  message: Message,
+  folder: string,
+  remember: boolean,
+  timing: DoneTiming,
+): Schemas['DoneChoice'] {
+  if (!remember) return { folder, override: true, remember: false }
+  const other = timing === 'arrival' ? message.done?.preference : message.done?.arrival_rule
+  return { folder, override: true, remember: true, timing, ...(other ? { replaces: other.id } : {}) }
+}
+
+/** The address of the panel that changes a saved entry. */
+export const savedEntryQuery = (entry: SavedEntry) =>
+  entry.kind === 'rule' ? { rule: entry.id } : { folder: entry.id }

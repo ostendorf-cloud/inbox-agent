@@ -178,3 +178,17 @@ export function lastRuns(runs: RuleRun[], ruleId: string): RuleRun[] {
   }
   return [...newest.values()]
 }
+
+/** The rule says something about GitHub mail. */
+export const isGitHub = (rule: RuleInput) =>
+  ruleConditions(rule).some((condition) => condition.name.startsWith('github_'))
+
+/**
+ * Done can only remember one sender address or one list, so only a rule that moves the mail of
+ * exactly one of them in one mailbox can wait for Done. The server decides the same way.
+ */
+export function waitsForDone(rule: RuleInput): boolean {
+  const [condition, ...others] = ruleConditions(rule)
+  if (!condition || others.length > 0 || rule.action !== 'move' || !rule.mailbox_id) return false
+  return condition.name === 'list_id' || (condition.name === 'sender' && /^[^@]+@.+/.test(condition.value))
+}

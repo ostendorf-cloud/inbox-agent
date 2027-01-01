@@ -6,10 +6,7 @@ const props = defineProps<{ message: Message }>()
 const { t } = useI18n()
 const { finish, pending } = useDone()
 const picking = ref(false)
-const folder = ref('')
-const remember = ref(false)
 const busy = computed(() => pending.value || props.message.action?.state === 'confirmed')
-const owner = computed(() => props.message.list_id || props.message.sender_address)
 const root = ref<HTMLElement>()
 function submit() {
   if (!busy.value && props.message.done?.available && !picking.value) void finish([props.message])
@@ -77,29 +74,13 @@ onMounted(() => {
           size="sm"
           variant="outline"
           class="max-md:h-11"
-          :aria-expanded="picking"
+          aria-haspopup="dialog"
           :disabled="busy"
-          @click="picking = !picking"
+          @click="picking = true"
           ><FolderInput aria-hidden="true" />{{ t('done.pick') }}</UiButton
         >
       </div>
-      <form
-        v-if="picking"
-        class="flex w-full flex-col items-start gap-3 rounded-lg border p-3"
-        @submit.prevent="finish([message], folder, remember)"
-      >
-        <FolderField
-          v-model="folder"
-          :mailbox-id="message.mailbox_id"
-          :sender="message.sender_name"
-          :address="message.sender_address"
-          :archive="message.done?.archive_folder"
-        />
-        <label v-if="owner" class="flex items-center gap-2 break-all"
-          ><UiCheckbox v-model="remember" class="size-6" />{{ t('done.remember', { owner }) }}</label
-        >
-        <UiButton type="submit" :disabled="busy || !folder">{{ t('done.submit') }}</UiButton>
-      </form>
+      <FinishPanel v-model:open="picking" :message="message" />
     </template>
   </div>
 </template>

@@ -12,10 +12,14 @@
 // mailbox and a rule for each of the two, and `POST /__mock/example?locale=de-DE` loads the invented
 // day of the screenshots. `POST /__mock/filed` adds mail that a rule moved by itself,
 // `POST /__mock/held` adds a held rule and `POST /__mock/begun` a run that stopped in its first
-// batch. `GET /__mock/calls` lists the changing requests.
+// batch. `POST /__mock/legacy` adds a folder that was remembered before it was a visible rule,
+// `POST /__mock/many-folders` adds more of them than one page holds,
+// `POST /__mock/example-rules?locale=de-DE` the invented rules of the screenshots, and
+// `POST /__mock/rename-folder` renames Travel at the server. `GET /__mock/calls` lists the changing requests.
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import {
+  addExampleRules,
   addFiled,
   addGitHubLists,
   addBegunRun,
@@ -77,7 +81,86 @@ async function read(request: IncomingMessage): Promise<Record<string, unknown>> 
   return text ? JSON.parse(text) : {}
 }
 
-const view = ({ group: _group, reply_to: _replyTo, ...message }: StoredMessage) => message
+type DoneFolder = State['doneFolders'][number]
+type Rule = State['rules'][number]
+
+const keyOf = (m: StoredMessage) =>
+  m.list_id
+    ? { key_kind: 'list' as const, key_value: m.list_id.toLowerCase() }
+    : { key_kind: 'sender' as const, key_value: m.sender_address.toLowerCase() }
+const sameKey = (a: ReturnType<typeof keyOf>, b: ReturnType<typeof keyOf>) =>
+  a.key_kind === b.key_kind && a.key_value === b.key_value
+const ruleKey = (rule: Rule) =>
+  rule.list_id
+    ? { key_kind: 'list' as const, key_value: rule.list_id.toLowerCase() }
+    : { key_kind: 'sender' as const, key_value: (rule.sender ?? '').toLowerCase() }
+
+/** The rule that moves new mail of this key in this mailbox. */
+const ruleFor = (mailbox: string, key: ReturnType<typeof keyOf>) =>
+  state.rules.find(
+    (rule) => rule.action === 'move' && rule.mailbox_id === mailbox && sameKey(ruleKey(rule), key),
+  )
+const folderFor = (mailbox: string, key: ReturnType<typeof keyOf>) =>
+  state.doneFolders.find((entry) => entry.mailbox_id === mailbox && sameKey(entry, key))
+
+/** Done with what is saved for the mail, the way the server answers it. */
+function done(m: StoredMessage): StoredMessage['done'] {
+  if (!m.done) return undefined
+  const saved = folderFor(m.mailbox_id, keyOf(m))
+  const rule = ruleFor(m.mailbox_id, keyOf(m))
+  const first = rule
+    ? { folder: rule.target_folder!, source: 'rule' as const }
+    : saved?.enabled && m.done.source !== 'rule'
+      ? { folder: saved.folder, source: saved.key_kind }
+      : {}
+  return {
+    ...m.done,
+    ...first,
+    ...(saved ? { preference: { id: saved.id, folder: saved.folder, enabled: saved.enabled } } : {}),
+    ...(rule
+      ? { arrival_rule: { id: rule.id, folder: rule.target_folder!, automatic: rule.automatic } }
+      : {}),
+  }
+}
+
+const view = ({ group: _group, reply_to: _replyTo, ...message }: StoredMessage) => ({
+  ...message,
+  done: done(message as StoredMessage),
+})
+
+function saveFolder(mailbox_id: string, key: ReturnType<typeof keyOf>, folder: string) {
+  const entry: DoneFolder = folderFor(mailbox_id, key) ?? {
+    id: id(counter++),
+    mailbox_id,
+    ...key,
+    folder,
+    enabled: true,
+  }
+  Object.assign(entry, { folder, enabled: true })
+  state.doneFolders = [entry, ...state.doneFolders.filter((other) => other !== entry)]
+  return { kind: 'done_folder', id: entry.id }
+}
+
+function saveRule(mailbox_id: string, key: ReturnType<typeof keyOf>, folder: string, automatic: boolean) {
+  const rule: Rule = ruleFor(mailbox_id, key) ?? {
+    id: id(counter++),
+    mailbox_id,
+    ...(key.key_kind === 'list' ? { list_id: key.key_value } : { sender: key.key_value }),
+    category: 'info',
+    action: 'move',
+    automatic,
+  }
+  Object.assign(rule, { target_folder: folder, automatic })
+  state.rules = [rule, ...state.rules.filter((other) => other !== rule)]
+  return { kind: 'rule', id: rule.id }
+}
+
+function forget(entryId: unknown) {
+  state.doneFolders = state.doneFolders.filter((entry) => entry.id !== entryId)
+  state.rules = state.rules.filter((rule) => rule.id !== entryId)
+}
+
+const usable = (folder: string) => state.folders.includes(folder) && folder !== 'Trash'
 
 function ofDay(date: string) {
   return date === today() ? state.messages.filter((m) => m.in_inbox || !m.action?.is_done_action) : []
@@ -184,6 +267,7 @@ createServer(async (request, response) => {
     }
     if (action === 'done') {
       for (const m of state.messages) {
+        if (m.subject === 'Invoice 42') m.rule_id = id(70_999)
         m.done = {
           folder: m.subject === 'Invoice 42' ? 'Invoices' : 'Archive',
           archive_folder: 'Archive',
@@ -209,11 +293,63 @@ createServer(async (request, response) => {
     if (action === 'filed') addFiled(state)
     if (action === 'held') addMovingRule(state, { automatic: true, held_count: 1200 })
     if (action === 'begun') addBegunRun(state)
+    if (action === 'legacy') {
+      state.doneFolders.push({
+        id: id(71_001),
+        mailbox_id: mailboxId,
+        key_kind: 'sender',
+        key_value: 'jamie@example.com',
+        folder: 'Travel',
+        enabled: true,
+      })
+    }
+    if (action === 'many-folders') {
+      state.doneFolders.unshift(
+        ...Array.from({ length: 60 }, (_, index) => ({
+          id: id(counter++),
+          mailbox_id: mailboxId,
+          key_kind: 'sender' as const,
+          key_value: `person${index}@example.org`,
+          folder: 'Archive',
+          enabled: true,
+        })),
+      )
+    }
+    if (action === 'example-rules') {
+      addExampleRules(state, url.searchParams.get('locale') === 'de-DE' ? 'de-DE' : 'en-US')
+    }
+    if (action === 'rename-folder') {
+      state.folders = state.folders.map((name) => (name === 'Travel' ? 'Trips' : name))
+    }
     if (action === 'two-mailboxes') addSecondMailbox(state)
     if (action === 'suggest') state.suggestions = [suggestion(state)]
     if (action === 'arrive') {
       const first = state.messages[0]!
-      state.messages.unshift({ ...first, id: id(counter++), subject: 'Just arrived', action: undefined })
+      const arrived: StoredMessage = {
+        ...first,
+        id: id(counter++),
+        subject: 'Just arrived',
+        in_inbox: true,
+        action: undefined,
+        rule_id: undefined,
+        ...(first.done
+          ? { done: { ...first.done, folder: 'Archive', source: 'archive', warning: false } }
+          : {}),
+      }
+      const rule = ruleFor(arrived.mailbox_id, keyOf(arrived))
+      if (rule?.automatic) {
+        arrived.in_inbox = false
+        arrived.rule_id = rule.id
+        arrived.action = {
+          id: id(counter++),
+          kind: 'move',
+          target_folder: rule.target_folder,
+          proposed_by: 'rule',
+          state: 'done',
+          automatic: true,
+        }
+      }
+      state.messages.unshift(arrived)
       publish('messages')
     }
     return send(response, 204)
@@ -305,6 +441,41 @@ createServer(async (request, response) => {
     return send(response, 201, browser)
   }
 
+  if (resource === 'done-folders') {
+    if (!item) {
+      const limit = Number(url.searchParams.get('limit') ?? 50)
+      const offset = Number(url.searchParams.get('cursor') ?? 0)
+      return send(response, 200, {
+        items: state.doneFolders.slice(offset, offset + limit),
+        ...(offset + limit < state.doneFolders.length ? { next_cursor: String(offset + limit) } : {}),
+      })
+    }
+    const entry = state.doneFolders.find((other) => other.id === item)
+    if (!entry) return problem(response, 404, 'not_found')
+    if (method === 'DELETE') {
+      forget(item)
+      return send(response, 204)
+    }
+    if (method === 'GET') return send(response, 200, entry)
+    const folder = String(body.folder ?? entry.folder)
+    if (body.enabled !== false && !usable(folder)) return problem(response, 409, 'folder_unavailable')
+    if (action === 'convert') {
+      const rule = ruleFor(entry.mailbox_id, entry)
+      if (rule && body.replaces !== rule.id && (rule.target_folder !== folder || !rule.automatic)) {
+        return send(response, 409, {
+          title: 'Exists',
+          status: 409,
+          code: 'saved_entry_exists',
+          saved: { kind: 'rule', id: rule.id },
+        })
+      }
+      forget(item)
+      return send(response, 200, saveRule(entry.mailbox_id, entry, folder, entry.enabled))
+    }
+    Object.assign(entry, body)
+    return send(response, 200, entry)
+  }
+
   if (resource === 'rules') {
     if (item === 'preview') {
       const word = String(body.subject ?? body.sender ?? '').toLowerCase()
@@ -323,6 +494,8 @@ createServer(async (request, response) => {
       const rule = { ...(fields as State['rules'][number]), id: id(counter++), automatic: false }
       if (place === 'first') state.rules.unshift(rule)
       else state.rules.push(rule)
+      // The server suggests nothing that a rule decides already.
+      state.suggestions = state.suggestions.filter((entry) => entry.rule.sender !== rule.sender)
       return send(response, 201, rule)
     }
     const index = state.rules.findIndex((rule) => rule.id === item)
@@ -331,6 +504,22 @@ createServer(async (request, response) => {
     if (action === 'preview') {
       const items = state.messages.filter((message) => message.sender_address === found.sender)
       return send(response, 200, { matches: items.length, items: items.map(view) })
+    }
+    if (action === 'convert') {
+      const folder = String(body.folder ?? found.target_folder)
+      if (!usable(folder)) return problem(response, 409, 'folder_unavailable')
+      const key = ruleKey(found)
+      const entry = folderFor(found.mailbox_id!, key)
+      if (entry && body.replaces !== entry.id && (entry.folder !== folder || !entry.enabled)) {
+        return send(response, 409, {
+          title: 'Exists',
+          status: 409,
+          code: 'saved_entry_exists',
+          saved: { kind: 'done_folder', id: entry.id },
+        })
+      }
+      forget(item)
+      return send(response, 200, saveFolder(found.mailbox_id!, key, folder))
     }
     if (action === 'switch-on' || action === 'switch-off' || action === 'continue') {
       found.automatic = action === 'switch-on' || (action === 'continue' && found.automatic)
@@ -465,9 +654,24 @@ createServer(async (request, response) => {
         const message = state.messages.find((m) => m.id === messageId)
         if (!message) return { id: messageId, result: 'not_found' }
         if (Array.isArray(body.done)) {
-          const choice = body.done[index] as { folder: string; override?: boolean }
-          if (!choice.override && message.done?.folder !== choice.folder) {
-            return { id: messageId, result: 'destination_changed', done: message.done }
+          const choice = body.done[index] as {
+            folder: string
+            override?: boolean
+            remember?: boolean
+            timing?: string
+            replaces?: string
+          }
+          if (!choice.override && done(message)?.folder !== choice.folder) {
+            return { id: messageId, result: 'destination_changed', done: done(message) }
+          }
+          if (choice.override && !usable(choice.folder)) {
+            return { id: messageId, result: 'folder_unavailable', done: done(message) }
+          }
+          let saved
+          if (choice.remember) {
+            if (choice.replaces) forget(choice.replaces)
+            const save = choice.timing === 'arrival' ? saveRule : saveFolder
+            saved = save(message.mailbox_id, keyOf(message), choice.folder, true)
           }
           message.in_inbox = false
           message.action = {
@@ -478,7 +682,7 @@ createServer(async (request, response) => {
             state: 'done',
             is_done_action: true,
           }
-          return { id: messageId, result: 'confirmed', action_id: message.action.id }
+          return { id: messageId, result: 'confirmed', action_id: message.action.id, saved }
         }
         message.action = {
           id: id(counter++),
@@ -590,7 +794,13 @@ createServer(async (request, response) => {
     if (action === 'senders' && Array.isArray(body)) {
       for (const entry of body as { id: string; folder: string }[]) {
         const sender = state.senders.find((s) => s.id === entry.id)
-        if (sender) sender.done_folder = entry.folder
+        if (!sender) continue
+        sender.done_folder = entry.folder
+        saveFolder(
+          mailbox.id,
+          { key_kind: 'sender', key_value: sender.sender_address.toLowerCase() },
+          entry.folder,
+        )
       }
       return send(response, 204)
     }

@@ -10,7 +10,10 @@ test.beforeEach(async ({ context }) => {
 
 async function calls(request: APIRequestContext) {
   const response = await request.get(`${apiOrigin}/__mock/calls`)
-  return (await response.json()) as { path: string; body: { ids?: string[]; message_ids?: string[] } }[]
+  return (await response.json()) as {
+    path: string
+    body: { ids?: string[]; message_ids?: string[]; done?: unknown }
+  }[]
 }
 
 const group = (page: Page, name: string | RegExp) => page.getByRole('region', { name })
@@ -476,20 +479,164 @@ test('Done counts the whole list and canceling folder creation leaves mail alone
     .getByRole('listitem')
     .filter({ hasText: 'Invoice 42' })
   await invoice.getByRole('button', { name: 'Choose folder' }).click()
-  await invoice.getByRole('button', { name: 'New folder' }).click()
-  await expect(invoice.getByLabel('Name of the new folder')).toHaveValue('Jamie')
-  await invoice.getByRole('button', { name: 'Cancel' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Mark as done' })
+  await expect(dialog).toContainText('Invoice 42 · Jamie')
+  await dialog.getByLabel('Folder', { exact: true }).selectOption({ label: 'New folder' })
+  await expect(dialog.getByLabel('Name of the new folder')).toHaveValue('Jamie')
+  await expect(dialog.getByRole('button', { name: 'Mark as done' })).toBeDisabled()
+  await dialog.getByRole('group', { name: 'New folder' }).getByRole('button', { name: 'Cancel' }).click()
+  await dialog.getByLabel('Folder', { exact: true }).selectOption('Travel')
+  // Closing the panel is no decision.
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(invoice.getByRole('button', { name: 'Choose folder' })).toBeFocused()
   expect(
     (await calls(request)).filter((c) => c.path.endsWith('/folders') || c.path === '/v1/actions'),
   ).toEqual([])
-  await invoice.getByLabel('Folder', { exact: true }).selectOption('Travel')
-  await invoice.getByRole('checkbox', { name: /Remember for/ }).click()
-  await invoice.getByRole('button', { name: 'Mark as done' }).click()
-  await expect(invoice).toHaveCount(0)
-  expect((await calls(request)).find((c) => c.path === '/v1/actions')?.body).toMatchObject({
-    done: [{ folder: 'Travel', override: true, remember: true }],
-  })
 })
+
+/** Opens the panel to finish a mail of the first group. */
+async function pick(page: Page, subject: string) {
+  const row = group(page, /^Needs you/)
+    .getByRole('listitem')
+    .filter({ hasText: subject })
+  await row.getByRole('button', { name: 'Choose folder' }).click()
+  return { row, dialog: page.getByRole('dialog', { name: 'Mark as done' }) }
+}
+const sentChoice = async (request: APIRequestContext) =>
+  (await calls(request)).filter((c) => c.path === '/v1/actions').at(-1)?.body.done
+
+test('a remembered folder is selected by the next Done, and its link opens the entry', async ({
+  page,
+  request,
+}) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const { row, dialog } = await pick(page, 'Invoice 42')
+  await dialog.getByLabel('Folder', { exact: true }).selectOption('Travel')
+  const remember = dialog.getByRole('switch', { name: 'Remember for jamie@example.com' })
+  await expect(remember).not.toBeChecked()
+  await expect(dialog.getByRole('radio')).toHaveCount(0)
+  await remember.click()
+  await expect(dialog.getByRole('radio', { name: /When I click Done/ })).toBeChecked()
+  await expectAccessible(page)
+  await dialog.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(row).toHaveCount(0)
+  expect(await sentChoice(request)).toEqual([
+    { folder: 'Travel', override: true, remember: true, timing: 'finish' },
+  ])
+
+  // New mail of the same sender stays, and Done has the folder already.
+  await request.post(apiOrigin + '/__mock/arrive')
+  const next = group(page, /^Needs you/)
+    .getByRole('listitem')
+    .filter({ hasText: 'Just arrived' })
+  await expect(next.getByRole('button', { name: 'Done, into Travel' })).toBeVisible()
+  await expect(page.getByText('Done now selects Travel for jamie@example.com.')).toBeVisible()
+  await page.getByRole('link', { name: 'Show rule' }).click()
+  await expect(page).toHaveURL(/\/en-US\/rules\?folder=/)
+  const entry = page.getByRole('dialog', { name: 'Change remembered folder' })
+  await expect(entry).toContainText('jamie@example.com')
+  await page.reload()
+  await expect(entry.getByLabel('Folder', { exact: true })).toHaveValue('Travel')
+})
+
+test('a choice for one mail leaves what is remembered alone', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await request.post(apiOrigin + '/__mock/legacy')
+  await page.goto('/en-US')
+  const { row, dialog } = await pick(page, 'Invoice 42')
+  await expect(dialog.getByLabel('Folder', { exact: true })).toHaveValue('Travel')
+  const remember = dialog.getByRole('switch', { name: /Remember for/ })
+  await expect(remember).toBeChecked()
+  await remember.click()
+  await dialog.getByLabel('Folder', { exact: true }).selectOption('Invoices')
+  await dialog.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(row).toHaveCount(0)
+  expect(await sentChoice(request)).toEqual([{ folder: 'Invoices', override: true, remember: false }])
+  await expect(page.getByRole('link', { name: 'Show rule' })).toHaveCount(0)
+  await page.goto('/en-US/rules')
+  await expect(page.getByRole('list', { name: 'When you click Done' })).toContainText('To Travel')
+})
+
+test('only the explicit choice lets new mail skip the inbox', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await request.post(apiOrigin + '/__mock/legacy')
+  await page.goto('/en-US')
+  const { row, dialog } = await pick(page, 'Invoice 42')
+  await dialog.getByRole('radio', { name: /At once, when a mail arrives/ }).check()
+  await expect(dialog).toContainText('skips the inbox')
+  await expect(dialog).toContainText('This replaces Travel')
+  await dialog.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(row).toHaveCount(0)
+  expect(await sentChoice(request)).toMatchObject([{ timing: 'arrival', replaces: expect.any(String) }])
+  await expect(page.getByText('New mail from jamie@example.com now goes straight to Travel.')).toBeVisible()
+
+  await request.post(apiOrigin + '/__mock/arrive')
+  await expect(page.getByRole('region', { name: 'Done by your rules' })).toContainText('1 mail done')
+  const arrived = group(page, /^Needs you/)
+    .getByRole('listitem')
+    .filter({ hasText: 'Just arrived' })
+  await expect(arrived).toContainText('Done by a rule')
+  await expect(arrived.getByRole('button', { name: 'Choose folder' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Show rule' }).click()
+  await expect(page).toHaveURL(/\/en-US\/rules\?rule=/)
+  // The notice stays over the next page.
+  await expectAccessible(page)
+  await expect(page.getByRole('dialog', { name: 'Change rule' })).toContainText('jamie@example.com')
+})
+
+test('the panel names a rule that decides first', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const { dialog } = await pick(page, 'Invoice 42')
+  await dialog.getByRole('switch', { name: /Remember for/ }).click()
+  await expect(dialog).toContainText('Another rule matches this mail first. Done keeps selecting Invoices')
+  await dialog.getByRole('radio', { name: /At once/ }).check()
+  await expect(dialog).not.toContainText('Another rule matches this mail first.')
+})
+
+test('a refused choice stays in the panel until it is corrected', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await page.goto('/en-US')
+  const { row, dialog } = await pick(page, 'Invoice 42')
+  const folder = dialog.getByLabel('Folder', { exact: true })
+  await folder.selectOption('Travel')
+  await dialog.getByRole('switch', { name: /Remember for/ }).click()
+  // Another program renames the folder while the panel is open.
+  await request.post(apiOrigin + '/__mock/rename-folder')
+  await dialog.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(dialog.getByText('Choose another folder. This destination is unavailable.')).toBeVisible()
+  await expect(dialog.getByText('The folder Travel no longer exists')).toBeVisible()
+  await expect(dialog.getByRole('switch', { name: /Remember for/ })).toBeChecked()
+  await expectAccessible(page)
+  await folder.selectOption('Trips')
+  await dialog.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(row).toHaveCount(0)
+})
+
+for (const locale of ['de-DE', 'en-US'] as const) {
+  test(`the finish panel fits a phone and large text in ${locale}`, async ({ page, request }) => {
+    await request.post(apiOrigin + '/__mock/done')
+    await request.post(apiOrigin + `/__mock/example-rules?locale=${locale}`)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(`/${locale}`)
+    await page
+      .getByRole('button', { name: /^(Choose folder|Ordner wählen)$/ })
+      .first()
+      .click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('switch')).toBeChecked()
+    await expect(dialog.getByRole('radio')).toHaveCount(2)
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    // Only the panel: the day behind it is not part of this view.
+    expect(await dialog.evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBe(0)
+    await dialog.getByRole('radio').last().scrollIntoViewIfNeeded()
+    await expect(dialog.getByRole('radio').last()).toBeInViewport()
+  })
+}
 
 for (const resume of ['tab', 'stream']) {
   test(`a different account replaces the open day on ${resume} resume`, async ({ page, request }) => {

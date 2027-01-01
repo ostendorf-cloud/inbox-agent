@@ -66,7 +66,7 @@ const cases: Case[] = [
     url: '/en-US/rules',
     limit: 1280,
     mocks: ['held', 'suggest'],
-    ready: (main) => main.getByRole('list', { name: 'Your rules' }),
+    ready: (main) => main.getByRole('list', { name: 'At once, when a mail arrives' }),
   },
   {
     file: 'cleanup.vue',

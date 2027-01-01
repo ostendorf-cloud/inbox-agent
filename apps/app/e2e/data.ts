@@ -3,6 +3,7 @@
 // The example data of the mock API. The types are those of the contract.
 import type {
   Cleanup,
+  DoneFolder,
   Group,
   Mailbox,
   MailboxScan,
@@ -56,6 +57,8 @@ export interface State {
   runs: RuleRun[]
   noTrash?: boolean
   rules: Rule[]
+  /** The folders remembered for Done, newest first. */
+  doneFolders: DoneFolder[]
   suggestions: RuleSuggestion[]
   folders: string[]
 }
@@ -197,6 +200,7 @@ export function seed(): State {
       },
     ],
     messages,
+    doneFolders: [],
     rules: [],
     runs: [],
     suggestions: [],
@@ -345,4 +349,57 @@ export const summaryNotFailed = {
   title: 'Only a failed summary can be requested again',
   status: 409,
   code: 'summary_not_failed',
+}
+
+/** The rules and remembered folders of the screenshots, with a mail to finish. All of it is invented. */
+export function addExampleRules(state: State, locale: 'en-US' | 'de-DE') {
+  const [subject, bills, payments] =
+    locale === 'de-DE'
+      ? ['Deine Rechnung für Januar', 'Archive/Rechnungen', 'Archive/Zahlungen']
+      : ['Your invoice for January', 'Archive/Invoices', 'Archive/Payments']
+  const names = locale === 'de-DE' ? ['Privat', 'Arbeit'] : ['Private', 'Work']
+  const first = state.mailboxes[0]!
+  state.me.locale = locale
+  state.mailboxes = [
+    { ...first, name: names[0]! },
+    { ...first, id: id(3), name: names[1]! },
+  ]
+  state.folders = ['Archive', bills, payments, 'Archive/Newsletter', 'Drafts', 'Trash']
+  const rule = { category: 'automated', automatic: true } as const
+  state.rules = [
+    { ...rule, id: id(70_101), github_reason: 'subscribed', action: 'mark_read' },
+    {
+      ...rule,
+      id: id(70_102),
+      subject: 'Newsletter',
+      mailbox_id: first.id,
+      action: 'move',
+      target_folder: 'Archive/Newsletter',
+    },
+  ]
+  state.doneFolders = [
+    ['billing@cloud.example', bills, 'sender', first.id],
+    ['service@zahlung.example', payments, 'sender', first.id],
+    ['news.example', 'Archive/Newsletter', 'list', id(3)],
+  ].map(([key_value, folder, key_kind, mailbox_id], index) => ({
+    id: id(71_101 + index),
+    key_value: key_value!,
+    folder: folder!,
+    key_kind: key_kind as DoneFolder['key_kind'],
+    mailbox_id: mailbox_id!,
+    enabled: true,
+  }))
+  const base = state.messages[0]!
+  state.messages.unshift({
+    ...base,
+    id: id(72_101),
+    mailbox_id: first.id,
+    subject,
+    sender_name: 'Example Cloud',
+    sender_address: 'billing@cloud.example',
+    list_id: undefined,
+    group: 'needs_you',
+    in_inbox: true,
+    action: undefined,
+  })
 }
