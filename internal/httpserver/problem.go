@@ -26,14 +26,18 @@ func problem(status int, code gen.ProblemCode, title, detail string) gen.Problem
 // WriteProblem is the one place that writes an error answer outside the generated code. The text is
 // fixed: the cause of an error goes to the log and never into the answer.
 func WriteProblem(w http.ResponseWriter, status int, code gen.ProblemCode, title, detail string) {
-	body, err := json.Marshal(problem(status, code, title, detail))
+	writeProblem(w, problem(status, code, title, detail))
+}
+
+func writeProblem(w http.ResponseWriter, p gen.Problem) {
+	body, err := json.Marshal(p)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", ProblemContentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-	w.WriteHeader(status)
+	w.WriteHeader(p.Status)
 	_, _ = w.Write(body)
 }
 
@@ -79,7 +83,9 @@ func requestError(w http.ResponseWriter, r *http.Request, err error) {
 func responseError(w http.ResponseWriter, r *http.Request, err error) {
 	var known *problemError
 	if errors.As(err, &known) {
-		WriteProblem(w, known.status, known.code, known.title, known.detail)
+		p := problem(known.status, known.code, known.title, known.detail)
+		p.Saved = known.saved
+		writeProblem(w, p)
 		return
 	}
 	writeInternal(w, r, "operation failed", err)

@@ -254,6 +254,23 @@ func (q *Queries) CountWaitingAutomatic(ctx context.Context, arg CountWaitingAut
 	return items, nil
 }
 
+const deleteDoneFolder = `-- name: DeleteDoneFolder :execrows
+DELETE FROM done_folders WHERE user_id = $1 AND id = $2
+`
+
+type DeleteDoneFolderParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) DeleteDoneFolder(ctx context.Context, arg DeleteDoneFolderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDoneFolder, arg.UserID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const dismissAction = `-- name: DismissAction :execrows
 UPDATE actions SET state = 'dismissed', decided_at = $1, automatic = false, updated_at = now()
 WHERE user_id = $2 AND id = $3 AND state = 'proposed'
@@ -349,6 +366,46 @@ type DropAutomaticActionParams struct {
 func (q *Queries) DropAutomaticAction(ctx context.Context, arg DropAutomaticActionParams) error {
 	_, err := q.db.Exec(ctx, dropAutomaticAction, arg.UserID, arg.ID)
 	return err
+}
+
+const findDoneFolder = `-- name: FindDoneFolder :one
+SELECT id, mailbox_id, key_kind, key_value, folder, enabled FROM done_folders
+WHERE user_id = $1 AND mailbox_id = $2 AND key_kind = $3 AND key_value = lower(btrim($4::text))
+`
+
+type FindDoneFolderParams struct {
+	UserID    uuid.UUID
+	MailboxID uuid.UUID
+	KeyKind   string
+	KeyValue  string
+}
+
+type FindDoneFolderRow struct {
+	ID        uuid.UUID
+	MailboxID uuid.UUID
+	KeyKind   string
+	KeyValue  string
+	Folder    string
+	Enabled   bool
+}
+
+func (q *Queries) FindDoneFolder(ctx context.Context, arg FindDoneFolderParams) (FindDoneFolderRow, error) {
+	row := q.db.QueryRow(ctx, findDoneFolder,
+		arg.UserID,
+		arg.MailboxID,
+		arg.KeyKind,
+		arg.KeyValue,
+	)
+	var i FindDoneFolderRow
+	err := row.Scan(
+		&i.ID,
+		&i.MailboxID,
+		&i.KeyKind,
+		&i.KeyValue,
+		&i.Folder,
+		&i.Enabled,
+	)
+	return i, err
 }
 
 const finishAction = `-- name: FinishAction :execrows
@@ -535,6 +592,38 @@ func (q *Queries) GetAction(ctx context.Context, arg GetActionParams) (GetAction
 	return i, err
 }
 
+const getDoneFolder = `-- name: GetDoneFolder :one
+SELECT id, mailbox_id, key_kind, key_value, folder, enabled FROM done_folders WHERE user_id = $1 AND id = $2
+`
+
+type GetDoneFolderParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+type GetDoneFolderRow struct {
+	ID        uuid.UUID
+	MailboxID uuid.UUID
+	KeyKind   string
+	KeyValue  string
+	Folder    string
+	Enabled   bool
+}
+
+func (q *Queries) GetDoneFolder(ctx context.Context, arg GetDoneFolderParams) (GetDoneFolderRow, error) {
+	row := q.db.QueryRow(ctx, getDoneFolder, arg.UserID, arg.ID)
+	var i GetDoneFolderRow
+	err := row.Scan(
+		&i.ID,
+		&i.MailboxID,
+		&i.KeyKind,
+		&i.KeyValue,
+		&i.Folder,
+		&i.Enabled,
+	)
+	return i, err
+}
+
 const insertAction = `-- name: InsertAction :execrows
 
 INSERT INTO actions (id, user_id, message_id, kind, target_folder, proposed_by, state, decided_at, created_at, rule_id, automatic, also_mark_read, is_done_action, done_override, moved_to, create_folder, service_route)
@@ -612,6 +701,55 @@ func (q *Queries) LeaseUndo(ctx context.Context, arg LeaseUndoParams) error {
 		arg.Ids,
 	)
 	return err
+}
+
+const listDoneFolders = `-- name: ListDoneFolders :many
+SELECT id, mailbox_id, key_kind, key_value, folder, enabled FROM done_folders
+WHERE user_id = $1 AND id < $2::uuid
+ORDER BY id DESC LIMIT $3
+`
+
+type ListDoneFoldersParams struct {
+	UserID   uuid.UUID
+	BeforeID uuid.UUID
+	MaxRows  int32
+}
+
+type ListDoneFoldersRow struct {
+	ID        uuid.UUID
+	MailboxID uuid.UUID
+	KeyKind   string
+	KeyValue  string
+	Folder    string
+	Enabled   bool
+}
+
+// Newest first, also those that are switched off. The id is a UUIDv7.
+func (q *Queries) ListDoneFolders(ctx context.Context, arg ListDoneFoldersParams) ([]ListDoneFoldersRow, error) {
+	rows, err := q.db.Query(ctx, listDoneFolders, arg.UserID, arg.BeforeID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDoneFoldersRow{}
+	for rows.Next() {
+		var i ListDoneFoldersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MailboxID,
+			&i.KeyKind,
+			&i.KeyValue,
+			&i.Folder,
+			&i.Enabled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listUndo = `-- name: ListUndo :many
@@ -764,11 +902,12 @@ func (q *Queries) RequeueAutomatic(ctx context.Context, arg RequeueAutomaticPara
 	return items, nil
 }
 
-const saveDoneFolder = `-- name: SaveDoneFolder :exec
+const saveDoneFolder = `-- name: SaveDoneFolder :one
 INSERT INTO done_folders (id, user_id, mailbox_id, key_kind, key_value, folder)
 VALUES ($1, $2, $3, $4, lower(btrim($5::text)), $6)
 ON CONFLICT (user_id, mailbox_id, key_kind, key_value)
-DO UPDATE SET folder = excluded.folder, updated_at = now()
+DO UPDATE SET folder = excluded.folder, enabled = true, updated_at = now()
+RETURNING id
 `
 
 type SaveDoneFolderParams struct {
@@ -780,8 +919,9 @@ type SaveDoneFolderParams struct {
 	Folder    string
 }
 
-func (q *Queries) SaveDoneFolder(ctx context.Context, arg SaveDoneFolderParams) error {
-	_, err := q.db.Exec(ctx, saveDoneFolder,
+// Remembering a folder again keeps the id and switches it on.
+func (q *Queries) SaveDoneFolder(ctx context.Context, arg SaveDoneFolderParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, saveDoneFolder,
 		arg.ID,
 		arg.UserID,
 		arg.MailboxID,
@@ -789,7 +929,9 @@ func (q *Queries) SaveDoneFolder(ctx context.Context, arg SaveDoneFolderParams) 
 		arg.KeyValue,
 		arg.Folder,
 	)
-	return err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const startChange = `-- name: StartChange :exec
@@ -814,4 +956,45 @@ func (q *Queries) StartChange(ctx context.Context, arg StartChangeParams) error 
 		arg.ID,
 	)
 	return err
+}
+
+const updateDoneFolder = `-- name: UpdateDoneFolder :one
+UPDATE done_folders SET folder = $1, enabled = $2, updated_at = now()
+WHERE user_id = $3 AND id = $4
+RETURNING id, mailbox_id, key_kind, key_value, folder, enabled
+`
+
+type UpdateDoneFolderParams struct {
+	Folder  string
+	Enabled bool
+	UserID  uuid.UUID
+	ID      uuid.UUID
+}
+
+type UpdateDoneFolderRow struct {
+	ID        uuid.UUID
+	MailboxID uuid.UUID
+	KeyKind   string
+	KeyValue  string
+	Folder    string
+	Enabled   bool
+}
+
+func (q *Queries) UpdateDoneFolder(ctx context.Context, arg UpdateDoneFolderParams) (UpdateDoneFolderRow, error) {
+	row := q.db.QueryRow(ctx, updateDoneFolder,
+		arg.Folder,
+		arg.Enabled,
+		arg.UserID,
+		arg.ID,
+	)
+	var i UpdateDoneFolderRow
+	err := row.Scan(
+		&i.ID,
+		&i.MailboxID,
+		&i.KeyKind,
+		&i.KeyValue,
+		&i.Folder,
+		&i.Enabled,
+	)
+	return i, err
 }

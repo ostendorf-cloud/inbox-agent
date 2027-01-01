@@ -854,7 +854,7 @@ export interface paths {
         put?: never;
         /**
          * The same action of your own choice for several messages
-         * @description For a list of up to 100 messages, for example all of one mailing list. Every action is confirmed at once, and each message has its own result.
+         * @description For a list of up to 100 messages, for example all of one mailing list. Every action is confirmed at once, and each message has its own result. A Done choice with remember also saves the folder for the List-Id of the mail, or for its full sender address without one. The action and the saved entry are stored together or not at all. The timing arrival needs one message with override and remember. It puts an enabled rule first, or changes the one rule that moves mail of the same sender or list, and never moves older mail. It is refused with rule_limit at 200 rules and with saved_entry_ambiguous when several such rules exist.
          */
         post: operations["createActions"];
         delete?: never;
@@ -917,6 +917,86 @@ export interface paths {
          * @description Requests undo for up to 100 completed actions. Only the latest action on each message qualifies. Undo restores unread status if the action marked the mail as read. A result of undo_requested means the work is queued. A result of not_open means there is nothing to undo.
          */
         post: operations["undoActions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/done-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The remembered folders for Done
+         * @description The newest first, also those that are switched off. They only choose the folder. Mail moves when you click Done.
+         */
+        get: operations["listDoneFolders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/done-folders/{done_folder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The remembered folder.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+                 */
+                done_folder_id: components["parameters"]["DoneFolderID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One remembered folder
+         * @description The entry with its state.
+         */
+        get: operations["getDoneFolder"];
+        put?: never;
+        post?: never;
+        /**
+         * Forget a remembered folder
+         * @description Done uses the next matching destination again. Nothing changes in a mailbox.
+         */
+        delete: operations["deleteDoneFolder"];
+        options?: never;
+        head?: never;
+        /**
+         * Change or switch a remembered folder
+         * @description What is left out stays. A new folder and switching on are checked at the mail server and refused with folder_unavailable, folder_not_allowed or move_not_supported. Switching off always works.
+         */
+        patch: operations["updateDoneFolder"];
+        trace?: never;
+    };
+    "/v1/done-folders/{done_folder_id}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The remembered folder.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+                 */
+                done_folder_id: components["parameters"]["DoneFolderID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move new mail into the remembered folder at once
+         * @description Turns the entry into a move rule at the first place and deletes the entry. The rule acts without a click when the entry was switched on, otherwise it only proposes. Mail that is already in the inbox stays there. A key that is no full address or List-Id is refused with not_convertible. When one rule already moves mail of the same sender or list elsewhere, the answer is saved_entry_exists with its identity. Send that id as replaces to change it. Several such rules are refused with saved_entry_ambiguous, and 200 rules with rule_limit. Nothing changes when the request is refused.
+         */
+        post: operations["convertDoneFolder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1023,6 +1103,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/rules/{rule_id}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The rule.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
+                 */
+                rule_id: components["parameters"]["RuleID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Use the folder of a rule only for Done
+         * @description Turns a move rule into an enabled remembered folder and deletes the rule. The rule needs one mailbox and a full sender address or a List-Id as its only condition, otherwise the answer is not_convertible. The place, the category and also_mark_read of the rule are lost. When another folder is remembered for the same sender or list, the answer is saved_entry_exists with its identity. Send that id as replaces to change it. Nothing changes when the request is refused.
+         */
+        post: operations["convertRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/rules/{rule_id}/preview": {
         parameters: {
             query?: never;
@@ -1066,7 +1172,7 @@ export interface paths {
         put?: never;
         /**
          * Let a rule act by itself
-         * @description From now on the rule archives, moves or marks as read the mail that is stored afterwards, without a click. Refused for keep, and with folder_not_allowed when the target is marked as the trash or for junk.
+         * @description From now on the rule archives, moves or marks as read the mail that is stored afterwards, without a click. Refused for keep, and with folder_not_allowed when the target is marked as the trash or for junk. A move is also refused with folder_unavailable when the folder is missing and with move_not_supported when the server cannot move mail.
          */
         post: operations["switchRuleOn"];
         delete?: never;
@@ -1477,13 +1583,14 @@ export interface components {
              */
             detail?: string;
             code: components["schemas"]["ProblemCode"];
+            saved?: components["schemas"]["SavedEntry"];
         };
         /**
          * @description What went wrong.
          * @example not_found
          * @enum {string}
          */
-        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "destination_changed" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_budget" | "model_disabled" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "run_open";
+        ProblemCode: "unauthenticated" | "forbidden" | "not_found" | "invalid_request" | "too_large" | "rate_limited" | "method_not_allowed" | "internal" | "unavailable" | "mailbox_limit" | "mailbox_exists" | "host_not_allowed" | "connect_failed" | "tls_failed" | "sign_in_failed" | "inbox_unavailable" | "mailbox_unavailable" | "message_gone" | "move_not_supported" | "archive_unknown" | "action_open" | "destination_changed" | "trash_unknown" | "scan_needed" | "recipient_unknown" | "sender_unknown" | "drafts_unknown" | "draft_unconfirmed" | "summary_not_failed" | "model_unavailable" | "model_budget" | "model_disabled" | "model_unusable" | "rule_limit" | "push_off" | "push_subscription_limit" | "folder_not_allowed" | "folder_unavailable" | "not_convertible" | "saved_entry_exists" | "saved_entry_ambiguous" | "run_open";
         /**
          * @description A language of Inbox Agent.
          * @example de-DE
@@ -2275,6 +2382,148 @@ export interface components {
              * @example false
              */
             remember?: boolean;
+            timing?: components["schemas"]["DoneTiming"];
+            /**
+             * Format: uuid
+             * @description Only for one message with remember: the saved entry of the other timing for the same sender or list. It is removed.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+             */
+            replaces?: string;
+        };
+        /**
+         * @description When a remembered folder is used. finish only selects it for Done and is the default. arrival moves new mail without a click.
+         * @example finish
+         * @enum {string}
+         */
+        DoneTiming: "finish" | "arrival";
+        /** @description Identity of a saved choice. kind names the collection that holds the id. */
+        SavedEntry: {
+            /**
+             * @description A remembered folder or a rule.
+             * @example done_folder
+             * @enum {string}
+             */
+            kind: "done_folder" | "rule";
+            /**
+             * Format: uuid
+             * @description The id in its collection.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+             */
+            id: string;
+        };
+        /** @description How to change when a saved folder is used. */
+        Conversion: {
+            /**
+             * @description The new folder. Left out keeps the folder.
+             * @example Archive/Invoices
+             */
+            folder?: string;
+            /**
+             * Format: uuid
+             * @description The existing entry of the other timing that gets the folder.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
+             */
+            replaces?: string;
+        };
+        /** @description A folder that Done selects for mail of one sender or list. */
+        DoneFolder: {
+            /**
+             * Format: uuid
+             * @description The id.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The mailbox.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+             */
+            mailbox_id: string;
+            /**
+             * @description What the key is.
+             * @example sender
+             * @enum {string}
+             */
+            key_kind: "sender" | "list";
+            /**
+             * @description The address or the List-Id in lower case.
+             * @example billing@example.com
+             */
+            key_value: string;
+            /**
+             * @description Destination. It can be missing at the server by now.
+             * @example Archive/Invoices
+             */
+            folder: string;
+            /**
+             * @description Done selects the folder.
+             * @example true
+             */
+            enabled: boolean;
+        };
+        /** @description A page of remembered folders. */
+        DoneFolderPage: {
+            /**
+             * @description The remembered folders.
+             * @example []
+             */
+            items: components["schemas"]["DoneFolder"][];
+            /**
+             * @description Left out on the last page.
+             * @example MDE5NDVjNmUtN2IzYS03YzFlLTlkMmYtMWEyYjNjNGQ1ZTc1
+             */
+            next_cursor?: string;
+        };
+        /** @description A change of a remembered folder. At least one field is set. */
+        DoneFolderUpdate: {
+            /**
+             * @description The new folder.
+             * @example Archive/Invoices
+             */
+            folder?: string;
+            /**
+             * @description Done selects the folder.
+             * @example true
+             */
+            enabled?: boolean;
+        };
+        /** @description The remembered folder for the List-Id of the mail, or for its sender without one. */
+        DonePreference: {
+            /**
+             * Format: uuid
+             * @description The id of the remembered folder.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+             */
+            id: string;
+            /**
+             * @description Its folder.
+             * @example Archive/Invoices
+             */
+            folder: string;
+            /**
+             * @description Done selects the folder.
+             * @example true
+             */
+            enabled: boolean;
+        };
+        /** @description The one rule that moves new mail of exactly this sender or list in this mailbox. */
+        DoneArrivalRule: {
+            /**
+             * Format: uuid
+             * @description The id of the rule.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
+             */
+            id: string;
+            /**
+             * @description Its folder.
+             * @example Archive/Invoices
+             */
+            folder: string;
+            /**
+             * @description The rule acts without a click.
+             * @example true
+             */
+            automatic: boolean;
         };
         /** @description Current destination for Done. */
         Done: {
@@ -2319,6 +2568,8 @@ export interface components {
              * @example false
              */
             warning: boolean;
+            preference?: components["schemas"]["DonePreference"];
+            arrival_rule?: components["schemas"]["DoneArrivalRule"];
         };
         /** @description A completed Done action. */
         Finished: {
@@ -2374,6 +2625,7 @@ export interface components {
              * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71
              */
             action_id?: string;
+            saved?: components["schemas"]["SavedEntry"];
             done?: components["schemas"]["Done"];
             /**
              * Format: uuid
@@ -3317,6 +3569,11 @@ export interface components {
          * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
          */
         RuleID: string;
+        /**
+         * @description The remembered folder.
+         * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+         */
+        DoneFolderID: string;
         /**
          * @description The run of a rule.
          * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e74
@@ -4812,14 +5069,6 @@ export interface operations {
         /** @description Message IDs and the action to apply. */
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "message_ids": [
-                 *         "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71"
-                 *       ],
-                 *       "kind": "mark_read"
-                 *     }
-                 */
                 "application/json": components["schemas"]["ActionsCreate"];
             };
         };
@@ -4949,6 +5198,175 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["ResultList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listDoneFolders: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The most entries of one answer.
+                 * @example 50
+                 */
+                limit?: number;
+                /**
+                 * @description The next_cursor of the answer before.
+                 * @example MDE5NDVjNmUtN2IzYS03YzFlLTlkMmYtMWEyYjNjNGQ1ZTc1
+                 */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of remembered folders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["DoneFolderPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    getDoneFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The remembered folder.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+                 */
+                done_folder_id: components["parameters"]["DoneFolderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The remembered folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoneFolder"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteDoneFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The remembered folder.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+                 */
+                done_folder_id: components["parameters"]["DoneFolderID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateDoneFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The remembered folder.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+                 */
+                done_folder_id: components["parameters"]["DoneFolderID"];
+            };
+            cookie?: never;
+        };
+        /** @description The new folder, the new state or both. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "enabled": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["DoneFolderUpdate"];
+            };
+        };
+        responses: {
+            /** @description The remembered folder after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoneFolder"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    convertDoneFolder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The remembered folder.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+                 */
+                done_folder_id: components["parameters"]["DoneFolderID"];
+            };
+            cookie?: never;
+        };
+        /** @description Folder and the entry that may change. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "folder": "Archive/Invoices"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Conversion"];
+            };
+        };
+        responses: {
+            /** @description The entry that holds the folder now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "kind": "rule",
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SavedEntry"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -5177,6 +5595,49 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["RuleList"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    convertRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The rule.
+                 * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
+                 */
+                rule_id: components["parameters"]["RuleID"];
+            };
+            cookie?: never;
+        };
+        /** @description Folder and the entry that may change. */
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "folder": "Archive/Invoices"
+                 *     }
+                 */
+                "application/json": components["schemas"]["Conversion"];
+            };
+        };
+        responses: {
+            /** @description The entry that holds the folder now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "kind": "done_folder",
+                     *       "id": "01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SavedEntry"];
                 };
             };
             default: components["responses"]["Problem"];

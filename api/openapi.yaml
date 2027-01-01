@@ -1032,13 +1032,27 @@ paths:
       summary: The same action of your own choice for several messages
       description: >-
         For a list of up to 100 messages, for example all of one mailing list. Every action is
-        confirmed at once, and each message has its own result.
+        confirmed at once, and each message has its own result. A Done choice with remember also saves
+        the folder for the List-Id of the mail, or for its full sender address without one. The action
+        and the saved entry are stored together or not at all. The timing arrival needs one message with
+        override and remember. It puts an enabled rule first, or changes the one rule that moves mail of
+        the same sender or list, and never moves older mail. It is refused with rule_limit at 200 rules
+        and with saved_entry_ambiguous when several such rules exist.
       requestBody:
         description: Message IDs and the action to apply.
         required: true
         content:
           application/json:
-            example: { message_ids: [01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71], kind: mark_read }
+            examples:
+              mark_read:
+                summary: Mark as read
+                value: { message_ids: [01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71], kind: mark_read }
+              remember:
+                summary: Done into a folder, remembered for new mail
+                value:
+                  message_ids: [01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71]
+                  kind: move
+                  done: [{ folder: Archive/Invoices, override: true, remember: true, timing: arrival }]
             schema: { $ref: "#/components/schemas/ActionsCreate" }
       responses:
         "200":
@@ -1114,6 +1128,112 @@ paths:
             application/json:
               example: { items: [{ id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, result: undo_requested }] }
               schema: { $ref: "#/components/schemas/ResultList" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/done-folders:
+    get:
+      tags: [rules]
+      operationId: listDoneFolders
+      summary: The remembered folders for Done
+      description: >-
+        The newest first, also those that are switched off. They only choose the folder. Mail moves when
+        you click Done.
+      parameters:
+        - name: limit
+          in: query
+          description: The most entries of one answer.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+          example: 50
+        - name: cursor
+          in: query
+          description: The next_cursor of the answer before.
+          schema: { type: string, maxLength: 200 }
+          example: MDE5NDVjNmUtN2IzYS03YzFlLTlkMmYtMWEyYjNjNGQ1ZTc1
+      responses:
+        "200":
+          description: A page of remembered folders.
+          content:
+            application/json:
+              example: { items: [] }
+              schema: { $ref: "#/components/schemas/DoneFolderPage" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/done-folders/{done_folder_id}:
+    parameters:
+      - $ref: "#/components/parameters/DoneFolderID"
+    get:
+      tags: [rules]
+      operationId: getDoneFolder
+      summary: One remembered folder
+      description: The entry with its state.
+      responses:
+        "200":
+          description: The remembered folder.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DoneFolder" }
+        default: { $ref: "#/components/responses/Problem" }
+    patch:
+      security:
+        - session: []
+      tags: [rules]
+      operationId: updateDoneFolder
+      summary: Change or switch a remembered folder
+      description: >-
+        What is left out stays. A new folder and switching on are checked at the mail server and refused
+        with folder_unavailable, folder_not_allowed or move_not_supported. Switching off always works.
+      requestBody:
+        description: The new folder, the new state or both.
+        required: true
+        content:
+          application/json:
+            example: { enabled: false }
+            schema: { $ref: "#/components/schemas/DoneFolderUpdate" }
+      responses:
+        "200":
+          description: The remembered folder after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DoneFolder" }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [rules]
+      operationId: deleteDoneFolder
+      summary: Forget a remembered folder
+      description: Done uses the next matching destination again. Nothing changes in a mailbox.
+      responses:
+        "204":
+          description: Deleted.
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/done-folders/{done_folder_id}/convert:
+    parameters:
+      - $ref: "#/components/parameters/DoneFolderID"
+    post:
+      security:
+        - session: []
+      tags: [rules]
+      operationId: convertDoneFolder
+      summary: Move new mail into the remembered folder at once
+      description: >-
+        Turns the entry into a move rule at the first place and deletes the entry. The rule acts without
+        a click when the entry was switched on, otherwise it only proposes. Mail that is already in the
+        inbox stays there. A key that is no full address or List-Id is refused with not_convertible. When
+        one rule already moves mail of the same sender or list elsewhere, the answer is
+        saved_entry_exists with its identity. Send that id as replaces to change it. Several such rules
+        are refused with saved_entry_ambiguous, and 200 rules with rule_limit. Nothing changes when the
+        request is refused.
+      requestBody:
+        description: Folder and the entry that may change.
+        required: true
+        content:
+          application/json:
+            example: { folder: Archive/Invoices }
+            schema: { $ref: "#/components/schemas/Conversion" }
+      responses:
+        "200":
+          description: The entry that holds the folder now.
+          content:
+            application/json:
+              example: { kind: rule, id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }
+              schema: { $ref: "#/components/schemas/SavedEntry" }
         default: { $ref: "#/components/responses/Problem" }
   /v1/rules:
     get:
@@ -1240,6 +1360,36 @@ paths:
                   - { id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71, sender: news@example.com, category: newsletter, action: archive, automatic: false }
               schema: { $ref: "#/components/schemas/RuleList" }
         default: { $ref: "#/components/responses/Problem" }
+  /v1/rules/{rule_id}/convert:
+    parameters:
+      - $ref: "#/components/parameters/RuleID"
+    post:
+      security:
+        - session: []
+      tags: [rules]
+      operationId: convertRule
+      summary: Use the folder of a rule only for Done
+      description: >-
+        Turns a move rule into an enabled remembered folder and deletes the rule. The rule needs one
+        mailbox and a full sender address or a List-Id as its only condition, otherwise the answer is
+        not_convertible. The place, the category and also_mark_read of the rule are lost. When another
+        folder is remembered for the same sender or list, the answer is saved_entry_exists with its
+        identity. Send that id as replaces to change it. Nothing changes when the request is refused.
+      requestBody:
+        description: Folder and the entry that may change.
+        required: true
+        content:
+          application/json:
+            example: { folder: Archive/Invoices }
+            schema: { $ref: "#/components/schemas/Conversion" }
+      responses:
+        "200":
+          description: The entry that holds the folder now.
+          content:
+            application/json:
+              example: { kind: done_folder, id: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75 }
+              schema: { $ref: "#/components/schemas/SavedEntry" }
+        default: { $ref: "#/components/responses/Problem" }
   /v1/rules/{rule_id}/preview:
     parameters:
       - $ref: "#/components/parameters/RuleID"
@@ -1268,7 +1418,8 @@ paths:
       description: >-
         From now on the rule archives, moves or marks as read the mail that is stored afterwards,
         without a click. Refused for keep, and with folder_not_allowed when the target is marked as
-        the trash or for junk.
+        the trash or for junk. A move is also refused with folder_unavailable when the folder is missing
+        and with move_not_supported when the server cannot move mail.
       security:
         - session: []
       responses:
@@ -1576,6 +1727,13 @@ components:
       description: The rule.
       schema: { type: string, format: uuid }
       example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
+    DoneFolderID:
+      name: done_folder_id
+      in: path
+      required: true
+      description: The remembered folder.
+      schema: { type: string, format: uuid }
+      example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
     RunID:
       name: run_id
       in: path
@@ -1646,6 +1804,7 @@ components:
         status: { type: integer, description: The HTTP status., example: 404 }
         detail: { type: string, description: More about this case., example: The mailbox is full. }
         code: { $ref: "#/components/schemas/ProblemCode" }
+        saved: { $ref: "#/components/schemas/SavedEntry" }
     ProblemCode:
       type: string
       description: What went wrong.
@@ -1688,6 +1847,10 @@ components:
         - push_off
         - push_subscription_limit
         - folder_not_allowed
+        - folder_unavailable
+        - not_convertible
+        - saved_entry_exists
+        - saved_entry_ambiguous
         - run_open
     Locale:
       type: string
@@ -2102,6 +2265,72 @@ components:
         folder: { type: string, maxLength: 500, description: Destination., example: Archive }
         override: { type: boolean, description: Explicit picker choice., example: false }
         remember: { type: boolean, description: Remember the picker choice., example: false }
+        timing: { $ref: "#/components/schemas/DoneTiming" }
+        replaces: { type: string, format: uuid, description: "Only for one message with remember: the saved entry of the other timing for the same sender or list. It is removed.", example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75 }
+    DoneTiming:
+      type: string
+      description: >-
+        When a remembered folder is used. finish only selects it for Done and is the default. arrival
+        moves new mail without a click.
+      enum: [finish, arrival]
+      example: finish
+    SavedEntry:
+      type: object
+      description: Identity of a saved choice. kind names the collection that holds the id.
+      required: [kind, id]
+      properties:
+        kind: { type: string, enum: [done_folder, rule], description: "A remembered folder or a rule.", example: done_folder }
+        id: { type: string, format: uuid, description: The id in its collection., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75 }
+    Conversion:
+      type: object
+      description: How to change when a saved folder is used.
+      properties:
+        folder: { type: string, minLength: 1, maxLength: 500, description: The new folder. Left out keeps the folder., example: Archive/Invoices }
+        replaces: { type: string, format: uuid, description: The existing entry of the other timing that gets the folder., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }
+    DoneFolder:
+      type: object
+      description: A folder that Done selects for mail of one sender or list.
+      required: [id, mailbox_id, key_kind, key_value, folder, enabled]
+      properties:
+        id: { type: string, format: uuid, description: The id., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75 }
+        mailbox_id: { type: string, format: uuid, description: The mailbox., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f }
+        key_kind: { type: string, enum: [sender, list], description: What the key is., example: sender }
+        key_value: { type: string, description: The address or the List-Id in lower case., example: billing@example.com }
+        folder: { type: string, description: Destination. It can be missing at the server by now., example: Archive/Invoices }
+        enabled: { type: boolean, description: Done selects the folder., example: true }
+    DoneFolderPage:
+      type: object
+      description: A page of remembered folders.
+      required: [items]
+      properties:
+        items:
+          type: array
+          example: []
+          description: The remembered folders.
+          items: { $ref: "#/components/schemas/DoneFolder" }
+        next_cursor: { type: string, description: Left out on the last page., example: MDE5NDVjNmUtN2IzYS03YzFlLTlkMmYtMWEyYjNjNGQ1ZTc1 }
+    DoneFolderUpdate:
+      type: object
+      description: A change of a remembered folder. At least one field is set.
+      properties:
+        folder: { type: string, minLength: 1, maxLength: 500, description: The new folder., example: Archive/Invoices }
+        enabled: { type: boolean, description: Done selects the folder., example: true }
+    DonePreference:
+      type: object
+      description: The remembered folder for the List-Id of the mail, or for its sender without one.
+      required: [id, folder, enabled]
+      properties:
+        id: { type: string, format: uuid, description: The id of the remembered folder., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75 }
+        folder: { type: string, description: Its folder., example: Archive/Invoices }
+        enabled: { type: boolean, description: Done selects the folder., example: true }
+    DoneArrivalRule:
+      type: object
+      description: The one rule that moves new mail of exactly this sender or list in this mailbox.
+      required: [id, folder, automatic]
+      properties:
+        id: { type: string, format: uuid, description: The id of the rule., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }
+        folder: { type: string, description: Its folder., example: Archive/Invoices }
+        automatic: { type: boolean, description: The rule acts without a click., example: true }
     Done:
       type: object
       description: Current destination for Done.
@@ -2115,6 +2344,8 @@ components:
         source: { type: string, enum: [rule, list, sender, service, person, archive], description: How the folder was chosen., example: rule }
         available: { type: boolean, description: A destination is configured and MOVE supported. Checked live before submission., example: true }
         warning: { type: boolean, description: No reply detected for mail needing attention., example: false }
+        preference: { $ref: "#/components/schemas/DonePreference" }
+        arrival_rule: { $ref: "#/components/schemas/DoneArrivalRule" }
     Finished:
       type: object
       description: A completed Done action.
@@ -2155,6 +2386,7 @@ components:
       required: [id, result]
       properties:
         action_id: { type: string, format: uuid, description: Confirmed action., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71 }
+        saved: { $ref: "#/components/schemas/SavedEntry" }
         done: { $ref: "#/components/schemas/Done" }
         id: { type: string, format: uuid, description: The id of the request., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e71 }
         result:

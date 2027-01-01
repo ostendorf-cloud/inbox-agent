@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -153,16 +152,9 @@ func (a *api) notTrash(ctx context.Context, rule rules.Rule) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, liveTimeout)
-	defer cancel()
-	session, err := a.live(ctx, box)
+	folders, _, err := a.liveFolders(ctx, box)
 	if err != nil {
 		return err
-	}
-	defer session.Close()
-	folders, err := session.Folders()
-	if err != nil {
-		return mailError(err)
 	}
 	if slices.ContainsFunc(folders, func(f mailbox.Folder) bool { return f.Trash && f.Name == rule.Folder }) {
 		return invalid("A rule cannot move mail to the trash.")
@@ -170,61 +162,111 @@ func (a *api) notTrash(ctx context.Context, rule rules.Rule) error {
 	return nil
 }
 
-// changeRules runs one change of the rules. It locks the person, lets change store it, numbers the
-// positions again and applies the new rules to the stored mail. change gets the rules as they are
-// and returns them as they will be. after runs when the mail is up to date.
-func (a *api) changeRules(ctx context.Context, change func(q *sqlcgen.Queries, before []rules.Rule) ([]rules.Rule, error),
-	after func(q *sqlcgen.Queries) error,
-) error {
-	user := a.user(ctx)
+// A ruleChange stores a change. It gets the rules as they are and returns them as they will be.
+type ruleChange func(q *sqlcgen.Queries, before []rules.Rule) ([]rules.Rule, error)
+
+// changeRules runs one change of the rules in a transaction of its own, see applyRules.
+func (a *api) changeRules(ctx context.Context, change ruleChange, after func(q *sqlcgen.Queries) error) error {
 	err := a.tx(ctx, func(q *sqlcgen.Queries) error {
-		if err := q.LockUser(ctx, user); err != nil {
+		if err := q.LockUser(ctx, a.user(ctx)); err != nil {
 			return err
 		}
-		// What waits without a click is looked at again, like every proposal.
-		requeued, err := q.RequeueAutomatic(ctx, sqlcgen.RequeueAutomaticParams{UserID: user, Now: a.s.Now()})
-		if err != nil {
-			return err
-		}
-		// A count is of the rules as they were.
-		if _, err := q.DeleteUnconfirmedRuns(ctx, sqlcgen.DeleteUnconfirmedRunsParams{UserID: user}); err != nil {
-			return err
-		}
-		before, err := worker.LoadRules(ctx, q, user)
-		if err != nil {
-			return err
-		}
-		sorting, err := change(q, before)
-		if err != nil {
-			return err
-		}
-		if err := worker.ReapplyRules(ctx, q, user, a.s.Now(), before, sorting); err != nil {
-			return err
-		}
-		// What did not change was counted against the limit or answered by the person before, so
-		// it does not wait for the next look to count it again.
-		if err := q.ConfirmRequeued(ctx, sqlcgen.ConfirmRequeuedParams{UserID: user, Ids: requeued}); err != nil {
-			return err
-		}
-		if after != nil {
-			if err := after(q); err != nil {
-				return err
-			}
-		}
-		// A change can take the last waiting mail from a held rule.
-		if err := q.EndEmptyHolds(ctx, user); err != nil {
-			return err
-		}
-		ids := make([]uuid.UUID, 0, len(sorting))
-		for _, r := range sorting {
-			ids = append(ids, r.ID)
-		}
-		return q.NumberRules(ctx, sqlcgen.NumberRulesParams{UserID: user, Ids: ids})
+		return a.applyRules(ctx, q, change, after)
 	})
 	if err == nil {
 		a.publish(ctx, events.Messages)
 	}
 	return err
+}
+
+// applyRules lets change store a change, numbers the positions again and applies the new rules to the
+// stored mail. after runs when the mail is up to date. It runs in the transaction of the caller, after
+// LockUser. The caller publishes events.Messages once that is committed.
+func (a *api) applyRules(ctx context.Context, q *sqlcgen.Queries, change ruleChange, after func(q *sqlcgen.Queries) error) error {
+	user := a.user(ctx)
+	// What waits without a click is looked at again, like every proposal.
+	requeued, err := q.RequeueAutomatic(ctx, sqlcgen.RequeueAutomaticParams{UserID: user, Now: a.s.Now()})
+	if err != nil {
+		return err
+	}
+	// A count is of the rules as they were.
+	if _, err := q.DeleteUnconfirmedRuns(ctx, sqlcgen.DeleteUnconfirmedRunsParams{UserID: user}); err != nil {
+		return err
+	}
+	before, err := worker.LoadRules(ctx, q, user)
+	if err != nil {
+		return err
+	}
+	sorting, err := change(q, before)
+	if err != nil {
+		return err
+	}
+	if err := worker.ReapplyRules(ctx, q, user, a.s.Now(), before, sorting); err != nil {
+		return err
+	}
+	// What did not change was counted against the limit or answered by the person before, so
+	// it does not wait for the next look to count it again.
+	if err := q.ConfirmRequeued(ctx, sqlcgen.ConfirmRequeuedParams{UserID: user, Ids: requeued}); err != nil {
+		return err
+	}
+	if after != nil {
+		if err := after(q); err != nil {
+			return err
+		}
+	}
+	// A change can take the last waiting mail from a held rule.
+	if err := q.EndEmptyHolds(ctx, user); err != nil {
+		return err
+	}
+	ids := make([]uuid.UUID, 0, len(sorting))
+	for _, r := range sorting {
+		ids = append(ids, r.ID)
+	}
+	return q.NumberRules(ctx, sqlcgen.NumberRulesParams{UserID: user, Ids: ids})
+}
+
+func (a *api) insertRule(ctx context.Context, q *sqlcgen.Queries, rule rules.Rule) error {
+	return q.InsertRule(ctx, sqlcgen.InsertRuleParams{
+		ID: rule.ID, UserID: a.user(ctx), MailboxID: nullable(rule.MailboxID), Sender: optional(rule.Sender),
+		Recipient: optional(rule.Recipient), Subject: optional(rule.Subject), ListID: optional(rule.ListID),
+		GithubOwner: optional(rule.GithubOwner), GithubRepository: optional(rule.GithubRepository),
+		GithubReason: optional(rule.GithubReason), GithubKind: optional(rule.GithubKind),
+		Category: rule.Category, Action: rule.Action, TargetFolder: optional(rule.Folder), Notify: rule.Notify, AlsoMarkRead: rule.AlsoMarkRead,
+	})
+}
+
+// replaceRule stores a changed rule and switches it off. What waited for it becomes a proposal.
+func (a *api) replaceRule(ctx context.Context, q *sqlcgen.Queries, rule rules.Rule) error {
+	if err := q.DropAutomatic(ctx, sqlcgen.DropAutomaticParams{UserID: a.user(ctx), RuleID: &rule.ID}); err != nil {
+		return err
+	}
+	_, err := q.UpdateRule(ctx, sqlcgen.UpdateRuleParams{
+		UserID: a.user(ctx), ID: rule.ID, MailboxID: nullable(rule.MailboxID), Sender: optional(rule.Sender),
+		Recipient: optional(rule.Recipient), Subject: optional(rule.Subject), ListID: optional(rule.ListID),
+		GithubOwner: optional(rule.GithubOwner), GithubRepository: optional(rule.GithubRepository),
+		GithubReason: optional(rule.GithubReason), GithubKind: optional(rule.GithubKind),
+		Category: rule.Category, Action: rule.Action, TargetFolder: optional(rule.Folder), Notify: rule.Notify, AlsoMarkRead: rule.AlsoMarkRead,
+	})
+	return err
+}
+
+// dropRule deletes a rule, as the two parts of applyRules.
+func (a *api) dropRule(ctx context.Context, id uuid.UUID) (change ruleChange, after func(q *sqlcgen.Queries) error) {
+	return func(q *sqlcgen.Queries, before []rules.Rule) ([]rules.Rule, error) {
+			i, err := indexOf(before, id)
+			if err != nil {
+				return nil, err
+			}
+			// Before the rule is gone: the database then forgets which actions were its.
+			if err := q.DropAutomatic(ctx, sqlcgen.DropAutomaticParams{UserID: a.user(ctx), RuleID: &id}); err != nil {
+				return nil, err
+			}
+			return slices.Delete(slices.Clone(before), i, i+1), nil
+		}, func(q *sqlcgen.Queries) error {
+			// After the mail: the database forgets which mail the rule decided.
+			_, err := q.DeleteRule(ctx, sqlcgen.DeleteRuleParams{UserID: a.user(ctx), ID: id})
+			return err
+		}
 }
 
 // ListRules implements gen.StrictServerInterface.
@@ -256,18 +298,12 @@ func (a *api) CreateRule(ctx context.Context, r gen.CreateRuleRequestObject) (ge
 	rule.ID = uuid.Must(uuid.NewV7())
 	err = a.changeRules(ctx, func(q *sqlcgen.Queries, before []rules.Rule) ([]rules.Rule, error) {
 		if len(before) >= rules.Limit {
-			return nil, refuse(http.StatusConflict, gen.ProblemCodeRuleLimit, "A person has at most 200 rules")
+			return nil, errRuleLimit
 		}
 		if err := a.ownMailbox(ctx, q, rule.MailboxID); err != nil {
 			return nil, err
 		}
-		if err := q.InsertRule(ctx, sqlcgen.InsertRuleParams{
-			ID: rule.ID, UserID: a.user(ctx), MailboxID: nullable(rule.MailboxID), Sender: optional(rule.Sender),
-			Recipient: optional(rule.Recipient), Subject: optional(rule.Subject), ListID: optional(rule.ListID),
-			GithubOwner: optional(rule.GithubOwner), GithubRepository: optional(rule.GithubRepository),
-			GithubReason: optional(rule.GithubReason), GithubKind: optional(rule.GithubKind),
-			Category: rule.Category, Action: rule.Action, TargetFolder: optional(rule.Folder), Notify: rule.Notify, AlsoMarkRead: rule.AlsoMarkRead,
-		}); err != nil {
+		if err := a.insertRule(ctx, q, rule); err != nil {
 			return nil, err
 		}
 		if b.Place == gen.First {
@@ -301,17 +337,7 @@ func (a *api) UpdateRule(ctx context.Context, r gen.UpdateRuleRequestObject) (ge
 		}
 		sorting := slices.Clone(before)
 		sorting[i] = rule
-		if err := q.DropAutomatic(ctx, sqlcgen.DropAutomaticParams{UserID: a.user(ctx), RuleID: &rule.ID}); err != nil {
-			return nil, err
-		}
-		_, err = q.UpdateRule(ctx, sqlcgen.UpdateRuleParams{
-			UserID: a.user(ctx), ID: rule.ID, MailboxID: nullable(rule.MailboxID), Sender: optional(rule.Sender),
-			Recipient: optional(rule.Recipient), Subject: optional(rule.Subject), ListID: optional(rule.ListID),
-			GithubOwner: optional(rule.GithubOwner), GithubRepository: optional(rule.GithubRepository),
-			GithubReason: optional(rule.GithubReason), GithubKind: optional(rule.GithubKind),
-			Category: rule.Category, Action: rule.Action, TargetFolder: optional(rule.Folder), Notify: rule.Notify, AlsoMarkRead: rule.AlsoMarkRead,
-		})
-		return sorting, err
+		return sorting, a.replaceRule(ctx, q, rule)
 	}, nil)
 	if err != nil {
 		return nil, err
@@ -321,22 +347,8 @@ func (a *api) UpdateRule(ctx context.Context, r gen.UpdateRuleRequestObject) (ge
 
 // DeleteRule implements gen.StrictServerInterface.
 func (a *api) DeleteRule(ctx context.Context, r gen.DeleteRuleRequestObject) (gen.DeleteRuleResponseObject, error) {
-	err := a.changeRules(ctx, func(q *sqlcgen.Queries, before []rules.Rule) ([]rules.Rule, error) {
-		i, err := indexOf(before, r.RuleId)
-		if err != nil {
-			return nil, err
-		}
-		// Before the rule is gone: the database then forgets which actions were its.
-		if err := q.DropAutomatic(ctx, sqlcgen.DropAutomaticParams{UserID: a.user(ctx), RuleID: &r.RuleId}); err != nil {
-			return nil, err
-		}
-		return slices.Delete(slices.Clone(before), i, i+1), nil
-	}, func(q *sqlcgen.Queries) error {
-		// After the mail: the database forgets which mail the rule decided.
-		_, err := q.DeleteRule(ctx, sqlcgen.DeleteRuleParams{UserID: a.user(ctx), ID: r.RuleId})
-		return err
-	})
-	if err != nil {
+	remove, after := a.dropRule(ctx, r.RuleId)
+	if err := a.changeRules(ctx, remove, after); err != nil {
 		return nil, err
 	}
 	return gen.DeleteRule204Response{}, nil

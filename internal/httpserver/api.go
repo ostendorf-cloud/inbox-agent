@@ -43,6 +43,8 @@ type problemError struct {
 	status        int
 	code          gen.ProblemCode
 	title, detail string
+	// saved is the entry that stands in the way.
+	saved *gen.SavedEntry
 }
 
 func (e *problemError) Error() string { return string(e.code) }
@@ -779,6 +781,7 @@ func (a *api) ListMessages(ctx context.Context, r gen.ListMessagesRequestObject)
 		m := sqlcgen.GetMessageRow{
 			SortByService: row.SortByService, ServiceCount: row.ServiceCount, ServiceKind: row.ServiceKind, ServiceMinimum: row.ServiceMinimum, ServiceName: row.ServiceName, FolderOverride: row.FolderOverride, PeopleFolder: row.PeopleFolder,
 			Answered: row.Answered, ArchiveFolder: row.ArchiveFolder, MoveSupported: row.MoveSupported, ListFolder: row.ListFolder, SenderFolder: row.SenderFolder,
+			PreferenceID: row.PreferenceID, PreferenceFolder: row.PreferenceFolder, PreferenceEnabled: row.PreferenceEnabled,
 			ID: row.ID, MailboxID: row.MailboxID, SenderName: row.SenderName, SenderAddress: row.SenderAddress,
 			Subject: row.Subject, ReceivedAt: row.ReceivedAt, Seen: row.Seen, InInbox: row.InInbox, ListID: row.ListID,
 			GithubReason: row.GithubReason, GithubKind: row.GithubKind, Recipients: row.Recipients, RuleID: row.RuleID, State: row.State, Category: row.Category, Summary: row.Summary, Model: row.Model,

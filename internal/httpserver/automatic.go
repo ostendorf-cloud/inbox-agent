@@ -60,16 +60,9 @@ func (a *api) ruleAnswer(ctx context.Context, id uuid.UUID) (gen.Rule, error) {
 
 // allowedTarget asks the server of the mailbox whether the folder may get mail without a click.
 func (a *api) allowedTarget(ctx context.Context, box sqlcgen.Mailbox, folder string) error {
-	ctx, cancel := context.WithTimeout(ctx, liveTimeout)
-	defer cancel()
-	session, err := a.live(ctx, box)
+	folders, _, err := a.liveFolders(ctx, box)
 	if err != nil {
 		return err
-	}
-	defer session.Close()
-	folders, err := session.Folders()
-	if err != nil {
-		return mailError(err)
 	}
 	if mailbox.TrashOrJunk(folders, folder) {
 		return errFolderNotAllowed
@@ -82,11 +75,7 @@ func (a *api) allowedTarget(ctx context.Context, box sqlcgen.Mailbox, folder str
 func (a *api) allowedTargets(ctx context.Context, rule rules.Rule) error {
 	switch rule.Action {
 	case rules.Move:
-		box, err := a.mailbox(ctx, rule.MailboxID)
-		if err != nil {
-			return err
-		}
-		return a.allowedTarget(ctx, box, rule.Folder)
+		return a.canMoveTo(ctx, rule.MailboxID, rule.Folder)
 	case rules.Archive:
 		var boxes []sqlcgen.Mailbox
 		if err := a.tx(ctx, func(q *sqlcgen.Queries) error {

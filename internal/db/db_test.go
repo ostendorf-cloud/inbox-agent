@@ -427,6 +427,15 @@ func TestMigrationsUpDownUp(t *testing.T) {
 			seedSort(t, p, ids)
 			sortRows = column(t, p, sorted)
 		}
+		const remembered = "SELECT id::text || enabled::text FROM done_folders ORDER BY id"
+		var states []string
+		if source.Version == 20270101225018 {
+			seedDone(t, p, ids)
+			if _, err := p.Exec(t.Context(), "UPDATE done_folders SET enabled = false WHERE user_id = $1", ids.user); err != nil {
+				t.Fatal(err)
+			}
+			states = column(t, p, remembered)
+		}
 		runtimePool := pool(t, database.App)
 		verify := rollbackRoutes(t, p, runtimePool, ids, source.Version)
 		apply(false)
@@ -458,6 +467,11 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		if choices != nil {
 			if diff := cmp.Diff(choices, column(t, p, settings)); diff != "" {
+				t.Error(diff)
+			}
+		}
+		if states != nil {
+			if diff := cmp.Diff(states, column(t, p, remembered)); diff != "" {
 				t.Error(diff)
 			}
 		}
@@ -693,6 +707,189 @@ func TestDoneFolderScope(t *testing.T) {
 	}
 	if diff := cmp.Diff([]string{other.String()}, column(t, p, "SELECT mailbox_id::text FROM done_folders WHERE created_at=updated_at")); diff != "" {
 		t.Error(diff)
+	}
+}
+
+// Rows of the last release stay on, and a rollback keeps what was off without hiding it from the
+// program before.
+func TestDoneFolderStateOutlivesARollback(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	database := dbtest.New(t)
+	conn, err := sql.Open("pgx", database.Owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, os.DirFS("migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := pool(t, database.Owner)
+	if err := errors.Join(ai.Migrate(ctx, owner), db.AccountStorage.Migrate(ctx, owner)); err != nil {
+		t.Fatal(err)
+	}
+	const version = 20270101225018
+	if _, err := provider.UpTo(ctx, version-1); err != nil {
+		t.Fatal(err)
+	}
+	people := map[string]person{}
+	for _, name := range []string{"on", "off", "again", "gone"} {
+		people[name] = seed(t, owner, name)
+		seedDone(t, owner, people[name])
+	}
+	states := func() map[string]string {
+		t.Helper()
+		out := map[string]string{}
+		for name, p := range people {
+			out[name] = strings.Join(column(t, owner, "SELECT enabled::text FROM done_folders WHERE user_id = $1", p.user), ",")
+		}
+		return out
+	}
+	migrate := func(up bool) {
+		t.Helper()
+		if _, err := provider.ApplyVersion(ctx, version, up); err != nil {
+			t.Fatal(err)
+		}
+	}
+	migrate(true)
+	if diff := cmp.Diff(map[string]string{"on": "true", "off": "true", "again": "true", "gone": "true"}, states()); diff != "" {
+		t.Fatalf("legacy rows:\n%s", diff)
+	}
+	for _, name := range []string{"off", "again", "gone"} {
+		insert(t, owner, []statement{{"UPDATE done_folders SET enabled = false WHERE user_id = $1", []any{people[name].user}}})
+	}
+	migrate(false)
+	app := pool(t, database.App)
+	var denied *pgconn.PgError
+	if _, err := app.Exec(ctx, "SELECT id FROM done_folders_rollback.disabled"); !errors.As(err, &denied) || denied.Code != "42501" {
+		t.Errorf("the role of the server reads the rollback: %v", err)
+	}
+	insert(t, owner, []statement{
+		{"UPDATE done_folders SET folder = 'Again', updated_at = now() WHERE user_id = $1", []any{people["again"].user}},
+		{"DELETE FROM done_folders WHERE user_id = $1", []any{people["gone"].user}},
+	})
+	migrate(true)
+	if diff := cmp.Diff(map[string]string{"on": "true", "off": "false", "again": "true", "gone": ""}, states()); diff != "" {
+		t.Errorf("after the rollback:\n%s", diff)
+	}
+	if left := column(t, owner, "SELECT nspname::text FROM pg_namespace WHERE nspname = 'done_folders_rollback'"); len(left) != 0 {
+		t.Error("the rollback storage is left")
+	}
+	// Somebody else's schema of that name is not touched.
+	migrate(false)
+	admin := pool(t, database.Admin)
+	insert(t, admin, []statement{{"ALTER SCHEMA done_folders_rollback OWNER TO CURRENT_USER", nil}})
+	if _, err := provider.ApplyVersion(ctx, version, true); err == nil || !strings.Contains(err.Error(), "rollback schema in use") {
+		t.Errorf("a foreign schema is used: %v", err)
+	}
+}
+
+func TestDoneFolderQueries(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	database := dbtest.NewMigrated(t)
+	owner, app := pool(t, database.Owner), pool(t, database.App)
+	alice, bob := seed(t, owner, "alice"), seed(t, owner, "bob")
+	other := uuid.Must(uuid.NewV7())
+	insert(t, owner, []statement{
+		{"INSERT INTO mailboxes (id,user_id,name,host,port,security,username,password,key_id) VALUES ($1,$2,'another','server',993,'tls','another','x','k')", []any{other, alice.user}},
+		{"UPDATE messages SET sender_address = 'A@Example.org' WHERE id = ANY($1)", []any{[]uuid.UUID{alice.message, bob.message}}},
+	})
+	as := func(user uuid.UUID, fn func(q *sqlcgen.Queries) error) {
+		t.Helper()
+		if err := db.InUserTx(ctx, app, user, fn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save := func(p person, kind, key, folder string) (id uuid.UUID) {
+		t.Helper()
+		as(p.user, func(q *sqlcgen.Queries) (err error) {
+			id, err = q.SaveDoneFolder(ctx, sqlcgen.SaveDoneFolderParams{ID: uuid.Must(uuid.NewV7()), UserID: p.user, MailboxID: p.mailbox, KeyKind: kind, KeyValue: key, Folder: folder})
+			return err
+		})
+		return id
+	}
+	first := save(alice, "sender", " a@example.ORG ", "Work")
+	elsewhere := save(person{user: alice.user, mailbox: other}, "sender", "a@example.org", "Else")
+	foreign := save(bob, "sender", "a@example.org", "Bob")
+	if again := save(alice, "sender", "A@example.org", "Bills"); again != first {
+		t.Errorf("remembering again changes the id from %s to %s", first, again)
+	}
+	set := func(enabled bool) {
+		t.Helper()
+		as(alice.user, func(q *sqlcgen.Queries) error {
+			_, err := q.UpdateDoneFolder(ctx, sqlcgen.UpdateDoneFolderParams{UserID: alice.user, ID: first, Folder: "Bills", Enabled: enabled})
+			return err
+		})
+	}
+	// The folder that Done and the sorting of the archive use, and the one the picker starts with.
+	check := func(want, picker string) {
+		t.Helper()
+		as(alice.user, func(q *sqlcgen.Queries) error {
+			text := func(p *string) string {
+				if p == nil {
+					return ""
+				}
+				return *p
+			}
+			m, err := q.GetMessage(ctx, sqlcgen.GetMessageParams{UserID: alice.user, ID: alice.message})
+			if err != nil {
+				return err
+			}
+			routes, err := q.SortRoutes(ctx, sqlcgen.SortRoutesParams{UserID: alice.user, MailboxID: alice.mailbox, Senders: []string{"a@example.org"}, Lists: []string{""}, Uids: []int64{1}})
+			if err != nil {
+				return err
+			}
+			if text(m.SenderFolder) != want || len(routes) != 1 || text(routes[0].SenderFolder) != want || text(m.PreferenceFolder) != picker {
+				t.Errorf("folders %q %+v and picker %q, want %q and %q", text(m.SenderFolder), routes, text(m.PreferenceFolder), want, picker)
+			}
+			return nil
+		})
+	}
+	check("Bills", "Bills")
+	set(false)
+	check("", "Bills")
+	// A list is another key than its sender.
+	insert(t, owner, []statement{{"UPDATE messages SET list_id = 'News.example.org' WHERE id = $1", []any{alice.message}}})
+	set(true)
+	check("Bills", "")
+	insert(t, owner, []statement{{"UPDATE messages SET list_id = '' WHERE id = $1", []any{alice.message}}})
+	set(false)
+	if again := save(alice, "sender", "a@example.org", "Bills"); again != first {
+		t.Error("switching on by remembering changes the id")
+	}
+	check("Bills", "Bills")
+
+	as(bob.user, func(q *sqlcgen.Queries) error {
+		if _, err := q.GetDoneFolder(ctx, sqlcgen.GetDoneFolderParams{UserID: alice.user, ID: first}); !db.IsNoRows(err) {
+			t.Errorf("bob reads the folder of alice: %v", err)
+		}
+		n, err := q.DeleteDoneFolder(ctx, sqlcgen.DeleteDoneFolderParams{UserID: alice.user, ID: first})
+		if n != 0 {
+			t.Error("bob deletes the folder of alice")
+		}
+		return err
+	})
+	set(false)
+	var ids []uuid.UUID
+	as(alice.user, func(q *sqlcgen.Queries) error {
+		before := uuid.Max
+		for {
+			rows, err := q.ListDoneFolders(ctx, sqlcgen.ListDoneFoldersParams{UserID: alice.user, BeforeID: before, MaxRows: 1})
+			if err != nil || len(rows) == 0 {
+				return err
+			}
+			before = rows[0].ID
+			ids = append(ids, before)
+		}
+	})
+	if diff := cmp.Diff([]uuid.UUID{elsewhere, first}, ids); diff != "" {
+		t.Errorf("pages with the one that is off:\n%s", diff)
+	}
+	insert(t, owner, []statement{{"DELETE FROM mailboxes WHERE id = $1", []any{alice.mailbox}}})
+	if diff := cmp.Diff([]string{elsewhere.String(), foreign.String()}, column(t, owner, "SELECT id::text FROM done_folders ORDER BY id")); diff != "" {
+		t.Errorf("after the mailbox is gone:\n%s", diff)
 	}
 }
 

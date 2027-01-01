@@ -337,8 +337,8 @@ SELECT h.uid::bigint AS uid, dl.folder AS list_folder, ds.folder AS sender_folde
 FROM headers h
 LEFT JOIN service_senders ss ON ss.user_id = $1 AND ss.mailbox_id = $2 AND ss.sender = lower(btrim(h.sender))
 LEFT JOIN services g ON g.user_id = $1 AND g.mailbox_id = $2 AND g.id = ss.service_id
-LEFT JOIN done_folders dl ON dl.user_id = $1 AND dl.mailbox_id = $2 AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(h.list_key))
-LEFT JOIN done_folders ds ON ds.user_id = $1 AND ds.mailbox_id = $2 AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(h.sender))
+LEFT JOIN done_folders dl ON dl.user_id = $1 AND dl.mailbox_id = $2 AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(h.list_key)) AND dl.enabled
+LEFT JOIN done_folders ds ON ds.user_id = $1 AND ds.mailbox_id = $2 AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(h.sender)) AND ds.enabled
 ORDER BY h.uid LIMIT 100
 `
 

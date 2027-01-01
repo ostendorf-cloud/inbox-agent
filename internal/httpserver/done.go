@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -31,13 +30,22 @@ func destination(sorting []rules.Rule, m sqlcgen.GetMessageRow, live filing) *ge
 			f = ""
 		}
 	}
-	return &gen.Done{
+	out := &gen.Done{
 		SortByService: &m.SortByService, Create: &create,
 		MoveSupported: &m.MoveSupported, ArchiveFolder: m.ArchiveFolder,
 		Folder: f, Source: gen.DoneSource(s),
 		Available: m.InInbox && m.MoveSupported && strings.TrimSpace(f) != "" && !strings.EqualFold(f, "INBOX"),
 		Warning:   value(m.Category) == "needs_you" && !m.Answered,
 	}
+	if m.PreferenceID != nil {
+		out.Preference = &gen.DonePreference{Id: *m.PreferenceID, Folder: value(m.PreferenceFolder), Enabled: m.PreferenceEnabled != nil && *m.PreferenceEnabled}
+	}
+	if key, ok := rules.MailKey(m.ListID, m.SenderAddress); ok {
+		if same := rules.WithKey(sorting, m.MailboxID, key); len(same) == 1 {
+			out.ArrivalRule = &gen.DoneArrivalRule{Id: same[0].ID, Folder: same[0].Folder, Automatic: same[0].Automatic}
+		}
+	}
+	return out
 }
 
 type filing struct {
@@ -73,10 +81,6 @@ func (a *api) filing(ctx context.Context, id uuid.UUID) (filing, error) {
 	return filing{folders: folders, move: session.MoveSupported(), layout: layout}, nil
 }
 
-func remember(ctx context.Context, q *sqlcgen.Queries, user, box uuid.UUID, kind, key, folder string) error {
-	return q.SaveDoneFolder(ctx, sqlcgen.SaveDoneFolderParams{ID: uuid.Must(uuid.NewV7()), UserID: user, MailboxID: box, KeyKind: kind, KeyValue: key, Folder: folder})
-}
-
 // SaveSenderFolders records only choices from this person's completed scan.
 func (a *api) SaveSenderFolders(ctx context.Context, r gen.SaveSenderFoldersRequestObject) (gen.SaveSenderFoldersResponseObject, error) {
 	if err := idsOK(len(*r.Body)); err != nil {
@@ -102,7 +106,7 @@ func (a *api) SaveSenderFolders(ctx context.Context, r gen.SaveSenderFoldersRequ
 			if sender.MailboxID != r.MailboxId {
 				return errNotFound
 			}
-			if err := remember(ctx, q, user, r.MailboxId, "sender", sender.SenderAddress, item.Folder); err != nil {
+			if _, err := a.remember(ctx, q, r.MailboxId, rules.Key{Kind: rules.KeySender, Value: sender.SenderAddress}, item.Folder); err != nil {
 				return err
 			}
 		}
@@ -120,6 +124,9 @@ func (a *api) finishMail(ctx context.Context, b *gen.ActionsCreate) (gen.CreateA
 		return nil, invalid("Send one Done choice per message.")
 	}
 	if err := idsOK(len(b.MessageIds)); err != nil {
+		return nil, err
+	}
+	if err := validTiming(*b.Done); err != nil {
 		return nil, err
 	}
 	user := a.user(ctx)
@@ -191,10 +198,7 @@ func (a *api) queueDone(ctx context.Context, q *sqlcgen.Queries, item *gen.Resul
 	create := item.Done.Create != nil && *item.Done.Create
 	override := choice.Override != nil && *choice.Override
 	save := choice.Remember != nil && *choice.Remember
-	kind, key, limit := "sender", m.SenderAddress, 320
-	if m.ListID != "" {
-		kind, key, limit = "list", m.ListID, 255
-	}
+	_, known := rules.MailKey(m.ListID, m.SenderAddress)
 	switch {
 	case !m.InInbox:
 		item.Result = gen.ResultResultNotOpen
@@ -206,7 +210,7 @@ func (a *api) queueDone(ctx context.Context, q *sqlcgen.Queries, item *gen.Resul
 		item.Result = gen.ResultResultMoveNotSupported
 	case !override && (choice.Folder != item.Done.Folder || create != (choice.Create != nil && *choice.Create)):
 		item.Result = gen.ResultResultDestinationChanged
-	case !connected || (!create || override) && !mailbox.CanFile(live.folders, choice.Folder), save && (!override || strings.TrimSpace(key) == "" || utf8.RuneCountInString(key) > limit):
+	case !connected || (!create || override) && !mailbox.CanFile(live.folders, choice.Folder), save && (!override || !known):
 		item.Result = gen.ResultResultFolderUnavailable
 		if !override {
 			item.Done.Available = false
@@ -230,9 +234,11 @@ func (a *api) queueDone(ctx context.Context, q *sqlcgen.Queries, item *gen.Resul
 			return nil
 		}
 		if save {
-			if err := remember(ctx, q, user, m.MailboxID, kind, key, choice.Folder); err != nil {
+			saved, err := a.rememberChoice(ctx, q, m, choice)
+			if err != nil {
 				return err
 			}
+			item.Saved = &saved
 		}
 		item.Result = gen.ResultResultConfirmed
 		item.ActionId = &id

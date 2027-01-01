@@ -137,6 +137,9 @@ func TestWriteKeyCannotActOnMail(t *testing.T) {
 		{http.MethodPatch, "/v1/mailboxes/" + id + "/services/" + id},
 		{http.MethodPost, "/v1/mailboxes/" + id + "/services/" + id + "/regroup"},
 		{http.MethodPut, "/v1/rules/" + id},
+		{http.MethodPost, "/v1/rules/" + id + "/convert"},
+		{http.MethodPatch, "/v1/done-folders/" + id},
+		{http.MethodPost, "/v1/done-folders/" + id + "/convert"},
 		{http.MethodPost, "/v1/rules/" + id + "/continue"},
 		{http.MethodPost, "/v1/rule-runs/" + id + "/undo"},
 	} {

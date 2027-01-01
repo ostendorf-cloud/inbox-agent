@@ -120,11 +120,34 @@ UPDATE actions SET undo_lease_expires_at = @until::timestamptz, undo_attempts = 
        updated_at = now()
 WHERE user_id = @user_id AND id = ANY(@ids::uuid[]) AND undo_state = 'requested';
 
--- name: SaveDoneFolder :exec
+-- name: SaveDoneFolder :one
+-- Remembering a folder again keeps the id and switches it on.
 INSERT INTO done_folders (id, user_id, mailbox_id, key_kind, key_value, folder)
 VALUES (@id, @user_id, @mailbox_id, @key_kind, lower(btrim(@key_value::text)), @folder)
 ON CONFLICT (user_id, mailbox_id, key_kind, key_value)
-DO UPDATE SET folder = excluded.folder, updated_at = now();
+DO UPDATE SET folder = excluded.folder, enabled = true, updated_at = now()
+RETURNING id;
+
+-- name: ListDoneFolders :many
+-- Newest first, also those that are switched off. The id is a UUIDv7.
+SELECT id, mailbox_id, key_kind, key_value, folder, enabled FROM done_folders
+WHERE user_id = @user_id AND id < @before_id::uuid
+ORDER BY id DESC LIMIT @max_rows;
+
+-- name: GetDoneFolder :one
+SELECT id, mailbox_id, key_kind, key_value, folder, enabled FROM done_folders WHERE user_id = @user_id AND id = @id;
+
+-- name: FindDoneFolder :one
+SELECT id, mailbox_id, key_kind, key_value, folder, enabled FROM done_folders
+WHERE user_id = @user_id AND mailbox_id = @mailbox_id AND key_kind = @key_kind AND key_value = lower(btrim(@key_value::text));
+
+-- name: UpdateDoneFolder :one
+UPDATE done_folders SET folder = @folder, enabled = @enabled, updated_at = now()
+WHERE user_id = @user_id AND id = @id
+RETURNING id, mailbox_id, key_kind, key_value, folder, enabled;
+
+-- name: DeleteDoneFolder :execrows
+DELETE FROM done_folders WHERE user_id = @user_id AND id = @id;
 
 -- name: DoneMailboxes :many
 SELECT DISTINCT mailbox_id FROM messages

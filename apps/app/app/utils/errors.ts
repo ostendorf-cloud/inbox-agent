@@ -44,6 +44,10 @@ const byCode: Record<ErrorCode, string> = {
   push_subscription_limit: messageKey('errors.code.pushSubscriptionLimit'),
   folder_not_allowed: messageKey('errors.code.folderNotAllowed'),
   run_open: messageKey('errors.code.runOpen'),
+  folder_unavailable: messageKey('errors.code.folderUnavailable'),
+  not_convertible: messageKey('errors.code.notConvertible'),
+  saved_entry_exists: messageKey('errors.code.savedEntryExists'),
+  saved_entry_ambiguous: messageKey('errors.code.savedEntryAmbiguous'),
 }
 
 /** Codes that only a run or an undo stores. */
@@ -51,7 +55,6 @@ const stored: Record<string, string> = {
   destination_changed: messageKey('done.changed'),
   read_restore_failed: messageKey('done.restore'),
   run_outdated: messageKey('errors.code.runOutdated'),
-  folder_unavailable: messageKey('errors.code.folderUnavailable'),
 }
 
 /**

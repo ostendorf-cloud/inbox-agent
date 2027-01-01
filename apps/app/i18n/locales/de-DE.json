@@ -561,10 +561,13 @@
       "ruleLimit": "Du hast 200 Regeln, mehr geht nicht. Lösche zuerst eine.",
       "pushOff": "Auf diesem Server sind Benachrichtigungen aus.",
       "pushSubscriptionLimit": "Schon 10 Browser bekommen Benachrichtigungen. Entferne zuerst einen unter Einstellungen.",
-      "folderNotAllowed": "Eine Regel kann Mails nicht selbst in den Papierkorb oder in den Spam-Ordner verschieben. Wähle einen anderen Ordner.",
+      "folderNotAllowed": "In den Papierkorb und in den Spam-Ordner kann die Mail so nicht. Wähle einen anderen Ordner.",
       "folderUnavailable": "Der Ordner lässt sich nicht öffnen. Vielleicht wurde er in deinem Mailprogramm umbenannt oder gelöscht.",
       "runOpen": "In diesem Postfach läuft noch ein Lauf. Warte, bis er fertig ist, oder halte ihn an.",
-      "runOutdated": "Der Server hat den Mails im Posteingang neue Nummern gegeben. Zähle die Mails erneut."
+      "runOutdated": "Der Server hat den Mails im Posteingang neue Nummern gegeben. Zähle die Mails erneut.",
+      "notConvertible": "Auf Erledigt warten kann nur eine Regel, die Mail von einer Absenderadresse oder einer Mailingliste verschiebt.",
+      "savedEntryExists": "Für dieselbe Mail gibt es schon einen anderen Eintrag. Prüfe ihn unter Regeln und versuche es erneut.",
+      "savedEntryAmbiguous": "Mehrere Regeln verschieben dieselbe Mail. Lösche die überzähligen unter Regeln und versuche es erneut."
     }
   },
   "rules": {

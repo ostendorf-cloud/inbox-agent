@@ -561,10 +561,13 @@
       "ruleLimit": "You have 200 rules, which is the most. Delete one first.",
       "pushOff": "Notifications are off on this server.",
       "pushSubscriptionLimit": "10 browsers get notifications already. Remove one under Settings first.",
-      "folderNotAllowed": "A rule cannot move mail into the trash or the junk folder by itself. Choose another folder.",
+      "folderNotAllowed": "Mail cannot go to the trash or the junk folder this way. Choose another folder.",
       "folderUnavailable": "The folder cannot be opened. It may have been renamed or deleted in your mail program.",
       "runOpen": "This mailbox still works on a run. Wait until it is done, or stop it.",
-      "runOutdated": "The server gave the mails of the inbox new numbers. Count the mails again."
+      "runOutdated": "The server gave the mails of the inbox new numbers. Count the mails again.",
+      "notConvertible": "Only a rule that moves the mail of one sender address or one mailing list can wait for Done.",
+      "savedEntryExists": "Another entry for the same mail exists. Check it under Rules and try again.",
+      "savedEntryAmbiguous": "Several rules move the same mail. Delete the extra ones under Rules and try again."
     }
   },
   "rules": {
