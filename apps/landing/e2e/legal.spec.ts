@@ -33,6 +33,7 @@ const blocks = {
   'en-US': ['Hosting on a rented server', 'Delivery through Cloudflare', 'Server log files'],
   'de-DE': ['Hosting auf einem gemieteten Server', 'Auslieferung über Cloudflare', 'Server-Log-Dateien'],
 }
+const disputes = { 'en-US': 'dispute resolution proceedings', 'de-DE': 'Streitbeilegungsverfahren' }
 const copies = { 'en-US': 'up to 31 days', 'de-DE': 'bis zu 31 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
 /** The address of a page. The file server adds a slash to the address of a folder. */
@@ -60,6 +61,7 @@ for (const locale of locales) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles[locale][name])
       await expect(main.getByText('Example Operator').first()).toBeVisible()
       await expect(main.getByRole('link', { name: 'legal@example.com' }).first()).toBeVisible()
+      if (name === 'imprint') await expect(main).toContainText(disputes[locale])
       expect(await page.content()).not.toContain('__ss_')
       await expectAccessible(page)
     })
