@@ -288,16 +288,7 @@
     ".npmrc",
     "build/app/**"
   ],
-  "web-e2e": [
-    "apps/app/**",
-    "packages/theme/**",
-    "packages/api-client/**",
-    "package.json",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    ".npmrc",
-    "build/app/**"
-  ],
+  "web-e2e": ["**"],
   "web-format": [
     "apps/**",
     "packages/**",
