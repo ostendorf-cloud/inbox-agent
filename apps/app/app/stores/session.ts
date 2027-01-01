@@ -3,7 +3,7 @@
 import { useQueryCache } from '@pinia/colada'
 import { defineStore } from 'pinia'
 import { accountClient } from '#ui/accounts'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ApiError, type Me } from '@inbox-agent/api-client'
 
 // The session of the person, filled from GET /v1/me.
@@ -11,10 +11,17 @@ export const useSessionStore = defineStore('session', () => {
   const me = ref<Me | null>(null)
   const loaded = ref(false)
   let pending: Promise<Me | null> | null = null
+  let changes = 0
+  const pictureUrl = computed(() =>
+    me.value?.picture_version
+      ? `/auth/v1/accounts/${me.value.id}/pictures/${me.value.picture_version}`
+      : undefined,
+  )
 
   async function read(): Promise<Me | null> {
     const { $api } = useNuxtApp()
     const before = me.value?.id
+    const started = changes
     try {
       const { data } = await $api.GET('/v1/me')
       if (before !== me.value?.id) return me.value
@@ -24,6 +31,8 @@ export const useSessionStore = defineStore('session', () => {
         location.reload()
         return null
       }
+      // A change was saved while this read was on its way. Its answer is the newer one.
+      if (before && started !== changes) return me.value
       me.value = data ?? null
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 401)) throw error
@@ -46,6 +55,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Takes over the person as the API returned it after a change. */
   function set(value: Me) {
+    changes++
     me.value = value
   }
 
@@ -85,5 +95,5 @@ export const useSessionStore = defineStore('session', () => {
     clear()
   }
 
-  return { me, load, set, clear, forget, refresh: read, expire, signOut }
+  return { me, pictureUrl, load, set, clear, forget, refresh: read, expire, signOut }
 })

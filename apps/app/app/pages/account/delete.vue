@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { accountPath } from '#ui/account-page'
 import { takeMailLink, type AccountConfig } from '#ui/accounts'
 definePageMeta({ i18n: false, layout: 'blank' })
 const { $accounts } = useNuxtApp()
@@ -40,9 +41,7 @@ async function deleted() {
         :link="link"
         @deleted="deleted"
       />
-      <NuxtLink class="block underline" :to="localePath('/settings')">{{
-        t('accounts.backSettings')
-      }}</NuxtLink>
+      <NuxtLink class="block underline" :to="localePath(accountPath)">{{ t('accounts.back') }}</NuxtLink>
     </section>
   </CustomPageFrame>
 </template>

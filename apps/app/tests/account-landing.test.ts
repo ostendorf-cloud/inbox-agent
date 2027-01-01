@@ -31,7 +31,7 @@ async function setupGuard() {
   return { load, setLocale, visit }
 }
 
-const protectedPaths = ['/en-US/settings']
+const protectedPaths = ['/en-US/settings', '/en-US/account', '/de-DE/account']
 for (const name of ['return', 'verify', 'delete']) {
   const path = '/account/' + name
   test.each(['', '/'])('opens ' + path + '%s while the session endpoint is offline', async (suffix) => {

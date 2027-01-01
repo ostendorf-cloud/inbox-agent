@@ -51,16 +51,16 @@ test('the start opens today with the groups in their order', async ({ page }) =>
 
 test('the browser follows system changes and the saved color mode', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/account')
   const color = page.locator('meta[name="theme-color"]')
   await expect(color).toHaveAttribute('content', '#a8b6fb')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(color).toHaveAttribute('content', '#444cb2')
-  await page.getByTitle('Theme').click()
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click()
+  const dark = page.getByRole('main').getByRole('button', { name: 'Dark' })
+  await dark.click()
   await expect(color).toHaveAttribute('content', '#a8b6fb')
   await page.reload()
-  await expect(page.getByTitle('Theme')).toContainText('Dark')
+  await expect(dark).toHaveAttribute('data-state', 'on')
   await expect(color).toHaveAttribute('content', '#a8b6fb')
 })
 
@@ -239,9 +239,9 @@ test.describe('failures', () => {
 test.describe('at 360 px, in German and English', () => {
   test.use({ viewport: { width: 360, height: 740 } })
 
-  for (const [locale, needsYou, mailboxes, protocol] of [
-    ['de-DE', /^Braucht dich/, 'Postfächer', 'Protokoll'],
-    ['en-US', /^Needs you/, 'Mailboxes', 'Protocol'],
+  for (const [locale, needsYou, mailboxes, zone, consent] of [
+    ['de-DE', /^Braucht dich/, 'Postfächer', 'Zeitzone', 'KI in Nutzung'],
+    ['en-US', /^Needs you/, 'Mailboxes', 'Time zone', 'AI in use'],
   ] as const) {
     test(`the day, a message, the mailboxes and the settings fit in ${locale}`, async ({ page }) => {
       test.slow(true, 'Each of the four pages runs axe in both light and dark mode.')
@@ -260,11 +260,13 @@ test.describe('at 360 px, in German and English', () => {
       await expect(page.getByRole('heading', { level: 2, name: 'Private' })).toBeVisible()
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
-      for (const tab of ['general', 'mail', 'data', 'ai']) {
+      for (const tab of ['mail', 'ai']) {
         await page.goto(`/${locale}/settings?tab=${tab}`)
-        await expect(page.getByRole('link', { name: /General|Allgemein/, exact: true }).first()).toBeVisible()
-        if (tab === 'ai')
-          await expect(page.getByRole('combobox', { name: protocol, exact: true })).toBeVisible()
+        await expect(
+          page.getByRole('main').getByRole(tab === 'ai' ? 'switch' : 'combobox', {
+            name: tab === 'ai' ? consent : zone,
+          }),
+        ).toBeVisible()
         await expectNoSidewaysScroll(page)
         await expectAccessible(page)
       }
@@ -512,7 +514,7 @@ test('the model link on the day opens the AI tab', async ({ page, request }) => 
   await page.goto('/en-US')
   await page.getByRole('link', { name: /Check model availability/ }).click()
   await expect(page).toHaveURL('/en-US/settings?tab=ai')
-  await expect(page.getByRole('combobox', { name: 'Protocol', exact: true })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('switch', { name: 'AI in use' })).toBeVisible()
 })
 
 test('long subjects wrap at double text size and detail actions use the wide screen', async ({ page }) => {
