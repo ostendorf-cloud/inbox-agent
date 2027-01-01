@@ -1,26 +1,14 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
-import { useSidebar } from '#ui/components/ui/sidebar'
-import { BrushCleaning, CalendarDays, Folders, ListFilter, Mail, Settings } from '@lucide/vue'
+import { accountPath, settingsPath } from '#ui/account-page'
+import { BrushCleaning, CalendarDays, Folders, ListFilter, Mail } from '@lucide/vue'
 
 const { t } = useI18n()
 const route = useRoute()
 const localePath = useLocalePath()
-const { setOpenMobile } = useSidebar()
-
-watch(
-  () => route.path,
-  () => setOpenMobile(false),
-)
-
-const { languages, language } = useAppearance()
 const session = useSessionStore()
 const notify = useNotify()
 const name = computed(() => session.me?.name || session.me?.email || '')
-const picture = computed(() => {
-  const me = session.me
-  return me?.picture_version ? `/auth/v1/accounts/${me.id}/pictures/${me.picture_version}` : undefined
-})
 
 async function signOut() {
   try {
@@ -36,8 +24,19 @@ const items = [
   { to: '/rules', icon: ListFilter, labelKey: 'nav.rules' },
   { to: '/services', icon: Folders, labelKey: 'nav.services' },
   { to: '/mailboxes', icon: Mail, labelKey: 'nav.mailboxes' },
-  { to: '/settings', icon: Settings, labelKey: 'nav.settings' },
 ]
+const groups = computed(() => [
+  {
+    id: 'main',
+    entries: items.map((item) => ({
+      id: item.to,
+      to: localePath(item.to),
+      label: t(item.labelKey),
+      icon: item.icon,
+      active: active(item.to),
+    })),
+  },
+])
 
 // Every day and every message belongs to the first entry.
 function active(path: string): boolean {
@@ -57,22 +56,7 @@ function active(path: string): boolean {
       </div>
     </UiSidebarHeader>
     <UiSidebarContent>
-      <UiSidebarGroup>
-        <UiSidebarGroupContent>
-          <nav :aria-label="t('nav.label')">
-            <UiSidebarMenu>
-              <UiSidebarMenuItem v-for="item in items" :key="item.to">
-                <UiSidebarMenuButton as-child :is-active="active(item.to)">
-                  <NuxtLink :to="localePath(item.to)">
-                    <component :is="item.icon" />
-                    <span>{{ t(item.labelKey) }}</span>
-                  </NuxtLink>
-                </UiSidebarMenuButton>
-              </UiSidebarMenuItem>
-            </UiSidebarMenu>
-          </nav>
-        </UiSidebarGroupContent>
-      </UiSidebarGroup>
+      <CustomSidebarNavigation :label="t('nav.label')" :groups="groups" />
     </UiSidebarContent>
     <UiSidebarFooter>
       <div class="px-2">
@@ -80,12 +64,16 @@ function active(path: string): boolean {
       </div>
       <CustomUserMenu
         v-if="session.me"
-        v-model="language"
-        :locales="languages"
-        :settings-to="localePath('/settings')"
         :account-id="session.me.id"
         :name="name"
-        :picture-url="picture"
+        :picture-url="session.pictureUrl"
+        :account-navigation="{
+          accountTo: localePath(accountPath),
+          settingsTo: localePath(settingsPath),
+          label: t('account.title'),
+          accountDescription: t('userMenu.account'),
+          settingsDescription: t('userMenu.settings'),
+        }"
         :labels="{
           menu: t('userMenu.label'),
           language: t('preferences.language'),

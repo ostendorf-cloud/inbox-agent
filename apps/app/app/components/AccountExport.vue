@@ -6,13 +6,14 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <CustomSettingsCard :title="t('settings.account.dataTitle')" :description="t('settings.account.dataText')">
-    <UiButton as-child variant="outline" class="max-md:h-11">
+  <div class="space-y-3">
+    <p>{{ t('account.export.text') }}</p>
+    <UiButton as-child variant="outline" class="h-auto min-h-11 max-w-full whitespace-normal">
       <!-- The API names the file. -->
       <a href="/v1/me/export" download>
         <Download aria-hidden="true" />
-        {{ t('settings.account.download') }}
+        {{ t('account.export.action') }}
       </a>
     </UiButton>
-  </CustomSettingsCard>
+  </div>
 </template>

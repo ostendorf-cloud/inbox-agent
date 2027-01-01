@@ -38,7 +38,8 @@ const { select } = useDoneSelection()
 </script>
 
 <template>
-  <li class="rounded-lg border">
+  <!-- Only a list with open proposals offers to confirm them, so the layout check compares no list. -->
+  <li data-layout-rows class="rounded-lg border">
     <div class="flex flex-wrap items-center gap-2 p-2">
       <h3 class="min-w-0 flex-1 basis-56 text-base">
         <button

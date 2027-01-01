@@ -167,8 +167,9 @@ test('the rule dialog offers the switch only for keep', async ({ page, request }
 test('without a key there is no card and no switch', async ({ page, request }) => {
   await request.post(`${apiOrigin}/__mock/reset`)
   await page.goto('/en-US/settings')
-  await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Time zone' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Notifications' })).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('link', { name: 'General', exact: true })).toHaveCount(0)
   await page.goto('/en-US/rules')
   await page.getByRole('button', { name: 'New rule' }).click()
   await expect(page.getByRole('dialog', { name: 'New rule' }).getByLabel('Then')).toBeVisible()

@@ -573,6 +573,20 @@ createServer(async (request, response) => {
       publish('cleanup')
       return send(response, 202, state.scan.finished)
     }
+    if (action === 'archive-sorts' && method === 'GET') return send(response, 200, [])
+    if (action === 'services' && path.endsWith('/preview')) {
+      return send(response, 200, {
+        supported: true,
+        items: ['Example Research', 'Example Travel'].map((name, index) => ({
+          id: id(900 + index),
+          settings: { kind: 'service', name },
+          count: 5 - index,
+          senders: [`updates@${name.split(' ')[1]!.toLowerCase()}.example.org`],
+          folder: 'Archive/' + name,
+          create: index === 0,
+        })),
+      })
+    }
     if (action === 'senders' && Array.isArray(body)) {
       for (const entry of body as { id: string; folder: string }[]) {
         const sender = state.senders.find((s) => s.id === entry.id)

@@ -100,7 +100,7 @@ test.describe('a failure', () => {
     await page.getByRole('button', { name: 'Propose reply' }).click()
     await page.getByRole('main').getByRole('link', { name: 'Settings' }).click()
     await expect(page).toHaveURL('/en-US/settings?tab=ai')
-    await expect(page.getByRole('combobox', { name: 'Protocol', exact: true })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('switch', { name: 'AI in use' })).toBeVisible()
   })
 
   test('keeps note and text, and leads to the mailboxes', async ({ page }) => {

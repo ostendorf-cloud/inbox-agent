@@ -7,7 +7,8 @@ const notify = useNotify()
 const { updateMe } = useMutations()
 async function setRead(on: boolean) {
   try {
-    session.set(await updateMe.mutateAsync({ mark_read_on_done: on }))
+    const person = await updateMe.mutateAsync({ mark_read_on_done: on })
+    if (session.me) session.set({ ...session.me, mark_read_on_done: person.mark_read_on_done })
   } catch (error) {
     notify.failure(error)
   }
@@ -15,14 +16,17 @@ async function setRead(on: boolean) {
 </script>
 
 <template>
-  <CustomSettingsCard :title="t('settings.done.title')" :description="t('settings.done.text')">
-    <label :for="id" class="flex min-h-11 items-center justify-between gap-3"
-      >{{ t('done.read') }}
-      <UiSwitch
-        :id="id"
-        :disabled="updateMe.isLoading.value"
-        :model-value="session.me?.mark_read_on_done ?? true"
-        @update:model-value="setRead"
-    /></label>
+  <CustomSettingsCard :title="t('settings.done.title')">
+    <CustomSettingsRow>
+      <UiLabel :for="id" class="leading-normal">{{ t('done.read') }}</UiLabel>
+      <template #control>
+        <UiSwitch
+          :id="id"
+          :disabled="updateMe.isLoading.value"
+          :model-value="session.me?.mark_read_on_done ?? true"
+          @update:model-value="setRead"
+        />
+      </template>
+    </CustomSettingsRow>
   </CustomSettingsCard>
 </template>

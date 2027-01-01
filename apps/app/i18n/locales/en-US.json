@@ -77,7 +77,9 @@
   },
   "userMenu": {
     "label": "Open your menu",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "account": "Profile, sign-in, language, data",
+    "settings": "AI, day and mail, notifications"
   },
   "preferences": {
     "language": "Language",
@@ -97,7 +99,9 @@
   },
   "signIn": {
     "title": "Sign in",
-    "returnTitle": "Finishing the sign-in"
+    "returnTitle": "Finishing the sign-in",
+    "passkey": "Sign in with a passkey",
+    "divider": "or"
   },
   "dialog": {
     "cancel": "Cancel",
@@ -422,18 +426,57 @@
       "done": "The settings for replies are saved."
     }
   },
-  "settings": {
-    "account": {
-      "dataTitle": "Your data",
-      "dataText": "Download what the account holds as a file: name, picture, address, language, time zone, linked providers, passkeys and the names of your API keys. Mailboxes and mail are not in it.",
-      "download": "Download account data"
+  "account": {
+    "title": "Your account",
+    "text": "Everything that belongs to you.",
+    "edit": "Edit profile",
+    "signIn": "Sign-in",
+    "appearance": "Language and appearance",
+    "data": "Access and data",
+    "added": "Added {date}",
+    "passkeys": {
+      "title": "Passkeys",
+      "name": "Passkey {number}",
+      "count": "None yet | {n} passkey | {n} passkeys"
     },
+    "password": {
+      "on": "Set",
+      "off": "Not set",
+      "isSet": "You can sign in with your email address and a password. A new one signs you out everywhere.",
+      "isMissing": "You have no password yet. Setting one signs you out everywhere."
+    },
+    "secondFactor": {
+      "title": "Second factor",
+      "text": "Code from an app",
+      "isOff": "After setup, each sign-in also asks for a code from an app."
+    },
+    "providers": {
+      "title": "Linked sign-ins",
+      "none": "None yet"
+    },
+    "keys": {
+      "count": "None yet | {n} key | {n} keys"
+    },
+    "export": {
+      "title": "Download data",
+      "summary": "Your account as a file",
+      "text": "Download what the account holds as a file: name, picture, address, language, time zone, linked providers, passkeys and the names of your API keys. Mailboxes and mail are not in it.",
+      "action": "Download account data"
+    },
+    "delete": {
+      "mail": "Confirmed by email",
+      "pending": "Waiting for your confirmation by email"
+    }
+  },
+  "settings": {
     "timeZone": {
-      "title": "Time zone",
-      "text": "Choose the time zone that decides where a day starts and in which your times appear.",
+      "title": "Your day",
+      "text": "Decides when a day starts and how times appear.",
       "field": "Time zone",
-      "save": "Save time zone",
-      "done": "The time zone is saved."
+      "search": "Search for a city",
+      "empty": "No time zone found. Search for a large city nearby, for example Berlin.",
+      "done": "The time zone is saved.",
+      "failed": "The time zone is not saved yet."
     },
     "notifications": {
       "title": "Notifications",
@@ -465,9 +508,9 @@
     },
     "mail": "Day and mail",
     "done": {
-      "title": "Done",
-      "text": "Choose what happens to a mail when you mark it as done."
-    }
+      "title": "Done"
+    },
+    "text": "Changes apply at once."
   },
   "errors": {
     "network": "The API does not answer. Check your connection and try again.",
@@ -741,8 +784,24 @@
     "retry": "Reload model settings",
     "probe": "Only invented data goes to this provider.",
     "disclosure": "If enabled, this provider receives the sender, subject and date. Summaries also include up to 6000 bytes of mail text and allowed folder names. Service sorting can send company domains and display names. Reply proposals include up to 5000 bytes of text and your note. A personal provider may process data abroad under your contract.",
+    "purpose": "Summarizes your mail and drafts replies when you ask.",
+    "choice": "Which model?",
+    "edit": "Change personal model",
+    "failed": "The model settings did not load.",
+    "sharing": {
+      "title": "What the model receives",
+      "more": "What exactly is sent?",
+      "sent": "The model receives",
+      "sentItems": "Sender, subject, date, mail text, names of allowed folders and your note for a reply",
+      "shortened": "Shortened first",
+      "shortenedItems": "Long mail text",
+      "never": "Never sent",
+      "neverItems": "Attachments and the password of your mailbox",
+      "guide": "https://github.com/ostendorf-cloud/inbox-agent/blob/main/docs/02.guides/2.choose-a-model.md#what-the-model-gets",
+      "guideLabel": "Read more in the guide"
+    },
     "labels": {
-      "title": "Language model",
+      "title": "Use AI for your mail",
       "person": "Account",
       "organization": "Organization",
       "viewer": "View settings",
@@ -751,10 +810,10 @@
       "missing": "No shared model is configured.",
       "unavailable": "Your account cannot use this model.",
       "own": "Personal model",
-      "empty": "No personal model saved.",
+      "empty": "With your own key at a provider of your choice.",
       "forbidden": "The operator has disabled personal models.",
       "invalid": "Check the address and key.",
-      "current": "Selected model",
+      "current": "AI in use",
       "none": "No model available",
       "enable": "Enable mail processing",
       "disable": "Disable mail processing",
@@ -772,14 +831,14 @@
       "protocol": "Protocol",
       "openai": "OpenAI compatible",
       "claude": "Claude",
-      "endpoint": "Provider URL",
+      "endpoint": "Sent to",
       "address": "Enter a public HTTPS base URL without the final operation.",
-      "name": "Model name",
+      "name": "Model",
       "key": "API key",
       "preset": "Use example",
       "draft": "Connect a personal model",
       "test": "Test these settings",
-      "selected": "Test selected model",
+      "selected": "Test model",
       "cost": "A test sends invented data and may incur charges.",
       "save": "Save personal model",
       "cancel": "Cancel",
@@ -800,7 +859,8 @@
       "budget": "Too few shared tokens remain for this request.",
       "inconclusive": "The test was inconclusive. Check your settings.",
       "failed": "Check your settings and try again.",
-      "updated": "Model settings updated."
+      "updated": "Model settings updated.",
+      "location": "Location"
     }
   },
   "accounts": {
@@ -892,6 +952,6 @@
     "sentVerification": "Check your inbox. If no email arrives, try again.",
     "verifyAddress": "Verify email address",
     "verifiedAddress": "Your address is verified. Your account is still active.",
-    "backSettings": "Back to settings"
+    "back": "Back to your account"
   }
 }

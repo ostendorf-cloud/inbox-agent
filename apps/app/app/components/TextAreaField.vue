@@ -23,7 +23,7 @@ const describedBy = computed(
 </script>
 
 <template>
-  <UiField :data-invalid="!!error">
+  <UiField class="max-w-2xl" :data-invalid="!!error">
     <UiFieldLabel :for="id">{{ label }}</UiFieldLabel>
     <UiTextarea
       :id="id"

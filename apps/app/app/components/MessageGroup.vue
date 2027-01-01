@@ -46,7 +46,7 @@ const { select } = useDoneSelection()
 
 <template>
   <section :aria-labelledby="id" class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+    <div class="flex flex-wrap items-center gap-3 border-b pb-2">
       <h2 :id="id" class="text-lg font-semibold">
         {{ title }}
         <UiBadge variant="secondary" class="ml-1 align-middle">{{ number(count) }}</UiBadge>

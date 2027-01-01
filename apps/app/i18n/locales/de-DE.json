@@ -77,7 +77,9 @@
   },
   "userMenu": {
     "label": "Dein Menü öffnen",
-    "signOut": "Abmelden"
+    "signOut": "Abmelden",
+    "account": "Profil, Anmeldung, Sprache, Daten",
+    "settings": "KI, Tag und Mail, Benachrichtigungen"
   },
   "preferences": {
     "language": "Sprache",
@@ -97,7 +99,9 @@
   },
   "signIn": {
     "title": "Anmelden",
-    "returnTitle": "Anmeldung abschließen"
+    "returnTitle": "Anmeldung abschließen",
+    "passkey": "Mit Passkey anmelden",
+    "divider": "oder"
   },
   "dialog": {
     "cancel": "Abbrechen",
@@ -422,18 +426,57 @@
       "done": "Die Einstellungen für Antworten sind gespeichert."
     }
   },
-  "settings": {
-    "account": {
-      "dataTitle": "Deine Daten",
-      "dataText": "Lade als Datei herunter, was das Konto enthält: Name, Bild, Adresse, Sprache, Zeitzone, verknüpfte Anbieter, Passkeys und die Namen deiner API-Schlüssel. Postfächer und Mails sind nicht dabei.",
-      "download": "Kontodaten herunterladen"
+  "account": {
+    "title": "Dein Konto",
+    "text": "Alles, was zu dir gehört.",
+    "edit": "Profil bearbeiten",
+    "signIn": "Anmeldung",
+    "appearance": "Sprache und Aussehen",
+    "data": "Zugriff und Daten",
+    "added": "Hinzugefügt am {date}",
+    "passkeys": {
+      "title": "Passkeys",
+      "name": "Passkey {number}",
+      "count": "Noch keine | {n} Passkey | {n} Passkeys"
     },
+    "password": {
+      "on": "Festgelegt",
+      "off": "Nicht festgelegt",
+      "isSet": "Du kannst dich mit E-Mail-Adresse und Passwort anmelden. Ein neues Passwort meldet dich überall ab.",
+      "isMissing": "Du hast noch kein Passwort. Wenn du eins festlegst, wirst du überall abgemeldet."
+    },
+    "secondFactor": {
+      "title": "Zweiter Faktor",
+      "text": "Code aus einer App",
+      "isOff": "Nach dem Einrichten fragt jede Anmeldung auch nach einem Code aus einer App."
+    },
+    "providers": {
+      "title": "Verbundene Anmeldungen",
+      "none": "Noch keine"
+    },
+    "keys": {
+      "count": "Noch keine | {n} Schlüssel | {n} Schlüssel"
+    },
+    "export": {
+      "title": "Daten herunterladen",
+      "summary": "Dein Konto als Datei",
+      "text": "Lade als Datei herunter, was das Konto enthält: Name, Bild, Adresse, Sprache, Zeitzone, verknüpfte Anbieter, Passkeys und die Namen deiner API-Schlüssel. Postfächer und Mails sind nicht dabei.",
+      "action": "Kontodaten herunterladen"
+    },
+    "delete": {
+      "mail": "Mit Bestätigung per E-Mail",
+      "pending": "Wartet auf deine Bestätigung per E-Mail"
+    }
+  },
+  "settings": {
     "timeZone": {
-      "title": "Zeitzone",
-      "text": "Wähle die Zeitzone, die bestimmt, wann ein Tag beginnt, und in der deine Uhrzeiten erscheinen.",
+      "title": "Dein Tag",
+      "text": "Bestimmt, wann ein Tag beginnt und wie Uhrzeiten erscheinen.",
       "field": "Zeitzone",
-      "save": "Zeitzone speichern",
-      "done": "Die Zeitzone ist gespeichert."
+      "search": "Stadt suchen",
+      "empty": "Keine Zeitzone gefunden. Suche den englischen Namen einer großen Stadt, zum Beispiel Vienna.",
+      "done": "Die Zeitzone ist gespeichert.",
+      "failed": "Die Zeitzone ist noch nicht gespeichert."
     },
     "notifications": {
       "title": "Benachrichtigungen",
@@ -465,9 +508,9 @@
     },
     "mail": "Tag und Mail",
     "done": {
-      "title": "Erledigt",
-      "text": "Lege fest, was mit einer Mail passiert, wenn du sie als erledigt markierst."
-    }
+      "title": "Erledigt"
+    },
+    "text": "Änderungen gelten sofort."
   },
   "errors": {
     "network": "Die API antwortet nicht. Prüfe deine Verbindung und versuche es erneut.",
@@ -741,8 +784,24 @@
     "retry": "Modelleinstellungen erneut laden",
     "probe": "Dieser Anbieter erhält nur erfundene Daten.",
     "disclosure": "Wenn du die Verarbeitung einschaltest, erhält dieser Anbieter Absender, Betreff und Datum. Für Zusammenfassungen erhält er zusätzlich bis zu 6000 Bytes des Textes und die erlaubten Ordnernamen, für Antwortvorschläge bis zu 5000 Bytes und deine Notiz. Beim Sortieren nach Dienst kann der Anbieter Domains und Anzeigenamen erhalten. Ein eigener Anbieter kann Daten im Ausland nach deinem Vertrag verarbeiten.",
+    "purpose": "Fasst deine Mails zusammen und entwirft auf Wunsch Antworten.",
+    "choice": "Welches Modell?",
+    "edit": "Eigenes Modell ändern",
+    "failed": "Die Modelleinstellungen wurden nicht geladen.",
+    "sharing": {
+      "title": "Was das Modell bekommt",
+      "more": "Was genau wird gesendet?",
+      "sent": "Bekommt das Modell",
+      "sentItems": "Absender, Betreff, Datum, Mailtext, Namen erlaubter Ordner und deine Notiz für eine Antwort",
+      "shortened": "Wird vorher gekürzt",
+      "shortenedItems": "Langer Mailtext",
+      "never": "Bekommt es nie",
+      "neverItems": "Anhänge und das Passwort deines Postfachs",
+      "guide": "https://github.com/ostendorf-cloud/inbox-agent/blob/main/docs/de/02.guides/2.choose-a-model.md#was-das-modell-bekommt",
+      "guideLabel": "Mehr dazu in der Anleitung"
+    },
     "labels": {
-      "title": "Sprachmodell",
+      "title": "KI für deine Mails nutzen",
       "person": "Konto",
       "organization": "Organisation",
       "viewer": "Einstellungen ansehen",
@@ -751,10 +810,10 @@
       "missing": "Es ist kein gemeinsames Modell eingerichtet.",
       "unavailable": "Dein Konto darf dieses Modell nicht nutzen.",
       "own": "Eigenes Modell",
-      "empty": "Kein eigenes Modell gespeichert.",
+      "empty": "Mit eigenem Schlüssel bei einem Anbieter deiner Wahl.",
       "forbidden": "Der Betreiber erlaubt keine eigenen Modelle.",
       "invalid": "Prüfe die Adresse und den Schlüssel.",
-      "current": "Ausgewähltes Modell",
+      "current": "KI in Nutzung",
       "none": "Kein Modell verfügbar",
       "enable": "E-Mail-Verarbeitung einschalten",
       "disable": "E-Mail-Verarbeitung ausschalten",
@@ -772,14 +831,14 @@
       "protocol": "Protokoll",
       "openai": "OpenAI-kompatibel",
       "claude": "Claude",
-      "endpoint": "Adresse des Anbieters",
+      "endpoint": "Geht an",
       "address": "Gib eine öffentliche HTTPS-Basisadresse ohne den letzten API-Aufruf ein.",
-      "name": "Modellname",
+      "name": "Modell",
       "key": "API-Schlüssel",
       "preset": "Beispiel übernehmen",
       "draft": "Eigenes Modell verbinden",
       "test": "Diese Einstellungen testen",
-      "selected": "Ausgewähltes Modell testen",
+      "selected": "Modell testen",
       "cost": "Ein Test sendet erfundene Daten und kann Kosten verursachen.",
       "save": "Eigenes Modell speichern",
       "cancel": "Abbrechen",
@@ -800,7 +859,8 @@
       "budget": "Für diese Anfrage sind zu wenige gemeinsame Tokens übrig.",
       "inconclusive": "Der Test war nicht eindeutig. Prüfe deine Einstellungen.",
       "failed": "Prüfe deine Einstellungen und versuche es erneut.",
-      "updated": "Modelleinstellungen aktualisiert."
+      "updated": "Modelleinstellungen aktualisiert.",
+      "location": "Standort"
     }
   },
   "accounts": {
@@ -892,6 +952,6 @@
     "sentVerification": "Sieh in dein Postfach. Falls keine E-Mail ankommt, versuche es erneut.",
     "verifyAddress": "E-Mail-Adresse bestätigen",
     "verifiedAddress": "Deine Adresse ist bestätigt. Dein Konto ist weiterhin aktiv.",
-    "backSettings": "Zurück zu den Einstellungen"
+    "back": "Zurück zu deinem Konto"
   }
 }

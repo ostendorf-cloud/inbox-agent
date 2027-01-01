@@ -148,24 +148,21 @@ test.describe('signed in', () => {
     await expect(page.getByText('No mailbox connected yet')).toBeVisible()
   })
 
-  test('the settings change the time zone and the language', async ({ page, request }) => {
-    await page.goto('/en-US/settings')
+  test('the account page changes the language and keeps it', async ({ page, request }) => {
+    await page.goto('/en-US/account')
     await expect(page.getByRole('main')).toContainText('alex@example.com')
     await expectAccessible(page)
-    await page.getByRole('link', { name: 'Day and mail', exact: true }).click()
-    await page.getByRole('combobox', { name: 'Time zone' }).selectOption('America/New_York')
-    await page.getByRole('button', { name: 'Save time zone' }).click()
-    await expect(page.getByText('The time zone is saved.')).toBeVisible()
-    await page.getByRole('link', { name: 'General', exact: true }).click()
     await page.getByRole('main').getByTitle('Language', { exact: true }).click()
     await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-    await expect(page).toHaveURL(/\/de-DE\/settings\?tab=general$/)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen')
+    await expect(page).toHaveURL(/\/de-DE\/account$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dein Konto')
     await expect
       .poll(async () =>
         (await (await request.get(`${apiOrigin}/__mock/calls`)).json()).map((c: { body: unknown }) => c.body),
       )
-      .toEqual([{ time_zone: 'America/New_York' }, { locale: 'de-DE' }])
+      .toEqual([{ locale: 'de-DE' }])
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dein Konto')
   })
 })
 
@@ -218,20 +215,39 @@ for (const locale of ['en-US', 'de-DE']) {
   }
 }
 
-test('the menu changes the theme before settings open', async ({ page, context }) => {
+for (const [locale, t] of [
+  ['en-US', { account: /^Your account/, settings: /^Settings/, out: 'Sign out' }],
+  ['de-DE', { account: /^Dein Konto/, settings: /^Einstellungen/, out: 'Abmelden' }],
+] as const) {
+  test(`the menu leads to the account, the settings and the exit, in ${locale}`, async ({
+    page,
+    context,
+  }) => {
+    await signIn(context)
+    await page.goto(`/${locale}`)
+    const trigger = page.getByRole('button', { name: 'Alex Example' })
+    await trigger.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('menuitem')).toHaveText([t.account, t.settings, t.out])
+    await page.getByRole('menuitem', { name: t.account }).press('Enter')
+    await expect(page).toHaveURL(`/${locale}/account`)
+    await trigger.click()
+    await page.getByRole('menuitem', { name: t.settings }).click()
+    await expect(page).toHaveURL(`/${locale}/settings`)
+  })
+}
+
+test('the account page keeps the color mode', async ({ page, context }) => {
   await signIn(context)
-  await page.goto('/en-US')
-  const trigger = page.getByRole('button', { name: /Open your menu/ })
-  await trigger.focus()
-  await page.keyboard.press('Enter')
-  await page.getByRole('menuitem', { name: 'Color mode' }).focus()
-  await page.keyboard.press('ArrowRight')
-  await page.getByRole('menuitemradio', { name: 'Dark' }).press('Enter')
-  await trigger.click()
-  await page.getByRole('menuitem', { name: 'Settings' }).click()
-  await expect(page.getByTitle('Theme')).toContainText('Dark')
+  await page.goto('/en-US/account')
+  await page.getByRole('main').getByRole('button', { name: 'Dark' }).click()
+  await expect(page.locator('html')).toHaveClass(/dark/)
   await page.reload()
-  await expect(page.getByTitle('Theme')).toContainText('Dark')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await expect(page.getByRole('main').getByRole('button', { name: 'Dark' })).toHaveAttribute(
+    'data-state',
+    'on',
+  )
 })
 
 test('the sign-in logo loads in both color modes', async ({ page }) => {
@@ -259,22 +275,17 @@ test('mobile navigation closes the sidebar and focuses the new heading', async (
   await expect(page.getByRole('heading', { name: 'Clean up', exact: true })).toBeFocused()
 })
 
-test('the phone menu keeps the language after a reload', async ({ page, context, request }) => {
+test('the phone menu opens the account and closes the sidebar', async ({ page, context }) => {
   await signIn(context)
   await page.setViewportSize({ width: 360, height: 800 })
-  await page.goto('/en-US/settings')
+  await page.goto('/en-US/rules')
   await page.getByRole('button', { name: 'Toggle the sidebar' }).first().click()
-  await page.getByRole('button', { name: /Open your menu/ }).click()
-  await page.getByRole('menuitem', { name: 'Language' }).click()
-  await page.getByRole('menuitemradio', { name: 'Deutsch' }).click()
-  await expect(page).toHaveURL('/de-DE/settings')
-  await expect
-    .poll(async () =>
-      (await (await request.get(apiOrigin + '/__mock/calls')).json()).map((c: { body: unknown }) => c.body),
-    )
-    .toEqual([{ locale: 'de-DE' }])
-  await page.reload()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen')
+  const sidebar = page.getByRole('dialog', { name: 'Sidebar' })
+  await sidebar.getByRole('button', { name: 'Alex Example' }).click()
+  await page.getByRole('menuitem', { name: /^Your account/ }).click()
+  await expect(page).toHaveURL('/en-US/account')
+  await expect(sidebar).toBeHidden()
+  await expect(page.getByRole('heading', { level: 1, name: 'Your account' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 })
 
@@ -286,35 +297,42 @@ for (const locale of ['en-US', 'de-DE']) {
     await provider(context)
     await signIn(context)
     await request.post(apiOrigin + '/__mock/smtp')
-    await page.goto('/' + locale + '/settings')
+    await page.goto('/' + locale + '/account?panel=delete')
     const remove = de ? 'Konto löschen' : 'Delete account'
-    await page
+    const panel = page.getByRole('dialog', { name: remove })
+    await panel
       .getByRole('button', { name: de ? 'Link zur Bestätigung senden' : 'Send verification link' })
       .click()
-    await expect(page.getByRole('button', { name: remove })).toHaveCount(0)
+    await expect(panel.getByRole('button', { name: remove })).toHaveCount(0)
     await expectNoSidewaysScroll(page)
     await page.goto((de ? '/account/verify/#' : '/account/verify#') + 'v'.repeat(43))
     await expect(page).toHaveURL(/\/account\/verify\/?$/)
     await page.getByRole('button', { name: /Verify email address|E-Mail-Adresse bestätigen/ }).click()
     await expect(page.getByRole('status').filter({ hasText: /still active|weiterhin aktiv/ })).toBeVisible()
-    await page.goto('/' + locale + '/settings')
-    await page.getByRole('button', { name: remove }).click()
-    const dialog = page.getByRole('dialog')
+    await page.getByRole('link', { name: /Zurück zu deinem Konto|Back to your account/ }).click()
+    await expect(page).toHaveURL(/\/account$/)
+    await page.goto('/' + locale + '/account')
+    await page.getByRole('main').getByRole('button', { name: remove }).click()
+    await panel.getByRole('button', { name: remove }).click()
+    const dialog = page.getByRole('dialog').last()
     await expect(dialog.locator('a[download]')).toBeVisible()
     const send = dialog.getByRole('button', { name: /Send link|Link senden/ })
     await dialog.getByRole('button', { name: 'Example ID' }).click()
     await expect(page).toHaveURL(/\/account\/return$/)
     await send.click()
     const withdraw = page.getByRole('button', { name: /Withdraw request|Anfrage zurückziehen/ })
+    // The page of the provider holds nothing of the account, so the request shows in its panel.
+    await expect(page).toHaveURL('/' + locale + '/account?panel=delete')
     await expect(withdraw).toBeVisible()
-    await page.goto('/' + locale + '/settings')
+    await expectAccessible(page)
     await withdraw.click()
-    await expect(page.getByRole('button', { name: remove })).toBeVisible()
+    await expect(panel.getByRole('button', { name: remove })).toBeVisible()
     const url = (de ? '/account/delete/#' : '/account/delete#') + 'd'.repeat(43)
     await page.goto(url)
     await expect(page.getByText(/no longer works|nicht mehr/)).toBeVisible()
     await request.post(apiOrigin + '/__mock/accounts', { data: { pending: true } })
-    await page.reload()
+    // The address differs only in its fragment, so the link opens like in a new tab.
+    await page.goto('about:blank')
     await page.goto(url)
     await expect(page).toHaveURL(/\/account\/delete\/?$/)
     await expect(page.getByText('alex@example.com')).toBeVisible()

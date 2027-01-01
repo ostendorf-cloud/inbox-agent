@@ -26,7 +26,8 @@ watch(
 </script>
 
 <template>
-  <li class="flex min-w-0 flex-col gap-1.5 py-3">
+  <!-- The state of a mail decides its actions, so the layout check compares no row with another. -->
+  <li data-layout-rows class="flex min-w-0 flex-col gap-1.5 py-3">
     <div class="flex items-baseline justify-between gap-3 text-sm">
       <UiCheckbox
         v-if="selected && message.done && message.in_inbox"

@@ -84,6 +84,12 @@ class CheckJobs(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn("docs-i18n", affected_checks.affected(checks, [path]))
 
+    def test_every_pull_request_runs_the_browser_tests(self) -> None:
+        checks = affected_checks.load_map(ROOT)
+        for path in ("docs/index.md", "internal/auth/provider.go", "charts/new/file", "LICENSE"):
+            with self.subTest(path=path):
+                self.assertIn("web-e2e", affected_checks.affected(checks, [path]))
+
     def test_every_job_has_a_key_in_the_map(self):
         workflow = ROOT / ".github" / "workflows" / "check.yaml"
         jobs = workflow.read_text(encoding="utf-8").partition("\njobs:\n")[2]

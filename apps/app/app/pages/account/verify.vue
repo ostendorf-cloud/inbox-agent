@@ -1,5 +1,6 @@
 <!-- SPDX-License-Identifier: Elastic-2.0 -->
 <script setup lang="ts">
+import { accountPath } from '#ui/account-page'
 import { AccountError } from '#ui/accounts/client'
 import { accountClient, takeMailLink } from '#ui/accounts'
 definePageMeta({ i18n: false, layout: 'blank' })
@@ -48,9 +49,7 @@ async function confirm() {
       </p>
       <UiButton v-if="state === 'ready'" @click="confirm">{{ t('accounts.verifyAddress') }}</UiButton>
       <UiButton v-if="state === 'retry'" @click="confirm">{{ labels.retry }}</UiButton>
-      <NuxtLink class="block underline" :to="localePath('/settings')">{{
-        t('accounts.backSettings')
-      }}</NuxtLink>
+      <NuxtLink class="block underline" :to="localePath(accountPath)">{{ t('accounts.back') }}</NuxtLink>
     </section>
   </CustomPageFrame>
 </template>

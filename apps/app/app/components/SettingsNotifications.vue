@@ -131,14 +131,17 @@ watch(
 </script>
 
 <template>
-  <UiCard v-if="key">
-    <UiCardHeader>
-      <h2 class="leading-none font-semibold">{{ t('settings.notifications.title') }}</h2>
-      <UiCardDescription>{{ t('settings.notifications.text') }}</UiCardDescription>
-    </UiCardHeader>
-    <UiCardContent class="flex flex-col gap-4">
-      <div class="flex flex-col gap-1">
-        <div class="flex min-h-11 items-center gap-3">
+  <div v-if="key" class="space-y-6">
+    <CustomSettingsCard
+      :title="t('settings.notifications.title')"
+      :description="t('settings.notifications.text')"
+    >
+      <CustomSettingsRow>
+        <UiLabel for="push-switch" class="leading-normal">{{ t('settings.notifications.switch') }}</UiLabel>
+        <p v-if="read" id="push-state" role="status" class="text-sm text-muted-foreground">
+          {{ t(stateKeys[state]) }}
+        </p>
+        <template #control>
           <UiSwitch
             id="push-switch"
             :model-value="state === 'on'"
@@ -150,76 +153,67 @@ watch(
               (state !== 'on' && state !== 'off')
             "
             aria-describedby="push-state"
-            class="relative after:absolute after:-inset-3"
             @update:model-value="toggle($event === true)"
           />
-          <UiLabel for="push-switch">{{ t('settings.notifications.switch') }}</UiLabel>
-        </div>
-        <p v-if="read" id="push-state" role="status" class="text-sm text-muted-foreground">
-          {{ t(stateKeys[state]) }}
-        </p>
-        <p v-if="failed" role="alert" class="text-sm text-destructive">
-          {{ t('settings.notifications.failed') }}
-        </p>
-      </div>
+        </template>
+      </CustomSettingsRow>
+      <p v-if="failed" role="alert" class="text-sm text-destructive">
+        {{ t('settings.notifications.failed') }}
+      </p>
+    </CustomSettingsCard>
 
-      <div class="flex flex-col gap-2">
-        <h3 class="text-sm font-medium">{{ t('settings.notifications.list') }}</h3>
-        <div v-if="status === 'loading'" role="status">
-          <span class="sr-only">{{ t('states.loading') }}</span>
-          <UiSkeleton class="h-16" />
-        </div>
-        <UiAlert v-else-if="status === 'error'" variant="destructive" role="alert">
-          <CircleAlert />
-          <UiAlertDescription>
-            <p>{{ t(errorMessageKey(list.error.value)) }}</p>
-            <UiButton variant="outline" size="sm" class="mt-3" @click="list.refetch()">
-              {{ t('states.error.retry') }}
-            </UiButton>
-          </UiAlertDescription>
-        </UiAlert>
-        <p v-else-if="status === 'empty'" class="text-sm text-muted-foreground">
-          {{ t('settings.notifications.empty') }}
-        </p>
-        <ul v-else class="flex flex-col divide-y rounded-lg border">
-          <li
-            v-for="browser in browsers"
-            :key="browser.id"
-            class="flex flex-wrap items-center justify-between gap-2 p-3"
-          >
-            <div class="min-w-0 text-sm">
-              <p class="font-medium break-words">
-                <bdi>{{ browser.label }}</bdi>
-                <UiBadge v-if="browser.fingerprint === own" variant="secondary" class="ms-2">
-                  {{ t('settings.notifications.this') }}
-                </UiBadge>
-              </p>
-              <p class="text-muted-foreground">
-                {{ t('settings.notifications.added', { date: dateTime(browser.created_at) }) }}
-              </p>
-            </div>
-            <UiButton
-              variant="outline"
-              size="sm"
-              class="max-md:h-11"
-              :disabled="busy"
-              :aria-label="t('settings.notifications.remove.named', { label: browser.label })"
-              @click="ask(browser)"
-            >
-              <Trash2 aria-hidden="true" />
-              {{ t('settings.notifications.remove.action') }}
-            </UiButton>
-          </li>
-        </ul>
+    <CustomSettingsCard :title="t('settings.notifications.list')">
+      <div v-if="status === 'loading'" role="status">
+        <span class="sr-only">{{ t('states.loading') }}</span>
+        <UiSkeleton class="h-16" />
       </div>
+      <UiAlert v-else-if="status === 'error'" variant="destructive" role="alert">
+        <CircleAlert />
+        <UiAlertDescription>
+          <p>{{ t(errorMessageKey(list.error.value)) }}</p>
+          <UiButton variant="outline" size="sm" class="mt-3" @click="list.refetch()">
+            {{ t('states.error.retry') }}
+          </UiButton>
+        </UiAlertDescription>
+      </UiAlert>
+      <p v-else-if="status === 'empty'" class="text-sm text-muted-foreground">
+        {{ t('settings.notifications.empty') }}
+      </p>
+      <ul v-else class="divide-y">
+        <li v-for="browser in browsers" :key="browser.id" class="py-3 first:pt-0 last:pb-0">
+          <CustomSettingsRow>
+            <p class="text-sm font-medium">
+              <bdi>{{ browser.label }}</bdi>
+              <UiBadge v-if="browser.fingerprint === own" variant="secondary" class="ms-2">
+                {{ t('settings.notifications.this') }}
+              </UiBadge>
+            </p>
+            <p class="text-sm text-muted-foreground">
+              {{ t('settings.notifications.added', { date: dateTime(browser.created_at) }) }}
+            </p>
+            <template #control>
+              <UiButton
+                variant="outline"
+                class="min-h-11"
+                :disabled="busy"
+                :aria-label="t('settings.notifications.remove.named', { label: browser.label })"
+                @click="ask(browser)"
+              >
+                <Trash2 aria-hidden="true" />
+                {{ t('settings.notifications.remove.action') }}
+              </UiButton>
+            </template>
+          </CustomSettingsRow>
+        </li>
+      </ul>
+    </CustomSettingsCard>
 
-      <ConfirmDialog
-        v-model:open="asking"
-        :title="t('settings.notifications.remove.title', { label: selected?.label ?? '' })"
-        :description="t('settings.notifications.remove.text')"
-        :confirm-label="t('settings.notifications.remove.action')"
-        @confirm="confirmed"
-      />
-    </UiCardContent>
-  </UiCard>
+    <ConfirmDialog
+      v-model:open="asking"
+      :title="t('settings.notifications.remove.title', { label: selected?.label ?? '' })"
+      :description="t('settings.notifications.remove.text')"
+      :confirm-label="t('settings.notifications.remove.action')"
+      @confirm="confirmed"
+    />
+  </div>
 </template>
