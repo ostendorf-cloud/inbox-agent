@@ -822,7 +822,7 @@
       "arrival": "At once, when a mail arrives",
       "arrivalHint": "It goes to the folder without a click and skips the inbox."
     },
-    "replacesFolder": "This replaces {folder}, which Done selects for this mail so far.",
+    "replacesFolder": "This replaces {folder}, the folder remembered for this mail.",
     "replacesRule": "This deletes the rule that moves this mail to {folder} on arrival.",
     "replacesProposal": "This deletes the rule that proposes {folder} for this mail.",
     "otherRule": "Another rule also matches this mail. Done selects {folder} until you change that rule.",
