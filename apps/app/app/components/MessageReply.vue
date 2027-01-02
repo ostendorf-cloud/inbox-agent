@@ -17,6 +17,7 @@ const proposal = shallowRef<ReplyProposal | null>(null)
 const failure = shallowRef<unknown>(null)
 const saved = shallowRef<{ text: string; folder: string } | null>(null)
 const replacing = ref(false)
+const { track } = useActionFocus(proposal)
 
 // Once there is a text it stays, also when the mail leaves the inbox, so that it is not lost.
 const offered = computed(() => !!proposal.value || (!!session.me?.model_configured && props.message.in_inbox))
@@ -37,7 +38,13 @@ const toMailboxes = computed(
     (failure.value.code === 'drafts_unknown' || failure.value.code === 'sender_unknown'),
 )
 
+function proposeFirst(event: Event) {
+  track(event)
+  void propose()
+}
+
 async function propose() {
+  if (proposing.value || saving.value) return
   failure.value = null
   try {
     const answer = await proposeReply.mutateAsync({ id: props.message.id, note: note.value })
@@ -49,6 +56,7 @@ async function propose() {
 }
 
 function proposeAgain() {
+  if (proposing.value || saving.value) return
   if (text.value === proposal.value?.text) void propose()
   else replacing.value = true
 }
@@ -75,7 +83,12 @@ async function save() {
       :maxlength="1000"
     />
     <div v-if="!proposal">
-      <UiButton variant="outline" class="max-md:h-11" :disabled="proposing" @click="propose">
+      <UiButton
+        variant="outline"
+        class="aria-disabled:opacity-50 max-md:h-11"
+        :aria-disabled="proposing"
+        @click="proposeFirst"
+      >
         <Sparkles aria-hidden="true" />
         {{ t('message.reply.propose') }}
       </UiButton>
@@ -121,8 +134,9 @@ async function save() {
         </UiButton>
         <UiButton
           variant="outline"
-          class="max-md:h-11"
-          :disabled="proposing || saving || !message.in_inbox"
+          class="aria-disabled:opacity-50 max-md:h-11"
+          :disabled="!message.in_inbox"
+          :aria-disabled="proposing || saving"
           @click="proposeAgain"
         >
           <Sparkles aria-hidden="true" />

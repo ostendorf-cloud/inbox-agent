@@ -70,6 +70,34 @@ export async function expectNoSidewaysScroll(page: Page) {
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width)
 }
 
+/**
+ * Counts the requests of one kind and holds back their answers until `release`. Ask for it after the
+ * page has read what it needs.
+ */
+export async function hold(page: Page, method: string, url: string) {
+  let count = 0
+  let release = () => {}
+  const gate = new Promise<void>((resolve) => (release = resolve))
+  await page.route(url, async (route) => {
+    if (route.request().method() !== method) return route.fallback()
+    count++
+    await gate
+    await route.fallback()
+  })
+  return { release, count: () => count }
+}
+
+/** Presses the focused button a second time while its request is under way. */
+export async function expectBusy(page: Page, button: Locator, held: { count: () => number }) {
+  await expect.poll(held.count).toBe(1)
+  await expect(button).toHaveAttribute('aria-disabled', 'true')
+  await expect(button).toBeFocused()
+  await page.keyboard.press('Enter')
+  await button.dispatchEvent('click')
+  await expect(button).toBeFocused()
+  expect(held.count()).toBe(1)
+}
+
 /** Every label lies inside its button, and every button fits the window and a finger. */
 export async function expectLabelsFit(buttons: Locator) {
   const faults = await buttons.evaluateAll((all) =>

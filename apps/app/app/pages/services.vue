@@ -39,7 +39,7 @@ const {
 <template>
   <CustomPageFrame kind="full">
     <div class="flex flex-col gap-5">
-      <h1 class="text-2xl font-semibold">{{ t('nav.services') }}</h1>
+      <h1 tabindex="-1" class="text-2xl font-semibold outline-none">{{ t('nav.services') }}</h1>
       <div v-if="boxes.error.value">
         <p role="alert">{{ t('services.mailboxesFailed') }}</p>
         <UiButton variant="outline" size="sm" class="mt-3" @click="boxes.refetch()">

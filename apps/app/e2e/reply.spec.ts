@@ -2,7 +2,16 @@
 
 import type { APIRequestContext, Page } from '@playwright/test'
 import { htmlSubject } from './data.ts'
-import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+import {
+  apiOrigin,
+  expect,
+  expectAccessible,
+  expectBusy,
+  expectNoSidewaysScroll,
+  hold,
+  signIn,
+  test,
+} from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
   await signIn(context)
@@ -89,6 +98,45 @@ test('a new proposal asks before it replaces an edited text', async ({ page }) =
   await expect(text).toHaveValue('Hello,\n\nThursday suits me.')
 })
 
+test('a proposal hands the keyboard to the title, and a new one keeps its button', async ({ page }) => {
+  await open(page, 'en-US', 'Invoice 42')
+  const propose = page.getByRole('button', { name: 'Propose reply' })
+  const first = await hold(page, 'POST', '**/v1/messages/*/reply-proposals')
+  await propose.press('Enter')
+  await expectBusy(page, propose, first)
+  first.release()
+  const text = page.getByLabel('Text of the reply')
+  await expect(text).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Invoice 42' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Show mail' })).toBeFocused()
+
+  const again = page.getByRole('button', { name: 'Propose again' })
+  const second = await hold(page, 'POST', '**/v1/messages/*/reply-proposals')
+  await text.fill('My own words.')
+  await again.press('Enter')
+  const dialog = page.getByRole('alertdialog')
+  await dialog.getByRole('button', { name: 'Replace text' }).press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expectBusy(page, again, second)
+  second.release()
+  await expect(text).toHaveValue('Hello,\n\nThursday suits me.')
+  await expect(again).toBeFocused()
+})
+
+test('a late proposal leaves the focus where the person went', async ({ page }) => {
+  await open(page, 'en-US', 'Invoice 42')
+  const held = await hold(page, 'POST', '**/v1/messages/*/reply-proposals')
+  await page.getByRole('button', { name: 'Propose reply' }).press('Enter')
+  await expect.poll(held.count).toBe(1)
+  await page.keyboard.press('Shift+Tab')
+  const note = page.getByLabel('Note for the model')
+  await expect(note).toBeFocused()
+  held.release()
+  await expect(page.getByLabel('Text of the reply')).toBeVisible()
+  await expect(note).toBeFocused()
+})
+
 test.describe('a failure', () => {
   test.use({ allowStatuses: [401, 409, 502] })
 
@@ -97,7 +145,10 @@ test.describe('a failure', () => {
     await page.route(`${apiOrigin}/v1/messages/*/reply-proposals`, (route) =>
       route.fulfill({ status: 409, headers, json: { title: 'x', status: 409, code: 'model_disabled' } }),
     )
-    await page.getByRole('button', { name: 'Propose reply' }).click()
+    const propose = page.getByRole('button', { name: 'Propose reply' })
+    await propose.press('Enter')
+    await expect(page.getByRole('main').getByRole('link', { name: 'Settings' })).toBeVisible()
+    await expect(propose).toBeFocused()
     await page.getByRole('main').getByRole('link', { name: 'Settings' }).click()
     await expect(page).toHaveURL('/en-US/settings?tab=ai')
     await expect(page.getByRole('main').getByRole('switch', { name: 'AI in use' })).toBeVisible()

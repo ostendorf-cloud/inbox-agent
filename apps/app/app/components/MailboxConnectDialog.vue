@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { securities } from '@inbox-agent/api-client'
 
+const emit = defineEmits<{ closeAutoFocus: [event: Event] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const notify = useNotify()
@@ -41,9 +42,10 @@ async function submit() {
     :title="t('mailboxes.connect.title')"
     :description="t('mailboxes.connect.text')"
     :submit-label="t('mailboxes.connect.action')"
-    :busy="createMailbox.isLoading.value"
+    :sending="createMailbox.isLoading.value"
     :failure="failure"
     @submit="submit"
+    @close-auto-focus="emit('closeAutoFocus', $event)"
   >
     <TextField
       v-model="form.name"

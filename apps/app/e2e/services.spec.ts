@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+import type { BrowserContext, Page } from '@playwright/test'
+import {
+  apiOrigin,
+  expect,
+  expectAccessible,
+  expectBusy,
+  expectNoSidewaysScroll,
+  hold,
+  signIn,
+  test,
+} from './fixtures.ts'
 
 const internalError = {
   status: 500,
@@ -408,4 +418,138 @@ test('the service preview tells loading from an empty search and keeps its place
   await main.getByRole('searchbox').press('Enter')
   await expect(main.getByText('No matching services.')).toBeVisible()
   await expect(loading).toBeHidden()
+})
+
+/** The sorting of the archive, one state after the other. */
+async function sorting(page: Page, context: BrowserContext, first?: string) {
+  await signIn(context)
+  let state = first
+  await page.route('**/v1/mailboxes', async (route) => {
+    const response = await route.fetch()
+    const boxes = await response.json()
+    boxes.items[0].sort_by_service = true
+    await route.fulfill({ response, json: boxes })
+  })
+  await page.route('**/v1/mailboxes/*/services/preview', (route) =>
+    route.fulfill({ json: { supported: true, items: [] } }),
+  )
+  await page.route('**/v1/mailboxes/*/archive-sorts**', (route) =>
+    route.fulfill({
+      json: state
+        ? [
+            {
+              id: 'sort',
+              state,
+              total: 5,
+              moved: 2,
+              can_undo: state === 'stopped',
+              skipped: 0,
+              returned: 0,
+              destinations: [{ folder: 'Archive/GitHub', count: 5, create: true }],
+            },
+          ]
+        : [],
+    }),
+  )
+  await page.route('**/v1/mailboxes/*/archive-sorts{,/**}', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const action = route.request().url().split('/').pop()!
+    state = { confirm: 'running', stop: 'stopped', undo: 'undone' }[action] ?? 'preview'
+    return route.fulfill({ status: 202 })
+  })
+  await page.goto('/en-US/services')
+  const button = (name: string) => page.getByRole('main').getByRole('button', { name, exact: true })
+  return {
+    title: page.getByRole('heading', { level: 1, name: 'Services' }),
+    scan: button('Scan archive'),
+    move: button('Move these messages'),
+    stop: button('Stop'),
+    undo: button('Undo moves'),
+  }
+}
+
+test('sorting the archive keeps the keyboard in place', async ({ page, context }) => {
+  const { title, scan, move, stop, undo } = await sorting(page, context)
+  for (const [button, path, next] of [
+    [scan, '', move],
+    [move, '/*/confirm', stop],
+    [stop, '/*/stop', undo],
+    [undo, '/*/undo', scan],
+  ] as const) {
+    await expect(button).toBeVisible()
+    const action = await hold(page, 'POST', '**/v1/mailboxes/*/archive-sorts' + path)
+    const refresh = await hold(page, 'GET', '**/v1/mailboxes/*/archive-sorts')
+    await button.press('Enter')
+    await expectBusy(page, button, action)
+    action.release()
+    // The button stays until the new state is read.
+    await expect.poll(refresh.count).toBeGreaterThan(0)
+    await expect(button).toBeFocused()
+    refresh.release()
+    await expect(button).toHaveCount(0)
+    await expect(next).toBeVisible()
+    await expect(title).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('combobox', { name: 'Mailbox' })).toBeFocused()
+  }
+})
+
+for (const late of [true, false]) {
+  test(`a confirmed new scan hands the keyboard to the title (late state: ${late})`, async ({
+    page,
+    context,
+  }) => {
+    const { title, scan, move } = await sorting(page, context, 'stopped')
+    await scan.press('Enter')
+    const dialog = page.getByRole('alertdialog', { name: 'Scan the archive again?' })
+    const action = await hold(page, 'POST', '**/v1/mailboxes/*/archive-sorts')
+    const refresh = await hold(page, 'GET', '**/v1/mailboxes/*/archive-sorts')
+    if (!late) {
+      action.release()
+      refresh.release()
+    }
+    await dialog.getByRole('button', { name: 'Scan archive' }).press('Enter')
+    // The button still takes a key while the dialog fades out.
+    await page.keyboard.press('Enter')
+    if (late) {
+      await expect(dialog).toHaveCount(0)
+      await expectBusy(page, scan, action)
+      await expect(dialog).toHaveCount(0)
+      action.release()
+      refresh.release()
+    }
+    await expect(move).toBeVisible()
+    await expect(scan).toHaveCount(0)
+    await expect(dialog).toHaveCount(0)
+    await expect(title).toBeFocused()
+    expect(action.count()).toBe(1)
+  })
+}
+
+test('a late state of the sorting leaves the focus where the person went', async ({ page, context }) => {
+  const { scan, move, stop } = await sorting(page, context, 'preview')
+  await expect(move).toBeVisible()
+  const refresh = await hold(page, 'GET', '**/v1/mailboxes/*/archive-sorts')
+  await move.press('Enter')
+  await expect.poll(refresh.count).toBeGreaterThan(0)
+  await page.keyboard.press('Tab')
+  await expect(stop).toBeFocused()
+  refresh.release()
+  await expect(move).toHaveCount(0)
+  await expect(stop).toBeFocused()
+  await expect(scan).toHaveCount(0)
+})
+
+test('a refused step of the sorting keeps the focus at its button', async ({
+  page,
+  context,
+  allowStatuses,
+}) => {
+  allowStatuses.push(500)
+  const { stop } = await sorting(page, context, 'running')
+  await page.route('**/v1/mailboxes/*/archive-sorts/*/stop', (route) => route.fulfill(internalError))
+  await stop.press('Enter')
+  await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+  await expect(stop).toHaveAttribute('aria-disabled', 'false')
+  await expect(stop).toBeFocused()
 })

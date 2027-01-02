@@ -12,6 +12,13 @@ const canScan = computed(() => props.enabled && !active.value && query.status.va
 watch([() => job.value?.id, canScan, canUndo], () => {
   confirmScan.value = false
 })
+const { track, leaveDialog } = useActionFocus(query.data, query.error, () => props.enabled)
+function act(event: Event, action: 'scan' | 'confirm' | 'stop' | 'undo') {
+  if (busy.value) return
+  track(event)
+  if (action === 'scan' && canUndo.value) confirmScan.value = true
+  else void request(action)
+}
 const states = {
   scan: messageKey('sort.scan'),
   resolving: messageKey('sort.resolving'),
@@ -63,31 +70,44 @@ const states = {
       </ul>
     </details>
     <div class="flex flex-wrap gap-2">
-      <ConfirmDialog
-        v-if="canScan && canUndo"
-        v-model:open="confirmScan"
-        :title="t('sort.rescanTitle')"
-        :description="t('sort.rescanWarning')"
-        :confirm-label="t('sort.start')"
-        @confirm="request('scan')"
+      <UiButton
+        v-if="canScan"
+        class="aria-disabled:opacity-50"
+        :aria-disabled="busy"
+        @click="act($event, 'scan')"
+        >{{ t('sort.start') }}</UiButton
       >
-        <template #trigger>
-          <UiButton :disabled="busy">{{ t('sort.start') }}</UiButton>
-        </template>
-      </ConfirmDialog>
-      <UiButton v-else-if="canScan" :disabled="busy" @click="request('scan')">{{ t('sort.start') }}</UiButton>
       <UiButton
         v-if="enabled && job?.state === 'preview' && job.destinations.length"
-        :disabled="busy"
-        @click="request('confirm')"
+        class="aria-disabled:opacity-50"
+        :aria-disabled="busy"
+        @click="act($event, 'confirm')"
         >{{ t('sort.confirm') }}</UiButton
       >
-      <UiButton v-if="active" variant="outline" :disabled="busy" @click="request('stop')">{{
-        t('sort.stop')
-      }}</UiButton>
-      <UiButton v-if="canUndo" variant="outline" :disabled="busy" @click="request('undo')">{{
-        t('sort.undo')
-      }}</UiButton>
+      <UiButton
+        v-if="active"
+        variant="outline"
+        class="aria-disabled:opacity-50"
+        :aria-disabled="busy"
+        @click="act($event, 'stop')"
+        >{{ t('sort.stop') }}</UiButton
+      >
+      <UiButton
+        v-if="canUndo"
+        variant="outline"
+        class="aria-disabled:opacity-50"
+        :aria-disabled="busy"
+        @click="act($event, 'undo')"
+        >{{ t('sort.undo') }}</UiButton
+      >
     </div>
+    <ConfirmDialog
+      v-model:open="confirmScan"
+      :title="t('sort.rescanTitle')"
+      :description="t('sort.rescanWarning')"
+      :confirm-label="t('sort.start')"
+      @confirm="request('scan')"
+      @close-auto-focus="leaveDialog"
+    />
   </section>
 </template>

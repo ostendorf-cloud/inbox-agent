@@ -18,12 +18,17 @@ const percent = computed(() => {
   const scan = current.value
   return scan?.total_count ? Math.round((scan.read_count / scan.total_count) * 100) : 0
 })
-const unusable = computed(() => props.mailbox.state !== 'active' || startScan.isLoading.value)
+const unusable = computed(() => props.mailbox.state !== 'active')
+const starting = startScan.isLoading
+const stopping = stopScan.isLoading
+const { track } = useActionFocus(query.data, query.error, query.status)
 
 // With large text a long label goes below its icon and wraps, so that no word breaks.
 const wrapping = 'h-auto max-w-full shrink flex-wrap whitespace-normal max-md:min-h-11'
 
-async function start() {
+async function start(event: Event) {
+  if (starting.value) return
+  track(event)
   try {
     await startScan.mutateAsync(props.mailbox.id)
   } catch (error) {
@@ -31,7 +36,9 @@ async function start() {
   }
 }
 
-async function stop() {
+async function stop(event: Event) {
+  if (stopping.value) return
+  track(event)
   try {
     await stopScan.mutateAsync(props.mailbox.id)
   } catch (error) {
@@ -61,7 +68,12 @@ async function stop() {
         <UiEmptyDescription>{{ t('cleanup.scan.empty.text') }}</UiEmptyDescription>
       </UiEmptyHeader>
       <UiEmptyContent>
-        <UiButton :class="[wrapping, 'min-h-9']" :disabled="unusable" @click="start">
+        <UiButton
+          :class="[wrapping, 'min-h-9 aria-disabled:opacity-50']"
+          :disabled="unusable"
+          :aria-disabled="starting"
+          @click="start"
+        >
           <RefreshCw aria-hidden="true" />
           {{ t('cleanup.scan.start') }}
         </UiButton>
@@ -92,7 +104,8 @@ async function stop() {
           v-if="running"
           variant="outline"
           size="sm"
-          :class="[wrapping, 'min-h-8 py-1']"
+          :class="[wrapping, 'min-h-8 py-1 aria-disabled:opacity-50']"
+          :aria-disabled="stopping"
           @click="stop"
         >
           {{ t('cleanup.scan.stop') }}
@@ -101,8 +114,9 @@ async function stop() {
           v-else
           variant="outline"
           size="sm"
-          :class="[wrapping, 'min-h-8 py-1']"
+          :class="[wrapping, 'min-h-8 py-1 aria-disabled:opacity-50']"
           :disabled="unusable"
+          :aria-disabled="starting"
           @click="start"
         >
           <RefreshCw aria-hidden="true" />

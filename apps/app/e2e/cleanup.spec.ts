@@ -7,8 +7,10 @@ import {
   enlargeText,
   expect,
   expectAccessible,
+  expectBusy,
   expectLabelsFit,
   expectNoSidewaysScroll,
+  hold,
   signIn,
   test,
 } from './fixtures.ts'
@@ -217,3 +219,113 @@ for (const locale of ['en-US', 'de-DE']) {
     await expectLabelsFit(page.getByRole('main').getByRole('button'))
   })
 }
+
+/** A scan that runs until it is stopped, or until `finish`. */
+async function longScan(page: Page, before: 'never' | 'finished') {
+  const done = { read_count: 150, total_count: 150, started_at: '2026-12-25T00:00:00Z' }
+  const state: Record<string, unknown> =
+    before === 'never' ? {} : { finished: { ...done, state: 'done', finished_at: '2026-12-25T00:01:00Z' } }
+  await page.route('**/v1/mailboxes/*/scan', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: state })
+    state.current = { ...done, state: 'running', read_count: 30 }
+    return route.fulfill({ status: 202, json: state.current })
+  })
+  await page.route('**/v1/mailboxes/*/scan/stop', (route) => {
+    delete state.current
+    return route.fulfill({ status: 204 })
+  })
+}
+
+for (const before of ['never', 'finished'] as const) {
+  test(`starting and stopping a scan keeps the keyboard in place (scan before: ${before})`, async ({
+    page,
+  }) => {
+    await longScan(page, before)
+    await page.goto('/en-US/cleanup')
+    const title = page.getByRole('heading', { level: 1, name: 'Clean up' })
+    const read = page.getByRole('button', { name: 'Read inbox' })
+    const stop = page.getByRole('button', { name: 'Stop' })
+    await expect(read).toBeVisible()
+
+    const start = await hold(page, 'POST', '**/v1/mailboxes/*/scan')
+    const refresh = await hold(page, 'GET', '**/v1/mailboxes/*/scan')
+    await read.press('Enter')
+    await expectBusy(page, read, start)
+    start.release()
+    // The button stays until the new state is read.
+    await expect.poll(refresh.count).toBeGreaterThan(0)
+    await expect(read).toBeFocused()
+    refresh.release()
+    await expect(stop).toBeVisible()
+    await expect(read).toHaveCount(0)
+    await expect(title).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(stop).toBeFocused()
+
+    const halt = await hold(page, 'POST', '**/v1/mailboxes/*/scan/stop')
+    await page.keyboard.press('Enter')
+    await expectBusy(page, stop, halt)
+    halt.release()
+    await expect(stop).toHaveCount(0)
+    await expect(title).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(read).toBeFocused()
+  })
+}
+
+test('a repeated scan that ends at once keeps its button', async ({ page }) => {
+  await scanned(page)
+  const read = page.getByRole('button', { name: 'Read inbox' })
+  const refresh = page.waitForResponse(
+    (response) => response.request().method() === 'GET' && response.url().endsWith('/scan'),
+  )
+  await read.press('Enter')
+  await refresh
+  await expect(read).toHaveAttribute('aria-disabled', 'false')
+  await expect(read).toBeFocused()
+})
+
+test('a late scan leaves the focus where the person went', async ({ page }) => {
+  await longScan(page, 'finished')
+  await page.goto('/en-US/cleanup')
+  const read = page.getByRole('button', { name: 'Read inbox' })
+  await expect(read).toBeVisible()
+  const refresh = await hold(page, 'GET', '**/v1/mailboxes/*/scan')
+  await read.press('Enter')
+  await expect.poll(refresh.count).toBeGreaterThan(0)
+  await page.keyboard.press('Tab')
+  const older = page.getByRole('button', { name: 'Clean up older mail' })
+  await expect(older).toBeFocused()
+  refresh.release()
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(older).toBeFocused()
+})
+
+test.describe('a scan that does not start', () => {
+  test.use({ allowStatuses: [401, 500] })
+
+  test('keeps the focus at its button', async ({ page }) => {
+    await page.goto('/en-US/cleanup')
+    const read = page.getByRole('button', { name: 'Read inbox' })
+    await expect(read).toBeVisible()
+    await page.route('**/v1/mailboxes/*/scan', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({
+            status: 500,
+            contentType: 'application/problem+json',
+            json: { title: 'Internal error', status: 500, code: 'internal' },
+          })
+        : route.fallback(),
+    )
+    await read.press('Enter')
+    await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+    await expect(read).toHaveAttribute('aria-disabled', 'false')
+    await expect(read).toBeFocused()
+  })
+})
+
+test('a mailbox that is not signed in cannot be read', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/sign-in-failed`)
+  await page.goto('/en-US/cleanup')
+  await expect(page.getByRole('button', { name: 'Read inbox' })).toHaveAttribute('disabled')
+})

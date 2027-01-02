@@ -2,6 +2,8 @@
 <script setup lang="ts">
 import type { Schemas } from '@inbox-agent/api-client'
 const props = defineProps<{ items: Schemas['Finished'][] }>()
+// The page gets the press too: the section can go away with its last mail.
+const emit = defineEmits<{ act: [event: Event] }>()
 const { t } = useI18n()
 const { undoActions, refresh } = useMutations()
 const notify = useNotify()
@@ -11,6 +13,7 @@ const ids = computed(() =>
   props.items.filter((m) => !m.undo_state || m.undo_state === 'failed').map((m) => m.id),
 )
 async function undo(list: string[]) {
+  if (busy.value) return
   busy.value = true
   try {
     const result = await sendBatches(list, undoActions)
@@ -21,6 +24,10 @@ async function undo(list: string[]) {
     busy.value = false
     refresh('messages')
   }
+}
+function undoOne(event: Event, id: string) {
+  emit('act', event)
+  void undo([id])
 }
 </script>
 <template>
@@ -42,11 +49,11 @@ async function undo(list: string[]) {
       <span v-if="item.undo_state === 'requested'">{{ t('undo.state.requested') }}</span>
       <UiButton
         v-else-if="ids.includes(item.id)"
-        class="max-md:h-11"
+        class="aria-disabled:opacity-50 max-md:h-11"
         variant="outline"
-        :disabled="busy"
+        :aria-disabled="busy"
         :aria-label="t('undo.named', { subject: item.subject })"
-        @click="undo([item.id])"
+        @click="undoOne($event, item.id)"
         >{{ t('undo.action') }}</UiButton
       >
     </div>

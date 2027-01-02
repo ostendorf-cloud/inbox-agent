@@ -13,6 +13,7 @@ const { syncMailbox, deleteMailbox } = useMutations()
 const query = useMailboxesQuery()
 const mailboxes = computed(() => query.data.value ?? [])
 const status = useViewState(query, () => mailboxes.value.length)
+const { track, toPage, leaveDialog } = useActionFocus(mailboxes, status)
 
 // The dialog to connect is in the address, so that other pages can lead to it.
 const connecting = computed({
@@ -37,7 +38,14 @@ function select(mailbox: Mailbox, dialog: 'password' | 'folders' | 'replies' | '
   if (dialog === 'remove') removing.value = true
 }
 
+function askToRemove(mailbox: Mailbox, event: Event) {
+  if (deleteMailbox.isLoading.value) return
+  track(event)
+  select(mailbox, 'remove')
+}
+
 async function sync(mailbox: Mailbox) {
+  if (syncMailbox.isLoading.value) return
   try {
     await syncMailbox.mutateAsync(mailbox.id)
     notify.success(t('mailboxes.syncStarted', { name: mailbox.name }))
@@ -69,13 +77,13 @@ async function remove() {
       @retry="query.refetch()"
     >
       <template #filters>
-        <UiButton v-if="status === 'content'" :class="wrapping" @click="connecting = true">
+        <UiButton v-if="status === 'content'" data-page-action :class="wrapping" @click="connecting = true">
           <Plus aria-hidden="true" />
           {{ t('mailboxes.connect.action') }}
         </UiButton>
       </template>
       <template #empty-action>
-        <UiButton :class="wrapping" @click="connecting = true">
+        <UiButton data-page-action :class="wrapping" @click="connecting = true">
           <Plus aria-hidden="true" />
           {{ t('mailboxes.connect.action') }}
         </UiButton>
@@ -86,15 +94,17 @@ async function remove() {
           :key="mailbox.id"
           :mailbox="mailbox"
           :busy="syncMailbox.isLoading.value"
+          :removing="deleteMailbox.isLoading.value"
           @password="select(mailbox, 'password')"
           @folders="select(mailbox, 'folders')"
           @replies="select(mailbox, 'replies')"
-          @remove="select(mailbox, 'remove')"
+          @remove="askToRemove(mailbox, $event)"
           @sync="sync(mailbox)"
         />
       </ul>
       <template #dialogs>
-        <MailboxConnectDialog v-model:open="connecting" />
+        <!-- Its button is the action of the page, also when a link opened it. -->
+        <MailboxConnectDialog v-model:open="connecting" @close-auto-focus="toPage" />
         <MailboxPasswordDialog v-model:open="changingPassword" :mailbox="selected" />
         <MailboxFoldersDialog v-model:open="choosingFolders" :mailbox="selected" />
         <MailboxRepliesDialog v-model:open="settingReplies" :mailbox="selected" />
@@ -104,6 +114,7 @@ async function remove() {
           :description="t('mailboxes.remove.text')"
           :confirm-label="t('mailboxes.remove.action')"
           @confirm="remove"
+          @close-auto-focus="leaveDialog"
         />
       </template>
     </ViewFrame>

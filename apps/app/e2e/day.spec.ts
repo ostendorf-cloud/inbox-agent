@@ -7,7 +7,9 @@ import {
   enlargeText,
   expect,
   expectAccessible,
+  expectBusy,
   expectNoSidewaysScroll,
+  hold,
   signIn,
   test,
 } from './fixtures.ts'
@@ -819,4 +821,87 @@ test('the next page of a group keeps the keyboard at its button', async ({ page 
   await more.press('Enter')
   await expect(newsletters.getByRole('heading', { level: 3 })).toHaveCount(100)
   await expect(more).toBeFocused()
+})
+
+/** A day with mails that are done. An undo first shows as requested, then the mail leaves the list. */
+async function finishedDay(page: Page, count: number, after: 'requested' | 'gone') {
+  let finished = Array.from({ length: count }, (_, index) => ({
+    id: `01945c6e-7b3a-7c1e-9d2f-00000009000${index}`,
+    subject: `Receipt ${index}`,
+    folder: 'Archive',
+    undo_state: undefined as string | undefined,
+  }))
+  await page.route('**/v1/days/*', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), finished } })
+  })
+  await page.route('**/v1/actions/undo', (route) => {
+    const { ids } = route.request().postDataJSON() as { ids: string[] }
+    finished =
+      after === 'gone'
+        ? finished.filter((item) => !ids.includes(item.id))
+        : finished.map((item) => (ids.includes(item.id) ? { ...item, undo_state: 'requested' } : item))
+    return route.fulfill({ json: { items: ids.map((id) => ({ id, result: 'undo_requested' })) } })
+  })
+  await page.goto('/en-US')
+}
+
+for (const [count, after] of [
+  [2, 'requested'],
+  [2, 'gone'],
+  [1, 'gone'],
+] as const) {
+  test(`one Undo of ${count} hands the keyboard to the title (${after})`, async ({ page }) => {
+    await finishedDay(page, count, after)
+    const undo = page.getByRole('button', { name: 'Undo for Receipt 0' })
+    await expect(undo).toBeVisible()
+    const held = await hold(page, 'POST', '**/v1/actions/undo')
+    const day = await hold(page, 'GET', '**/v1/days/*')
+    await undo.press('Enter')
+    await expectBusy(page, undo, held)
+    held.release()
+    await expect.poll(day.count).toBeGreaterThan(0)
+    await expect(undo).toBeFocused()
+    day.release()
+    await expect(undo).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Done', exact: true })).toHaveCount(count - 1)
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Day before' })).toBeFocused()
+  })
+}
+
+test('a late day leaves the focus where the person went', async ({ page }) => {
+  await finishedDay(page, 2, 'gone')
+  const undo = page.getByRole('button', { name: 'Undo for Receipt 0' })
+  await expect(undo).toBeVisible()
+  const day = await hold(page, 'GET', '**/v1/days/*')
+  await undo.press('Enter')
+  await expect.poll(day.count).toBeGreaterThan(0)
+  await page.keyboard.press('Tab')
+  const next = page.getByRole('button', { name: 'Undo for Receipt 1' })
+  await expect(next).toBeFocused()
+  day.release()
+  await expect(undo).toHaveCount(0)
+  await expect(next).toBeFocused()
+})
+
+test.describe('an Undo that fails', () => {
+  test.use({ allowStatuses: [401, 500] })
+
+  test('keeps the focus at its button', async ({ page }) => {
+    await finishedDay(page, 1, 'gone')
+    await page.route('**/v1/actions/undo', (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/problem+json',
+        json: { title: 'Internal error', status: 500, code: 'internal' },
+      }),
+    )
+    const undo = page.getByRole('button', { name: 'Undo for Receipt 0' })
+    await undo.press('Enter')
+    await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+    await expect(undo).toHaveAttribute('aria-disabled', 'false')
+    await expect(undo).toBeFocused()
+  })
 })

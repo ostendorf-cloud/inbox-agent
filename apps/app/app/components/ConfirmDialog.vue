@@ -6,12 +6,14 @@ withDefaults(
   defineProps<{ title: string; description: string; confirmLabel: string; destructive?: boolean }>(),
   { destructive: true },
 )
-const emit = defineEmits<{ confirm: [] }>()
+const emit = defineEmits<{ confirm: []; closeAutoFocus: [event: Event] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 
 // The parent hears the choice before the dialog closes, so that it still knows what it is about.
 function confirm() {
+  // While the dialog fades out, a second press still reaches the button.
+  if (!open.value) return
   emit('confirm')
   open.value = false
 }
@@ -20,6 +22,7 @@ function confirm() {
 // the page, and the button is about to be gone.
 function leaveFocus(event: Event) {
   if (document.activeElement?.closest('main')) event.preventDefault()
+  else emit('closeAutoFocus', event)
 }
 </script>
 

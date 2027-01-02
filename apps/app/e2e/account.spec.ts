@@ -5,8 +5,10 @@ import {
   enlargeText,
   expect,
   expectAccessible,
+  expectBusy,
   expectLabelsFit,
   expectNoSidewaysScroll,
+  hold,
   provider,
   signIn,
   test,
@@ -119,9 +121,11 @@ test.describe('signed in', () => {
       await dialog.getByRole('textbox', { name: 'IMAP server' }).fill('imap.example.com')
       await dialog.getByRole('textbox', { name: 'User name' }).fill('alex')
       await dialog.getByLabel('Password', { exact: true }).fill('wrong')
-      await dialog.getByRole('button', { name: 'Connect mailbox' }).click()
+      const connect = dialog.getByRole('button', { name: 'Connect mailbox' })
+      await connect.press('Enter')
       await expect(dialog.getByRole('alert')).toContainText('The mail server refused the sign-in.')
       await expect(dialog.getByRole('textbox', { name: 'IMAP server' })).toHaveValue('imap.example.com')
+      await expect(connect).toBeFocused()
     })
   })
 
@@ -148,6 +152,177 @@ test.describe('signed in', () => {
     await page.getByRole('button', { name: 'Remove mailbox Private' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Remove mailbox' }).click()
     await expect(page.getByText('No mailbox connected yet')).toBeVisible()
+  })
+
+  for (const connected of [true, false]) {
+    test(`leaving the connect dialog leads to its button (mailbox: ${connected})`, async ({
+      page,
+      request,
+    }) => {
+      if (!connected) await request.post(`${apiOrigin}/__mock/empty`)
+      await page.goto('/en-US/mailboxes?connect=1')
+      const connect = page.getByRole('main').getByRole('button', { name: 'Connect mailbox' })
+      const dialog = page.getByRole('dialog', { name: 'Connect a mailbox' })
+      await expect(dialog).toBeVisible()
+      await expect(page.getByText(connected ? 'mail.example.com' : 'No mailbox connected yet')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(page).toHaveURL('/en-US/mailboxes')
+      await expect(connect).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(dialog).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(connect).toBeFocused()
+      if (!connected) return
+      await page.keyboard.press('Tab')
+      await expect(page.getByRole('button', { name: 'Sync now Private' })).toBeFocused()
+    })
+  }
+
+  test('leaving the connect dialog before the mailboxes are read leads to the title', async ({ page }) => {
+    const list = await hold(page, 'GET', '**/v1/mailboxes')
+    await page.goto('/en-US/mailboxes?connect=1')
+    const dialog = page.getByRole('dialog', { name: 'Connect a mailbox' })
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    const title = page.getByRole('heading', { level: 1, name: 'Mailboxes' })
+    await expect(title).toBeFocused()
+    list.release()
+    await expect(page.getByRole('heading', { level: 2, name: 'Private' })).toBeVisible()
+    await expect(title).toBeFocused()
+  })
+
+  for (const late of [true, false]) {
+    test(`the first mailbox hands the focus to the new connect button (late list: ${late})`, async ({
+      page,
+      request,
+    }) => {
+      await request.post(`${apiOrigin}/__mock/empty`)
+      await page.goto('/en-US/mailboxes')
+      const connect = page.getByRole('main').getByRole('button', { name: 'Connect mailbox' })
+      await connect.press('Enter')
+      const dialog = page.getByRole('dialog', { name: 'Connect a mailbox' })
+      await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Work')
+      await dialog.getByRole('textbox', { name: 'IMAP server' }).fill('imap.example.com')
+      await dialog.getByRole('textbox', { name: 'User name' }).fill('alex')
+      await dialog.getByLabel('Password', { exact: true }).fill('secret')
+      const creation = await hold(page, 'POST', '**/v1/mailboxes')
+      const list = await hold(page, 'GET', '**/v1/mailboxes')
+      if (!late) list.release()
+      const submit = dialog.getByRole('button', { name: 'Connect mailbox' })
+      await submit.press('Enter')
+      await expectBusy(page, submit, creation)
+      creation.release()
+      await expect(dialog).toHaveCount(0)
+      if (late) {
+        await expect(page.getByText('No mailbox connected yet')).toBeVisible()
+        await expect(connect).toBeFocused()
+        list.release()
+      }
+      await expect(page.getByRole('heading', { level: 2, name: 'Work' })).toBeVisible()
+      await expect(connect).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(page.getByRole('button', { name: 'Sync now Work' })).toBeFocused()
+      expect(creation.count()).toBe(1)
+    })
+  }
+
+  for (const last of [true, false]) {
+    for (const late of [true, false]) {
+      test(`a removed mailbox hands the focus to the connect button (last: ${last}, late list: ${late})`, async ({
+        page,
+        request,
+      }) => {
+        if (!last) await request.post(`${apiOrigin}/__mock/second-mailbox`)
+        // The button of the page is out of view while the card is used.
+        await page.setViewportSize({ width: 1280, height: 300 })
+        await page.goto('/en-US/mailboxes')
+        const remove = page.getByRole('button', { name: 'Remove mailbox Private' })
+        await remove.press('Enter')
+        const dialog = page.getByRole('alertdialog')
+        const removal = await hold(page, 'DELETE', '**/v1/mailboxes/*')
+        const list = await hold(page, 'GET', '**/v1/mailboxes')
+        if (!late) {
+          list.release()
+          removal.release()
+        }
+        const confirm = dialog.getByRole('button', { name: 'Remove mailbox' })
+        await confirm.press('Enter')
+        // The button still takes a key while the dialog fades out.
+        await page.keyboard.press('Enter')
+        if (late) {
+          await expect(dialog).toHaveCount(0)
+          await expectBusy(page, remove, removal)
+          await expect(dialog).toHaveCount(0)
+          removal.release()
+          await expect(remove).toHaveAttribute('aria-disabled', 'false')
+          await expect(remove).toBeFocused()
+          list.release()
+        }
+        await expect(remove).toHaveCount(0)
+        await expect(dialog).toHaveCount(0)
+        const connect = page.getByRole('main').getByRole('button', { name: 'Connect mailbox' })
+        await expect(connect).toBeFocused()
+        await expect(connect).toBeInViewport()
+        expect(removal.count()).toBe(1)
+        if (last) return expect(page.getByText('No mailbox connected yet')).toBeVisible()
+        await page.keyboard.press('Tab')
+        await expect(page.getByRole('button', { name: 'Sync now Work' })).toBeFocused()
+      })
+    }
+  }
+
+  test('a late list leaves the focus where the person went', async ({ page, request }) => {
+    await request.post(`${apiOrigin}/__mock/second-mailbox`)
+    await page.goto('/en-US/mailboxes')
+    await page.getByRole('button', { name: 'Remove mailbox Private' }).press('Enter')
+    const dialog = page.getByRole('alertdialog')
+    const list = await hold(page, 'GET', '**/v1/mailboxes')
+    await dialog.getByRole('button', { name: 'Remove mailbox' }).press('Enter')
+    await expect.poll(list.count).toBeGreaterThan(0)
+    await expect(dialog).toHaveCount(0)
+    await page.keyboard.press('Tab')
+    const sync = page.getByRole('button', { name: 'Sync now Work' })
+    await expect(sync).toBeFocused()
+    list.release()
+    await expect(page.getByRole('heading', { level: 2, name: 'Private' })).toHaveCount(0)
+    await expect(sync).toBeFocused()
+  })
+
+  test.describe('a failed removal', () => {
+    test.use({ allowStatuses: [401, 500] })
+
+    test('keeps the focus at its button', async ({ page }) => {
+      await page.goto('/en-US/mailboxes')
+      await page.route('**/v1/mailboxes/*', (route) =>
+        route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          json: { title: 'Internal error', status: 500, code: 'internal' },
+        }),
+      )
+      const remove = page.getByRole('button', { name: 'Remove mailbox Private' })
+      await remove.press('Enter')
+      const dialog = page.getByRole('alertdialog')
+      await dialog.getByRole('button', { name: 'Remove mailbox' }).press('Enter')
+      await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+      await expect(dialog).toHaveCount(0)
+      await expect(remove).toBeFocused()
+      await expect(remove).toHaveAttribute('aria-disabled', 'false')
+    })
+  })
+
+  test('looking for mail keeps the focus and asks once', async ({ page }) => {
+    await page.goto('/en-US/mailboxes')
+    const sync = page.getByRole('button', { name: 'Sync now Private' })
+    const held = await hold(page, 'POST', '**/v1/mailboxes/*/sync')
+    await sync.press('Enter')
+    await expectBusy(page, sync, held)
+    held.release()
+    await expect(page.getByText('Looking for new mail in Private.')).toBeVisible()
+    await expect(sync).toBeFocused()
   })
 
   for (const locale of ['en-US', 'de-DE']) {

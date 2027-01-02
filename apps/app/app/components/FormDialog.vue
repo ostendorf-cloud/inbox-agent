@@ -10,11 +10,13 @@ const props = withDefaults(
     description: string
     submitLabel: string
     busy?: boolean
+    /** The request of this form is under way. Unlike with `busy`, the button keeps the focus. */
+    sending?: boolean
     failure?: unknown
   }>(),
-  { busy: false, failure: undefined },
+  { busy: false, sending: false, failure: undefined },
 )
-const emit = defineEmits<{ submit: [] }>()
+const emit = defineEmits<{ submit: []; closeAutoFocus: [event: Event] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const formId = useId()
@@ -22,6 +24,7 @@ const formId = useId()
 const failureText = computed(() => (props.failure ? t(errorMessageKey(props.failure)) : ''))
 
 function submit() {
+  if (props.sending) return
   emit('submit')
   // A field that the parent marks as wrong gets the focus.
   void nextTick(() => document.querySelector<HTMLElement>(`[id="${formId}"] [aria-invalid="true"]`)?.focus())
@@ -30,7 +33,11 @@ function submit() {
 
 <template>
   <UiDialog v-model:open="open">
-    <CustomDialogContent :close-label="t('dialog.close')" class="max-h-dvh overflow-y-auto sm:max-w-lg">
+    <CustomDialogContent
+      :close-label="t('dialog.close')"
+      class="max-h-dvh overflow-y-auto sm:max-w-lg"
+      @close-auto-focus="emit('closeAutoFocus', $event)"
+    >
       <UiDialogHeader class="min-w-0">
         <UiDialogTitle class="wrap-anywhere">{{ title }}</UiDialogTitle>
         <UiDialogDescription>{{ description }}</UiDialogDescription>
@@ -43,7 +50,15 @@ function submit() {
         <slot />
       </form>
       <CustomDialogFooter :close-label="t('dialog.cancel')">
-        <UiButton type="submit" :form="formId" :disabled="busy">{{ submitLabel }}</UiButton>
+        <UiButton
+          type="submit"
+          :form="formId"
+          class="aria-disabled:opacity-50"
+          :disabled="busy"
+          :aria-disabled="sending"
+        >
+          {{ submitLabel }}
+        </UiButton>
       </CustomDialogFooter>
     </CustomDialogContent>
   </UiDialog>
