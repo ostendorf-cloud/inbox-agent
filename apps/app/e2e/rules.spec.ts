@@ -26,6 +26,11 @@ async function add(page: Page, item: string | RegExp) {
   await page.getByRole('button', { name: 'New rule' }).click()
   await page.getByRole('menuitem', { name: item }).click()
 }
+const internalError = {
+  status: 500,
+  contentType: 'application/problem+json',
+  json: { title: 'Internal error', status: 500, code: 'internal' },
+}
 const own = 'Create your own rule'
 const arrivals = (page: Page) =>
   page.getByRole('list', { name: 'At once, when a mail arrives' }).getByRole('listitem')
@@ -673,13 +678,7 @@ test('a failed next page keeps the remembered folders and is asked again', async
   await request.post(`${apiOrigin}/__mock/many-folders`)
   let refuse = true
   await page.route('**/v1/done-folders?*cursor=*', (route) =>
-    refuse
-      ? route.fulfill({
-          status: 500,
-          contentType: 'application/problem+json',
-          json: { title: 'Internal error', status: 500, code: 'internal' },
-        })
-      : route.fallback(),
+    refuse ? route.fulfill(internalError) : route.fallback(),
   )
   await page.goto('/en-US/rules')
   await expect(remembered(page)).toHaveCount(50)
@@ -692,6 +691,98 @@ test('a failed next page keeps the remembered folders and is asked again', async
   await expect(remembered(page)).toHaveCount(60)
   await expect(page.getByRole('alert')).toBeHidden()
   expect(new Set(await remembered(page).getByRole('button').allInnerTexts()).size).toBe(60)
+})
+
+for (const { state, shown, all } of [
+  { state: 'legacy', shown: 1, all: 1 },
+  { state: 'many-folders', shown: 50, all: 60 },
+]) {
+  test(`a failed refresh of ${all} remembered folders offers to read them again`, async ({
+    page,
+    request,
+    allowStatuses,
+  }) => {
+    allowStatuses.push(500)
+    await request.post(`${apiOrigin}/__mock/${state}`)
+    await page.goto('/en-US/rules')
+    await expect(remembered(page)).toHaveCount(shown)
+    let refuse = true
+    await page.route('**/v1/done-folders?*', (route) =>
+      refuse && !route.request().url().includes('cursor=') ? route.fulfill(internalError) : route.fallback(),
+    )
+    const first = remembered(page).first().getByRole('switch')
+    await first.click()
+    const alert = page.getByRole('alert')
+    const retry = alert.getByRole('button', { name: 'Try again' })
+    await expect(retry).toBeVisible()
+    await expect(alert).toHaveCount(1)
+    await expect(remembered(page)).toHaveCount(shown)
+    await expectAccessible(page)
+    const more = page.getByRole('button', { name: 'Load more' })
+    if (all > shown) {
+      // A next page that answers must not hide that the folders above it are out of date.
+      await more.press('Enter')
+      await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+      await expect(retry).toBeVisible()
+      await expect(remembered(page)).toHaveCount(shown)
+    }
+    refuse = false
+    await retry.press('Enter')
+    await expect(first).not.toBeChecked()
+    await expect(alert).toHaveCount(0)
+    await expect(remembered(page)).toHaveCount(shown)
+    await expect(page.getByRole('button', { name: 'New rule' })).toBeFocused()
+    if (all > shown) {
+      await more.press('Enter')
+      await expect(remembered(page)).toHaveCount(all)
+    }
+  })
+}
+
+test('an empty list that could not be read again is no empty page', async ({
+  page,
+  request,
+  allowStatuses,
+}) => {
+  allowStatuses.push(500)
+  await request.post(`${apiOrigin}/__mock/legacy`)
+  await page.goto('/en-US/rules')
+  let refuse = true
+  await page.route('**/v1/done-folders?*', (route) =>
+    route.fulfill(refuse ? { json: { items: [] } } : internalError),
+  )
+  await page.reload()
+  await expect(page.getByText('No rules yet')).toBeVisible()
+  refuse = false
+  await add(page, own)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Sender').fill('jamie@example.com')
+  await page.route('**/v1/rules', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 201, json: {} }) : route.fallback(),
+  )
+  await dialog.getByRole('button', { name: 'Save rule' }).click()
+  await expect(page.getByRole('alert').getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(page.getByText('No rules yet')).toBeHidden()
+})
+
+test('the next page reads a list that is out of date again first', async ({
+  page,
+  request,
+  allowStatuses,
+}) => {
+  allowStatuses.push(500)
+  await request.post(`${apiOrigin}/__mock/many-folders`)
+  await page.goto('/en-US/rules')
+  await expect(remembered(page)).toHaveCount(50)
+  await page.route('**/v1/done-folders?*', (route) => route.fulfill(internalError))
+  const first = remembered(page).first().getByRole('switch')
+  await first.click()
+  await expect(page.getByRole('alert').getByRole('button', { name: 'Try again' })).toBeVisible()
+  await page.unroute('**/v1/done-folders?*')
+  await page.getByRole('button', { name: 'Load more' }).press('Enter')
+  await expect(remembered(page)).toHaveCount(60)
+  await expect(first).not.toBeChecked()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('a rule is moved step by step with the keyboard', async ({ page, request }) => {

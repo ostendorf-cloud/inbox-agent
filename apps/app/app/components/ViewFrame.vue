@@ -45,7 +45,7 @@ const errorText = computed(() => t(errorMessageKey(props.error)))
       <UiAlertTitle>{{ t('states.error.title') }}</UiAlertTitle>
       <UiAlertDescription>
         <p>{{ errorText }}</p>
-        <UiButton variant="outline" size="sm" class="mt-3" @click="emit('retry')">
+        <UiButton variant="outline" size="sm" class="mt-3 text-foreground" @click="emit('retry')">
           <RefreshCw />
           {{ t('states.error.retry') }}
         </UiButton>
@@ -67,7 +67,7 @@ const errorText = computed(() => t(errorMessageKey(props.error)))
         <CircleAlert />
         <UiAlertDescription>
           <p>{{ errorText }}</p>
-          <UiButton variant="outline" size="sm" class="mt-3" @click="emit('retry')">
+          <UiButton variant="outline" size="sm" class="mt-3 text-foreground" @click="emit('retry')">
             {{ t('states.error.retry') }}
           </UiButton>
         </UiAlertDescription>

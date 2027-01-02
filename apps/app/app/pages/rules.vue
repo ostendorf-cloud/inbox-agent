@@ -26,22 +26,37 @@ const mailboxes = computed(() => mailboxesQuery.data.value ?? [])
 // "No rules yet" is only true when every list is read.
 const status = computed<ViewStatus>(() => {
   const read = [rulesQuery, foldersQuery]
+  const filled = rules.value.length + folders.value.length > 0
   // A failed refresh or next page keeps what is there.
-  if (read.some((query) => query.status.value === 'error' && !query.data.value)) return 'error'
+  if (read.some((query) => query.status.value === 'error' && !(filled && query.data.value))) return 'error'
   if (read.some((query) => query.status.value === 'pending')) return 'loading'
-  if (rules.value.length + folders.value.length > 0) return 'content'
+  if (filled) return 'content'
   return pickViewStatus(suggestionsQuery.status.value, 0)
 })
-// Folders that are there show their error below the list, where the next page is asked for.
-const foldersError = computed(() => (folders.value.length > 0 ? foldersQuery.error.value : undefined))
+// A failed next page leaves the list right and shows its error there. After a failed refresh the list
+// can be out of date, so its error stands above with the others until the list is read again.
+const nextPageError = shallowRef<unknown>()
+const nextPageFailed = computed(
+  () => !!foldersQuery.error.value && foldersQuery.error.value === nextPageError.value,
+)
+const refreshFailed = computed(() => !!foldersQuery.error.value && !nextPageFailed.value)
 const error = computed(() =>
   queries
-    .filter((query) => query !== foldersQuery || !foldersError.value)
+    .filter((query) => query !== foldersQuery || refreshFailed.value)
     .map((query) => query.error.value)
     .find(Boolean),
 )
-function loadMore() {
-  if (!foldersQuery.isLoading.value) void foldersQuery.loadNextPage()
+async function loadMore() {
+  if (foldersQuery.isLoading.value) return
+  if (refreshFailed.value) {
+    await foldersQuery.refetch()
+    if (refreshFailed.value) return notify.failure(foldersQuery.error.value)
+  }
+  try {
+    await foldersQuery.loadNextPage({ throwOnError: true })
+  } catch (failure) {
+    nextPageError.value = failure
+  }
 }
 
 function retry() {
@@ -230,9 +245,9 @@ async function enable(entry: DoneFolder, enabled: boolean) {
         <p v-else class="rounded-lg border bg-card p-4.5 text-sm text-muted-foreground">
           {{ t('rules.groups.noFinish') }}
         </p>
-        <UiAlert v-if="foldersError" variant="destructive" role="alert">
+        <UiAlert v-if="nextPageFailed" variant="destructive" role="alert">
           <CircleAlert />
-          <UiAlertDescription>{{ t(errorMessageKey(foldersError)) }}</UiAlertDescription>
+          <UiAlertDescription>{{ t(errorMessageKey(nextPageError)) }}</UiAlertDescription>
         </UiAlert>
         <div v-if="foldersQuery.hasNextPage.value">
           <!-- A disabled button loses the focus. -->
