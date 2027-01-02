@@ -8,6 +8,8 @@ const emit = defineEmits<{ password: []; folders: []; replies: []; sync: []; rem
 const { t } = useI18n()
 const { dateTime } = useFormat()
 const failed = computed(() => props.mailbox.state === 'sign_in_failed')
+// With large text a long label goes below its icon and wraps, so that no word breaks.
+const wrapping = 'h-auto min-h-8 max-w-full shrink flex-wrap py-1 whitespace-normal max-md:min-h-11'
 </script>
 
 <template>
@@ -66,7 +68,7 @@ const failed = computed(() => props.mailbox.state === 'sign_in_failed')
           <UiButton
             variant="outline"
             size="sm"
-            class="max-md:h-11"
+            :class="wrapping"
             :disabled="busy || failed"
             @click="emit('sync')"
           >
@@ -74,12 +76,12 @@ const failed = computed(() => props.mailbox.state === 'sign_in_failed')
             {{ t('mailboxes.sync') }}
             <span class="sr-only">{{ mailbox.name }}</span>
           </UiButton>
-          <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('folders')">
+          <UiButton variant="outline" size="sm" :class="wrapping" @click="emit('folders')">
             <Folder aria-hidden="true" />
             {{ t('mailboxes.folders.action') }}
             <span class="sr-only">{{ mailbox.name }}</span>
           </UiButton>
-          <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('replies')">
+          <UiButton variant="outline" size="sm" :class="wrapping" @click="emit('replies')">
             <Reply aria-hidden="true" />
             {{ t('mailboxes.replies.action') }}
             <span class="sr-only">{{ mailbox.name }}</span>
@@ -87,14 +89,14 @@ const failed = computed(() => props.mailbox.state === 'sign_in_failed')
           <UiButton
             :variant="failed ? 'default' : 'outline'"
             size="sm"
-            class="max-md:h-11"
+            :class="wrapping"
             @click="emit('password')"
           >
             <KeyRound aria-hidden="true" />
             {{ t('mailboxes.password.action') }}
             <span class="sr-only">{{ mailbox.name }}</span>
           </UiButton>
-          <UiButton variant="outline" size="sm" class="max-md:h-11" @click="emit('remove')">
+          <UiButton variant="outline" size="sm" :class="wrapping" @click="emit('remove')">
             <Trash2 aria-hidden="true" />
             {{ t('mailboxes.remove.action') }}
             <span class="sr-only">{{ mailbox.name }}</span>

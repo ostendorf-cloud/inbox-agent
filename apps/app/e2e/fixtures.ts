@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test as base, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test as base, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 // The API answers on the address of the app.
 export const apiOrigin = process.env.E2E_APP_ORIGIN!
@@ -68,4 +68,28 @@ export async function enlargeText(page: Page) {
 export async function expectNoSidewaysScroll(page: Page) {
   const width = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(width).toBeLessThanOrEqual(page.viewportSize()!.width)
+}
+
+/** Every label lies inside its button, and every button fits the window and a finger. */
+export async function expectLabelsFit(buttons: Locator) {
+  const faults = await buttons.evaluateAll((all) =>
+    all
+      .filter((button) => {
+        const box = button.getBoundingClientRect()
+        const words = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+        while (words.nextNode()) {
+          // Text for a screen reader stands in a box of one pixel.
+          if (words.currentNode.parentElement!.clientWidth === 1) continue
+          const range = document.createRange()
+          range.selectNodeContents(words.currentNode)
+          for (const line of range.getClientRects()) {
+            if (line.left < box.left || line.right > box.right) return true
+            if (line.top < box.top || line.bottom > box.bottom) return true
+          }
+        }
+        return box.height < 44 || box.left < 0 || box.right > innerWidth
+      })
+      .map((button) => button.textContent),
+  )
+  expect(faults).toEqual([])
 }

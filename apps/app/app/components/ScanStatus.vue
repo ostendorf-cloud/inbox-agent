@@ -20,6 +20,9 @@ const percent = computed(() => {
 })
 const unusable = computed(() => props.mailbox.state !== 'active' || startScan.isLoading.value)
 
+// With large text a long label goes below its icon and wraps, so that no word breaks.
+const wrapping = 'h-auto max-w-full shrink flex-wrap whitespace-normal max-md:min-h-11'
+
 async function start() {
   try {
     await startScan.mutateAsync(props.mailbox.id)
@@ -58,7 +61,7 @@ async function stop() {
         <UiEmptyDescription>{{ t('cleanup.scan.empty.text') }}</UiEmptyDescription>
       </UiEmptyHeader>
       <UiEmptyContent>
-        <UiButton class="max-md:h-11" :disabled="unusable" @click="start">
+        <UiButton :class="[wrapping, 'min-h-9']" :disabled="unusable" @click="start">
           <RefreshCw aria-hidden="true" />
           {{ t('cleanup.scan.start') }}
         </UiButton>
@@ -85,10 +88,23 @@ async function stop() {
         <UiProgress :model-value="percent" :aria-label="t('cleanup.scan.running')" />
       </div>
       <div>
-        <UiButton v-if="running" variant="outline" size="sm" class="max-md:h-11" @click="stop">
+        <UiButton
+          v-if="running"
+          variant="outline"
+          size="sm"
+          :class="[wrapping, 'min-h-8 py-1']"
+          @click="stop"
+        >
           {{ t('cleanup.scan.stop') }}
         </UiButton>
-        <UiButton v-else variant="outline" size="sm" class="max-md:h-11" :disabled="unusable" @click="start">
+        <UiButton
+          v-else
+          variant="outline"
+          size="sm"
+          :class="[wrapping, 'min-h-8 py-1']"
+          :disabled="unusable"
+          @click="start"
+        >
           <RefreshCw aria-hidden="true" />
           {{ t('cleanup.scan.start') }}
         </UiButton>

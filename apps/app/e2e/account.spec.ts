@@ -2,8 +2,10 @@
 
 import {
   apiOrigin,
+  enlargeText,
   expect,
   expectAccessible,
+  expectLabelsFit,
   expectNoSidewaysScroll,
   provider,
   signIn,
@@ -147,6 +149,19 @@ test.describe('signed in', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Remove mailbox' }).click()
     await expect(page.getByText('No mailbox connected yet')).toBeVisible()
   })
+
+  for (const locale of ['en-US', 'de-DE']) {
+    test(`the mailboxes fit a phone and large text in ${locale}`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 })
+      await page.goto(`/${locale}/mailboxes`)
+      await expect(page.getByRole('heading', { level: 2, name: 'Private' })).toBeVisible()
+      await enlargeText(page)
+      await expectNoSidewaysScroll(page)
+      const buttons = page.getByRole('main').getByRole('button')
+      await expectLabelsFit(buttons)
+      await expectAccessible(page)
+    })
+  }
 
   test('the account page changes the language and keeps it', async ({ page, request }) => {
     await page.goto('/en-US/account')

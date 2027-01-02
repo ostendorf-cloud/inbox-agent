@@ -2,7 +2,16 @@
 
 import type { APIRequestContext, Page } from '@playwright/test'
 import { htmlSender } from './data.ts'
-import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+import {
+  apiOrigin,
+  enlargeText,
+  expect,
+  expectAccessible,
+  expectLabelsFit,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+} from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
   await signIn(context)
@@ -191,3 +200,20 @@ test('undo refreshes returned and unmatched cleanup counts', async ({ page }) =>
   await expect(list).toContainText('1 message was missing or had several matches.')
   await expect(list.getByRole('button', { name: 'Undo moves' })).toHaveCount(0)
 })
+
+for (const locale of ['en-US', 'de-DE']) {
+  test(`the page fits a phone and large text in ${locale}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(`/${locale}/cleanup`)
+    const read = page.getByRole('button', { name: /^(Read inbox|Posteingang einlesen)$/ })
+    await expect(read).toBeVisible()
+    await enlargeText(page)
+    await expectNoSidewaysScroll(page)
+    await expectLabelsFit(page.getByRole('main').getByRole('button'))
+    await expectAccessible(page)
+    await read.click()
+    await expect(page.getByRole('list', { name: /^(Senders|Absender)$/ })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    await expectLabelsFit(page.getByRole('main').getByRole('button'))
+  })
+}

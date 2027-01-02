@@ -21,6 +21,8 @@ const connecting = computed({
     void router.replace({ query: { ...route.query, connect: value ? '1' : undefined } })
   },
 })
+// A long label wraps when the text is large.
+const wrapping = 'h-auto min-h-9 max-w-full shrink whitespace-normal max-md:min-h-11'
 const selected = ref<Mailbox | null>(null)
 const changingPassword = ref(false)
 const choosingFolders = ref(false)
@@ -67,13 +69,13 @@ async function remove() {
       @retry="query.refetch()"
     >
       <template #filters>
-        <UiButton v-if="status === 'content'" class="max-md:h-11" @click="connecting = true">
+        <UiButton v-if="status === 'content'" :class="wrapping" @click="connecting = true">
           <Plus aria-hidden="true" />
           {{ t('mailboxes.connect.action') }}
         </UiButton>
       </template>
       <template #empty-action>
-        <UiButton class="max-md:h-11" @click="connecting = true">
+        <UiButton :class="wrapping" @click="connecting = true">
           <Plus aria-hidden="true" />
           {{ t('mailboxes.connect.action') }}
         </UiButton>
