@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.8.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.7.0...v0.8.0) (2027-01-02)
+
+### Features
+
+- show remembered folders as rules and choose when they apply ([#53](https://github.com/ostendorf-cloud/inbox-agent/pull/53))
+
+### Bug Fixes
+
+- **deps:** update ostendorf-cloud/ui to 0.21.1 ([#54](https://github.com/ostendorf-cloud/inbox-agent/pull/54))
+
 ## [v0.7.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.6.0...v0.7.0) (2027-01-01)
 
 ### Features
