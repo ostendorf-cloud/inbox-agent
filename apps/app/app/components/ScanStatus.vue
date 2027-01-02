@@ -69,7 +69,7 @@ async function stop(event: Event) {
       </UiEmptyHeader>
       <UiEmptyContent>
         <UiButton
-          :class="[wrapping, 'min-h-9 aria-disabled:opacity-50']"
+          :class="[wrapping, 'min-h-9 has-[>svg]:px-[min(0.75rem,3.5vw)] aria-disabled:opacity-50']"
           :disabled="unusable"
           :aria-disabled="starting"
           @click="start"
