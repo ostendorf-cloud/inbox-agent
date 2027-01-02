@@ -33,6 +33,10 @@ const blocks = {
   'en-US': ['Hosting on a rented server', 'Delivery through Cloudflare', 'Server log files'],
   'de-DE': ['Hosting auf einem gemieteten Server', 'Auslieferung über Cloudflare', 'Server-Log-Dateien'],
 }
+const contract = {
+  'en-US': 'A data processing agreement is in place with Cloudflare.',
+  'de-DE': 'Mit Cloudflare besteht ein Vertrag über Auftragsverarbeitung.',
+}
 const disputes = { 'en-US': 'dispute resolution proceedings', 'de-DE': 'Streitbeilegungsverfahren' }
 const copies = { 'en-US': 'up to 31 days', 'de-DE': 'bis zu 31 Tage' }
 const mail = { 'en-US': 'mail server that we operate', 'de-DE': 'Mailserver verarbeitet' }
@@ -103,6 +107,22 @@ for (const locale of locales) {
 }
 
 for (const locale of locales) {
+  test(`the privacy page names the contract with Cloudflare only when the setting is on in ${locale}`, async ({
+    page,
+  }) => {
+    await page.goto(`/${locale}/privacy/`)
+    await hydrated(page)
+    await expect(page.locator('section#cloudflare')).toContainText(contract[locale])
+
+    const server = `http://127.0.0.1:${process.env.E2E_LANDING_BARE_PORT}`
+    const response = await page.goto(`${server}/${locale}/privacy/`)
+    expect(response!.ok()).toBe(true)
+    expect(await response!.text()).not.toContain(contract[locale])
+    await hydrated(page)
+    await expect(page.locator('section#cloudflare')).toHaveCount(0)
+    await expect(page.getByRole('main')).not.toContainText(contract[locale])
+  })
+
   test(`the privacy page names the database copies once in ${locale}`, async ({ page }) => {
     await page.goto(`/${locale}/privacy`)
     await hydrated(page)
