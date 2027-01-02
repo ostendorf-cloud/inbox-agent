@@ -2,7 +2,15 @@
 
 import type { APIRequestContext, Page } from '@playwright/test'
 import { htmlSubject, htmlSummary, longList, shortList, summaryNotFailed, today } from './data.ts'
-import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+import {
+  apiOrigin,
+  enlargeText,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+} from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
   await signIn(context)
@@ -652,7 +660,7 @@ for (const locale of ['de-DE', 'en-US'] as const) {
     await expect(dialog.getByRole('radio')).toHaveCount(2)
     await expectNoSidewaysScroll(page)
     await expectAccessible(page)
-    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    await enlargeText(page)
     // Only the panel: the day behind it is not part of this view.
     expect(await dialog.evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBe(0)
     await dialog.getByRole('radio').last().scrollIntoViewIfNeeded()
@@ -690,9 +698,7 @@ test('long subjects wrap at double text size and detail actions use the wide scr
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/en-US')
   await page.getByRole('link', { name: htmlSubject }).waitFor()
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = '200%'
-  })
+  await enlargeText(page)
   await expectNoSidewaysScroll(page)
   await page.getByRole('link', { name: htmlSubject }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(htmlSubject)

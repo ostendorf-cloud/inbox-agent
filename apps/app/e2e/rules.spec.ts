@@ -2,7 +2,15 @@
 
 import type { APIRequestContext, Page } from '@playwright/test'
 import { ownLists } from './data.ts'
-import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+import {
+  apiOrigin,
+  enlargeText,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+} from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
   await signIn(context)
@@ -613,7 +621,7 @@ for (const locale of ['de-DE', 'en-US'] as const) {
     await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(2)
     await expectNoSidewaysScroll(page)
     await page.keyboard.press('Escape')
-    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+    await enlargeText(page)
     await expectNoSidewaysScroll(page)
     await page.getByRole('button', { name: 'billing@cloud.example' }).click()
     await expectNoSidewaysScroll(page)
