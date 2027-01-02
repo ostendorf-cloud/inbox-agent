@@ -712,3 +712,45 @@ test('long subjects wrap at double text size and detail actions use the wide scr
   await expect(actions).toBeVisible()
   expect((await actions.boundingBox())!.x).toBeGreaterThan(1280)
 })
+
+for (const locale of ['en-US', 'de-DE'] as const) {
+  const en = locale === 'en-US'
+
+  test(`Undo all counts each reason of a mixed result in ${locale}`, async ({ page, request }) => {
+    await request.post(apiOrigin + '/__mock/done')
+    const finished = Array.from({ length: 6 }, (_, index) => ({
+      id: `01945c6e-7b3a-7c1e-9d2f-00000009000${index}`,
+      subject: `Receipt ${index}`,
+      folder: 'Archive',
+    }))
+    await page.route('**/v1/days/*', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), finished } })
+    })
+    const results = ['undo_requested', 'not_open', 'not_open', 'not_found', 'not_found', 'not_found']
+    await page.route('**/v1/actions/undo', (route) => {
+      const { ids } = route.request().postDataJSON() as { ids: string[] }
+      return route.fulfill({ json: { items: ids.map((id, index) => ({ id, result: results[index] })) } })
+    })
+    await page.goto(`/${locale}`)
+    await page.getByRole('button', { name: en ? 'Undo all' : 'Alle rückgängig machen' }).click()
+    for (const text of en
+      ? ['1 mail is being put back.', '2 mails have nothing to undo any more.', '3 messages no longer exist.']
+      : [
+          '1 Mail wird zurückgelegt.',
+          'Bei 2 Mails gibt es nichts mehr rückgängig zu machen.',
+          '3 Nachrichten gibt es nicht mehr.',
+        ]) {
+      await expect(page.getByText(text)).toHaveCount(1)
+    }
+  })
+}
+
+test('leaving the question of a bulk action returns to its button', async ({ page }) => {
+  await page.goto('/en-US')
+  const all = group(page, /^Newsletters/).getByRole('button', { name: /^Confirm all/ })
+  await all.press('Enter')
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(all).toBeFocused()
+})

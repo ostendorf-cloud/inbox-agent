@@ -11,6 +11,22 @@ export interface BulkPlan {
   kinds: Partial<Record<ActionKind, number>>
 }
 
+/** Says how many ids the server refused, once for each reason. */
+export function useRefusals() {
+  const { t } = useI18n()
+  const notify = useNotify()
+  return (refused: BulkOutcome['refused'], undo: boolean) => {
+    for (const [code, count] of Object.entries(refused)) {
+      // There is no proposal to have decided: there is nothing left to undo.
+      const key =
+        undo && code === 'not_open'
+          ? messageKey('undo.notOpen')
+          : resultMessageKeys[code as keyof typeof resultMessageKeys]
+      notify.problem(t(key, count))
+    }
+  }
+}
+
 /**
  * A bulk action in three steps: read every page and count, ask in a dialog that names the numbers,
  * then send in batches. The dialog confirms exactly the messages that were counted.
@@ -18,6 +34,7 @@ export interface BulkPlan {
 export function useBulk() {
   const { t } = useI18n()
   const notify = useNotify()
+  const refusals = useRefusals()
   const { decide, actOnMessages, undoActions, refresh } = useMutations()
 
   const busy = ref(false)
@@ -26,6 +43,7 @@ export function useBulk() {
 
   async function prepare(count: () => Promise<BulkPlan>, nothing: string) {
     if (busy.value) return
+    const button = document.activeElement
     busy.value = true
     try {
       const next = await count()
@@ -35,6 +53,10 @@ export function useBulk() {
         return
       }
       plan.value = next
+      // The button was disabled while counting and lost the focus. The dialog gives it back there.
+      busy.value = false
+      await nextTick()
+      if (button instanceof HTMLElement && document.activeElement === document.body) button.focus()
       open.value = true
     } catch (error) {
       notify.failure(error)
@@ -64,14 +86,7 @@ export function useBulk() {
     if (outcome.confirmed > 0) {
       notify.success(t(kind === 'undo' ? 'undo.requested' : 'bulk.done', outcome.confirmed))
     }
-    for (const [code, count] of Object.entries(outcome.refused)) {
-      // There is no proposal to have decided: there is nothing left to undo.
-      const key =
-        kind === 'undo' && code === 'not_open'
-          ? messageKey('undo.notOpen')
-          : resultMessageKeys[code as keyof typeof resultMessageKeys]
-      notify.problem(t(key, count))
-    }
+    refusals(outcome.refused, kind === 'undo')
     if (outcome.unsent > 0) {
       notify.problem(t('bulk.unsent', outcome.unsent))
       notify.failure(outcome.error)
