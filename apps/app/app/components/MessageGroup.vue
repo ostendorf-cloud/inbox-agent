@@ -55,7 +55,7 @@ const { select } = useDoneSelection()
         v-if="count > 0"
         size="sm"
         variant="outline"
-        class="max-md:h-11"
+        class="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
         @click="select(date, [{ category: group }, ...(lists ?? []).map((l) => ({ list_id: l.list_id }))])"
         >{{ t('done.selectGroup') }}</UiButton
       >
@@ -63,7 +63,7 @@ const { select } = useDoneSelection()
         v-if="confirmable"
         variant="outline"
         size="sm"
-        class="max-md:h-11"
+        class="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
         :disabled="bulk.busy.value"
         @click="confirmAll"
       >

@@ -5,6 +5,7 @@ const props = defineProps<{ items: Schemas['Finished'][] }>()
 const { t } = useI18n()
 const { undoActions, refresh } = useMutations()
 const notify = useNotify()
+const refusals = useRefusals()
 const busy = ref(false)
 const ids = computed(() =>
   props.items.filter((m) => !m.undo_state || m.undo_state === 'failed').map((m) => m.id),
@@ -15,7 +16,7 @@ async function undo(list: string[]) {
     const result = await sendBatches(list, undoActions)
     if (result.confirmed) notify.success(t('undo.requested', result.confirmed))
     if (result.unsent) notify.failure(result.error)
-    if (Object.keys(result.refused).length) notify.problem(t('undo.notOpen', 1))
+    refusals(result.refused, true)
   } finally {
     busy.value = false
     refresh('messages')

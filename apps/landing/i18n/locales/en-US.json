@@ -82,7 +82,7 @@
     },
     "decide": {
       "title": "Finish a mail",
-      "text": "Done shows where the mail will go. Turn on service sorting to file future mail in folders such as Archive/GitHub. You can also preview how older mail in the archive would be sorted, then move it and undo those moves. Choose another folder once or remember it for the sender or list. You can undo the move on the day page."
+      "text": "Done shows where the mail will go. Choose another folder once, or remember it for the sender or list. A remembered folder appears under Rules. By default it is only selected for your next Done click. If you let it apply at once, a rule moves future mail there without a click. Service sorting is a separate choice. It files archived mail in folders such as Archive/GitHub, and older mail after a preview. You can undo a Done and the sorting of older mail."
     }
   },
   "hosting": {

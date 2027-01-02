@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import { expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
 
 const internalError = {
   status: 500,
@@ -242,3 +242,170 @@ for (const source of ['mailboxes', 'archive-sorts'] as const) {
     await expect(page.getByRole('alert')).toBeHidden()
   })
 }
+
+for (const locale of ['en-US', 'de-DE'] as const) {
+  const en = locale === 'en-US'
+  const words = en
+    ? { edit: 'Edit', cancel: 'Cancel', name: 'Service name', save: 'Save', saved: 'Changes saved.' }
+    : {
+        edit: 'Bearbeiten',
+        cancel: 'Abbrechen',
+        name: 'Name des Dienstes',
+        save: 'Speichern',
+        saved: 'Änderungen gespeichert.',
+      }
+  for (const way of ['mouse', 'keyboard'] as const) {
+    test(`an edit of a service is abandoned by ${way} in ${locale}`, async ({ page, context, request }) => {
+      await signIn(context)
+      await page.goto(`/${locale}/services`)
+      const entry = page.getByRole('article').filter({ hasText: 'Example Travel' })
+      const edit = entry.getByRole('button', { name: words.edit })
+      const name = entry.getByLabel(words.name).first()
+      if (way === 'mouse') await edit.click()
+      else await edit.press('Enter')
+      await expect(name).toBeFocused()
+      await name.fill('Something else')
+      await entry.getByRole('checkbox').click()
+      await entry.getByLabel(words.name).last().fill('Another service')
+      if (way === 'mouse') await entry.getByRole('button', { name: words.cancel }).click()
+      else await page.keyboard.press('Escape')
+      await expect(name).toBeHidden()
+      await expect(edit).toBeFocused()
+
+      await edit.press('Enter')
+      await expect(name).toHaveValue('Example Travel')
+      await expect(entry.getByRole('checkbox')).not.toBeChecked()
+      await expect(entry.getByLabel(words.name).last()).toHaveValue('')
+      const sent = (await (await request.get(`${apiOrigin}/__mock/calls`)).json()) as { path: string }[]
+      expect(sent.filter((call) => !call.path.endsWith('/services/preview'))).toEqual([])
+    })
+  }
+
+  test(`a refused service edit keeps its input in ${locale}`, async ({ page, context, allowStatuses }) => {
+    await signIn(context)
+    allowStatuses.push(500)
+    let refuse = true
+    await page.route('**/v1/mailboxes/*/services/*', (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback()
+      return refuse ? route.fulfill(internalError) : route.fulfill({ status: 204 })
+    })
+    await page.goto(`/${locale}/services`)
+    const entry = page.getByRole('article').filter({ hasText: 'example.org' }).first()
+    const edit = entry.getByRole('button', { name: words.edit })
+    await edit.click()
+    const name = entry.getByLabel(words.name).first()
+    await name.fill('Renamed')
+    await name.press('Enter')
+    await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+    await expect(name).toHaveValue('Renamed')
+    await expect(name).toBeFocused()
+    refuse = false
+    await name.press('Enter')
+    await expect(page.getByText(words.saved)).toBeVisible()
+    await expect(edit).toBeFocused()
+  })
+
+  test(`Services labels its search and leads to a mailbox in ${locale}`, async ({
+    page,
+    context,
+    request,
+  }) => {
+    await signIn(context)
+    await page.goto(`/${locale}/services`)
+    const label = en ? 'Search by service or sender' : 'Nach Dienst oder Absender suchen'
+    await page.getByRole('main').locator('label', { hasText: label }).click()
+    await expect(page.getByRole('searchbox', { name: label })).toBeFocused()
+    await expectAccessible(page)
+    await request.post(`${apiOrigin}/__mock/empty`)
+    await page.reload()
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: en ? 'Connect mailbox' : 'Postfach verbinden' })
+      .press('Enter')
+    await expect(page).toHaveURL(`/${locale}/mailboxes?connect=1`)
+    await expect(page.getByRole('dialog').getByLabel('Name', { exact: true })).toBeFocused()
+  })
+}
+
+test('a refused regroup keeps its input', async ({ page, context, allowStatuses }) => {
+  await signIn(context)
+  allowStatuses.push(500)
+  let refuse = true
+  await page.route('**/v1/mailboxes/*/services/*/regroup', (route) =>
+    refuse ? route.fulfill(internalError) : route.fulfill({ status: 204 }),
+  )
+  await page.goto('/en-US/services')
+  const entry = page.getByRole('article').filter({ hasText: 'Example Travel' })
+  await entry.getByRole('button', { name: 'Edit' }).click()
+  const sender = entry.getByRole('checkbox')
+  const name = entry.getByLabel('Service name').last()
+  await sender.click()
+  await name.fill('Another service')
+  await name.press('Enter')
+  await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+  await expect(sender).toBeChecked()
+  await expect(name).toHaveValue('Another service')
+  await expect(name).toBeFocused()
+  refuse = false
+  await name.press('Enter')
+  await expect(page.getByText('Changes saved.')).toBeVisible()
+  await expect(name).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Preview' })).toBeFocused()
+})
+
+test('a service that is saved leaves the edit of another one open', async ({ page, context }) => {
+  await signIn(context)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/v1/mailboxes/*/services/*', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    await held
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/en-US/services')
+  const entries = page.getByRole('article')
+  await entries.first().getByRole('button', { name: 'Edit' }).click()
+  await entries.first().getByLabel('Service name').first().press('Enter')
+  await entries.last().getByRole('button', { name: 'Edit' }).click()
+  const name = entries.last().getByLabel('Service name').first()
+  await name.fill('Not saved yet')
+  answer()
+  await expect(page.getByText('Changes saved.')).toBeVisible()
+  await expect(name).toHaveValue('Not saved yet')
+  await expect(name).toBeFocused()
+})
+
+test('the service preview tells loading from an empty search and keeps its place', async ({
+  page,
+  context,
+}) => {
+  await signIn(context)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/v1/mailboxes/*/services/preview', async (route) => {
+    const { search, cursor } = route.request().postDataJSON()
+    if (!search && !cursor) await held
+    const name = cursor ? 'Second page' : 'First page service'
+    return route.fulfill({
+      json: {
+        supported: true,
+        items: search ? [] : [{ id: name, settings: { name, kind: 'service' }, count: 1, senders: [] }],
+        ...(search || cursor ? {} : { next_cursor: 'next' }),
+      },
+    })
+  })
+  await page.goto('/en-US/services')
+  const main = page.getByRole('main')
+  const loading = main.getByRole('status').filter({ hasText: 'Loading' })
+  await expect(loading).toBeVisible()
+  await expect(main.getByText('No matching services.')).toBeHidden()
+  answer()
+  await expect(loading).toBeHidden()
+  await main.getByRole('button', { name: 'Next page' }).press('Enter')
+  await expect(main.getByRole('heading', { name: 'Second page' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: 'Preview' })).toBeFocused()
+  await main.getByRole('searchbox').fill('nothing')
+  await main.getByRole('searchbox').press('Enter')
+  await expect(main.getByText('No matching services.')).toBeVisible()
+  await expect(loading).toBeHidden()
+})

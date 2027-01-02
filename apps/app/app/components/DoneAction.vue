@@ -59,7 +59,7 @@ onMounted(() => {
         <UiButton
           v-if="message.done?.available"
           size="sm"
-          class="h-auto min-h-9 whitespace-normal break-all max-md:min-h-11"
+          class="h-auto min-h-9 max-w-full whitespace-normal break-all max-md:min-h-11"
           aria-keyshortcuts="d"
           :disabled="busy"
           @click="submit"
@@ -73,7 +73,7 @@ onMounted(() => {
         <UiButton
           size="sm"
           variant="outline"
-          class="max-md:h-11"
+          class="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
           aria-haspopup="dialog"
           :disabled="busy"
           @click="picking = true"

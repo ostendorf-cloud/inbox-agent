@@ -16,9 +16,12 @@ const folders = useFoldersQuery(
 )
 const list = computed(() => folders.data.value)
 const folder = ref('')
+// Mail only goes to the trash in a cleanup, which shows the number first.
 const options = computed(() => [
   { value: '', label: t('message.actions.chooseFolder') },
-  ...(list.value?.items.map((item) => ({ value: item.name, label: item.name })) ?? []),
+  ...(list.value?.items ?? [])
+    .filter((item) => !item.trash)
+    .map((item) => ({ value: item.name, label: item.name })),
 ])
 // A decided action that the server has not finished yet. A second one is refused.
 const running = computed(() => props.message.action?.state === 'confirmed')

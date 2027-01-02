@@ -82,7 +82,7 @@
     },
     "decide": {
       "title": "Mail erledigen",
-      "text": "„Erledigt“ zeigt dir den Zielordner. Mit eingeschalteter Sortierung kannst du neue Mails in Ordner wie Archiv/GitHub ablegen. Für ältere Mails im Archiv kannst du die Zielordner vorab prüfen und das Verschieben rückgängig machen. Du kannst einen anderen wählen und ihn für den Absender oder die Liste speichern. Auf der Tagesseite kannst du das Verschieben rückgängig machen."
+      "text": "„Erledigt“ zeigt dir den Zielordner. Du kannst einen anderen wählen und ihn dir für den Absender oder die Liste merken. Gemerkte Ordner stehen unter „Regeln“. Beim nächsten Erledigen sind sie schon ausgewählt, klicken musst du trotzdem. Soll der Ordner sofort gelten, schaltest du eine Regel ein, die künftige Mail ohne Klick dorthin verschiebt. Die Sortierung nach Diensten schaltest du getrennt davon ein. Sie legt archivierte Mails in Ordnern wie Archiv/GitHub ab, ältere nach einer Vorschau. „Erledigt“ und das Sortieren älterer Mails kannst du rückgängig machen."
     }
   },
   "hosting": {

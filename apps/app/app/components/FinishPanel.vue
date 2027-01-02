@@ -36,6 +36,12 @@ watch(
 )
 
 const choice = computed(() => finishChoice(props.message, folder.value, remember.value, timing.value))
+/** What the saved choice takes the place of. A rule that is not switched on moves nothing by itself. */
+const replaced = computed(() => {
+  if (timing.value === 'arrival') return t('done.replacesFolder', { folder: preference.value?.folder })
+  const folder = rule.value?.folder
+  return rule.value?.automatic ? t('done.replacesRule', { folder }) : t('done.replacesProposal', { folder })
+})
 // A rule that stays keeps selecting its own folder. A rule for arrival goes first and has no such rule.
 const other = computed(() => (timing.value === 'finish' ? props.message.done?.other_rule : undefined))
 
@@ -77,13 +83,7 @@ async function submit() {
     />
     <template v-if="remember">
       <TimingField v-model="timing" />
-      <p v-if="choice.replaces" class="text-sm">
-        {{
-          timing === 'arrival'
-            ? t('done.replacesFolder', { folder: preference?.folder })
-            : t('done.replacesRule', { folder: rule?.folder })
-        }}
-      </p>
+      <p v-if="choice.replaces" class="text-sm">{{ replaced }}</p>
       <p v-if="other" class="text-sm">
         {{ t('done.otherRule', { folder: other.folder }) }}
         <NuxtLink

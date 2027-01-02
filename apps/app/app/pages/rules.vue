@@ -25,17 +25,50 @@ const suggestions = computed(() => suggestionsQuery.data.value ?? [])
 const mailboxes = computed(() => mailboxesQuery.data.value ?? [])
 // "No rules yet" is only true when every list is read.
 const status = computed<ViewStatus>(() => {
-  const states = [rulesQuery, foldersQuery].map((query) => query.status.value)
-  if (states.includes('error')) return 'error'
-  if (states.includes('pending')) return 'loading'
-  if (rules.value.length + folders.value.length > 0) return 'content'
+  const read = [rulesQuery, foldersQuery]
+  const filled = rules.value.length + folders.value.length > 0
+  // A failed refresh or next page keeps what is there.
+  if (read.some((query) => query.status.value === 'error' && !(filled && query.data.value))) return 'error'
+  if (read.some((query) => query.status.value === 'pending')) return 'loading'
+  if (filled) return 'content'
   return pickViewStatus(suggestionsQuery.status.value, 0)
 })
-const error = computed(() => queries.map((query) => query.error.value).find(Boolean))
+// A failed next page leaves the list right and shows its error there. After a failed refresh the list
+// can be out of date, so its error stands above with the others until the list is read again.
+const nextPageError = shallowRef<unknown>()
+const nextPageFailed = computed(
+  () => !!foldersQuery.error.value && foldersQuery.error.value === nextPageError.value,
+)
+const refreshFailed = computed(() => !!foldersQuery.error.value && !nextPageFailed.value)
+const error = computed(() =>
+  queries
+    .filter((query) => query !== foldersQuery || refreshFailed.value)
+    .map((query) => query.error.value)
+    .find(Boolean),
+)
+async function loadMore() {
+  if (foldersQuery.isLoading.value) return
+  if (refreshFailed.value) {
+    await foldersQuery.refetch()
+    if (refreshFailed.value) return notify.failure(foldersQuery.error.value)
+  }
+  try {
+    await foldersQuery.loadNextPage({ throwOnError: true })
+  } catch (failure) {
+    nextPageError.value = failure
+  }
+}
 
 function retry() {
   for (const query of queries) void query.refetch()
 }
+
+// A panel gives the focus back to its row, which a deleted rule then takes along.
+watch([rules, folders], async () => {
+  const focused = document.activeElement
+  await nextTick()
+  if (focused && !focused.isConnected && document.activeElement === document.body) focusPage()
+})
 
 // The address names the open entry, so a link leads to its panel, also after a reload.
 const ruleId = computed(() => String(route.query.rule ?? ''))
@@ -212,13 +245,18 @@ async function enable(entry: DoneFolder, enabled: boolean) {
         <p v-else class="rounded-lg border bg-card p-4.5 text-sm text-muted-foreground">
           {{ t('rules.groups.noFinish') }}
         </p>
+        <UiAlert v-if="nextPageFailed" variant="destructive" role="alert">
+          <CircleAlert />
+          <UiAlertDescription>{{ t(errorMessageKey(nextPageError)) }}</UiAlertDescription>
+        </UiAlert>
         <div v-if="foldersQuery.hasNextPage.value">
+          <!-- A disabled button loses the focus. -->
           <UiButton
             variant="outline"
             size="sm"
-            class="max-md:h-11"
-            :disabled="foldersQuery.isLoading.value"
-            @click="foldersQuery.loadNextPage()"
+            class="aria-disabled:opacity-50 max-md:h-11"
+            :aria-disabled="foldersQuery.isLoading.value"
+            @click="loadMore"
           >
             {{ t('day.group.loadMore') }}
           </UiButton>

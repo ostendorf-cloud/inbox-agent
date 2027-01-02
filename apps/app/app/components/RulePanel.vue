@@ -149,6 +149,7 @@ async function submit() {
 }
 
 async function move(to: number) {
+  if (moveRule.isLoading.value || to < 0 || to >= (props.rules?.length ?? 0)) return
   try {
     await moveRule.mutateAsync({ id: props.rule!.id, index: to })
   } catch (error) {
@@ -291,12 +292,13 @@ async function remove() {
         />
         <div v-if="index >= 0 && rules && rules.length > 1" class="flex flex-col gap-2">
           <p class="text-sm">{{ t('rules.position', { number: index + 1, total: rules.length }) }}</p>
+          <!-- A disabled button loses the focus, and the next step would need it again. -->
           <div class="flex flex-wrap gap-2">
             <UiButton
               size="sm"
               variant="outline"
-              class="max-md:h-11"
-              :disabled="index === 0 || moveRule.isLoading.value"
+              class="aria-disabled:opacity-50 max-md:h-11"
+              :aria-disabled="index === 0 || moveRule.isLoading.value"
               @click="move(index - 1)"
             >
               <ArrowUp aria-hidden="true" />
@@ -305,8 +307,8 @@ async function remove() {
             <UiButton
               size="sm"
               variant="outline"
-              class="max-md:h-11"
-              :disabled="index === rules.length - 1 || moveRule.isLoading.value"
+              class="aria-disabled:opacity-50 max-md:h-11"
+              :aria-disabled="index === rules.length - 1 || moveRule.isLoading.value"
               @click="move(index + 1)"
             >
               <ArrowDown aria-hidden="true" />

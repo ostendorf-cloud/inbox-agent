@@ -18,6 +18,7 @@ const messages = computed(() => {
 // A failed page shows its error below the pages that are there, and the button tries the same page.
 const loadingMore = ref(false)
 async function loadMore() {
+  if (loadingMore.value) return
   loadingMore.value = true
   try {
     await query.loadNextPage()
@@ -60,7 +61,13 @@ async function loadMore() {
       </UiAlertDescription>
     </UiAlert>
     <div v-if="query.hasNextPage.value">
-      <UiButton variant="outline" class="max-md:h-11" :disabled="loadingMore" @click="loadMore">
+      <!-- A disabled button loses the focus. -->
+      <UiButton
+        variant="outline"
+        class="aria-disabled:opacity-50 max-md:h-11"
+        :aria-disabled="loadingMore"
+        @click="loadMore"
+      >
         {{ t('day.group.loadMore') }}
         <span class="sr-only">{{ label }}</span>
       </UiButton>

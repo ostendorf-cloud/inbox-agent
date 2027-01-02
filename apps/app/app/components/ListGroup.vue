@@ -70,14 +70,14 @@ const { select } = useDoneSelection()
           v-if="list.in_inbox > 0"
           size="sm"
           variant="outline"
-          class="max-md:h-11"
+          class="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
           @click="select(date, [{ list_id: list.list_id }])"
           >{{ t('done.selectGroup') }}</UiButton
         >
         <UiButton
           v-if="list.open_proposals > 0"
           size="sm"
-          class="max-md:h-11"
+          class="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
           :disabled="bulk.busy.value"
           @click="confirmAll"
         >
@@ -88,7 +88,7 @@ const { select } = useDoneSelection()
         <UiButton
           variant="outline"
           size="sm"
-          class="max-md:h-11"
+          class="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
           :disabled="bulk.busy.value"
           @click="start('archive')"
         >
@@ -99,7 +99,7 @@ const { select } = useDoneSelection()
         <UiButton
           variant="outline"
           size="sm"
-          class="max-md:h-11"
+          class="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-11"
           :disabled="bulk.busy.value"
           @click="start('mark_read')"
         >
