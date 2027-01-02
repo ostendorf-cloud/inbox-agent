@@ -101,6 +101,27 @@ for (const { locale, heading } of pages) {
       await expectAccessible(page)
     })
 
+    test('tells a remembered folder from a rule that acts and from service sorting', async ({ page }) => {
+      await page.goto(`/${locale}`)
+      const en = locale === 'en-US'
+      const finish = page.getByRole('listitem').filter({
+        has: page.getByRole('heading', { name: en ? 'Finish a mail' : 'Mail erledigen' }),
+      })
+      for (const text of en
+        ? [
+            'A remembered folder appears under Rules.',
+            'moves future mail there without a click',
+            'Service sorting is a separate choice.',
+          ]
+        : [
+            'Gemerkte Ordner stehen unter „Regeln“.',
+            'die künftige Mail ohne Klick dorthin verschiebt',
+            'Die Sortierung nach Diensten schaltest du getrennt davon ein.',
+          ]) {
+        await expect(finish).toContainText(text)
+      }
+    })
+
     test('has the head that search engines read', async ({ page }) => {
       await page.goto(`/${locale}`)
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
