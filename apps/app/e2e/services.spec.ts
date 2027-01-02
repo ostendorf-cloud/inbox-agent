@@ -327,6 +327,54 @@ for (const locale of ['en-US', 'de-DE'] as const) {
   })
 }
 
+test('a refused regroup keeps its input', async ({ page, context, allowStatuses }) => {
+  await signIn(context)
+  allowStatuses.push(500)
+  let refuse = true
+  await page.route('**/v1/mailboxes/*/services/*/regroup', (route) =>
+    refuse ? route.fulfill(internalError) : route.fulfill({ status: 204 }),
+  )
+  await page.goto('/en-US/services')
+  const entry = page.getByRole('article').filter({ hasText: 'Example Travel' })
+  await entry.getByRole('button', { name: 'Edit' }).click()
+  const sender = entry.getByRole('checkbox')
+  const name = entry.getByLabel('Service name').last()
+  await sender.click()
+  await name.fill('Another service')
+  await name.press('Enter')
+  await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+  await expect(sender).toBeChecked()
+  await expect(name).toHaveValue('Another service')
+  await expect(name).toBeFocused()
+  refuse = false
+  await name.press('Enter')
+  await expect(page.getByText('Changes saved.')).toBeVisible()
+  await expect(name).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Preview' })).toBeFocused()
+})
+
+test('a service that is saved leaves the edit of another one open', async ({ page, context }) => {
+  await signIn(context)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/v1/mailboxes/*/services/*', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    await held
+    return route.fulfill({ status: 204 })
+  })
+  await page.goto('/en-US/services')
+  const entries = page.getByRole('article')
+  await entries.first().getByRole('button', { name: 'Edit' }).click()
+  await entries.first().getByLabel('Service name').first().press('Enter')
+  await entries.last().getByRole('button', { name: 'Edit' }).click()
+  const name = entries.last().getByLabel('Service name').first()
+  await name.fill('Not saved yet')
+  answer()
+  await expect(page.getByText('Changes saved.')).toBeVisible()
+  await expect(name).toHaveValue('Not saved yet')
+  await expect(name).toBeFocused()
+})
+
 test('the service preview tells loading from an empty search and keeps its place', async ({
   page,
   context,

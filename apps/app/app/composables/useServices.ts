@@ -121,17 +121,19 @@ export function useServices() {
   }
   async function regroup() {
     if (changeService.isLoading.value) return
+    const changed = editing.value
     try {
       await changeService.mutateAsync({
         mailbox_id: id.value,
-        service_id: editing.value,
+        service_id: changed,
         regroup: {
           senders: selected.value,
           ...(group.value ? { destination: group.value } : { name: newName.value }),
         },
       })
-      editing.value = ''
       notify.success(t('services.saved'))
+      if (editing.value !== changed) return
+      editing.value = ''
       void focus()
     } catch (error) {
       notify.failure(error)
@@ -160,13 +162,15 @@ export function useServices() {
   }
   async function saveEdit() {
     if (changeService.isLoading.value) return
+    const saved = editing.value
     try {
       await changeService.mutateAsync({
         mailbox_id: id.value,
-        service_id: editing.value,
+        service_id: saved,
         edit: { ...change.value, folder_override: change.value.kind === 'service' ? override.value : '' },
       })
-      close()
+      // Another service can be open by now, and its input is not saved.
+      if (editing.value === saved) close()
       notify.success(t('services.saved'))
     } catch (error) {
       notify.failure(error)
