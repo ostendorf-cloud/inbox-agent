@@ -85,11 +85,8 @@ const panels = computed(() => {
   }
 })
 // The switch opens its panel, so its state attribute is that of the panel. The color follows
-// aria-checked. Every row starts below the title of its card.
-const rows = [
-  '[&_[role=switch][aria-checked=true]]:bg-primary [&_[role=switch][aria-checked=false]]:bg-input',
-  '[&_li>button]:-mx-3 [&_li>button]:w-[calc(100%+1.5rem)]',
-]
+// aria-checked.
+const rows = '[&_[role=switch][aria-checked=true]]:bg-primary [&_[role=switch][aria-checked=false]]:bg-input'
 // The draft shows the language as a select. The switch passes no class on, so its frame gives the
 // button a border and an arrow.
 const select = [
