@@ -30,6 +30,10 @@ const {
   groups,
   newName,
   cursor,
+  cancel,
+  turn,
+  loading,
+  connect,
 } = useServices()
 </script>
 <template>
@@ -42,7 +46,12 @@ const {
           {{ t('states.error.retry') }}
         </UiButton>
       </div>
-      <p v-if="boxes.data.value?.length === 0">{{ t('services.connect') }}</p>
+      <template v-if="boxes.data.value?.length === 0">
+        <p>{{ t('services.connect') }}</p>
+        <UiButton as-child class="self-start max-md:h-11">
+          <NuxtLink :to="connect">{{ t('mailboxes.connect.action') }}</NuxtLink>
+        </UiButton>
+      </template>
       <template v-if="box">
         <SelectField v-model="id" class="max-w-2xl" :label="t('services.mailbox')" :options="options" />
         <form class="grid max-w-2xl gap-3" @submit.prevent="save">
@@ -72,11 +81,13 @@ const {
           :mailbox-id="box.id"
           :enabled="!!box.sort_by_service && !!page?.supported"
         />
-        <h2 class="text-lg font-semibold">{{ t('services.preview') }}</h2>
+        <h2 id="services-preview" tabindex="-1" class="text-lg font-semibold outline-none">
+          {{ t('services.preview') }}
+        </h2>
         <form class="grid max-w-2xl gap-2" @submit.prevent="find">
-          <UiInput v-model="search" type="search" :aria-label="t('services.search')" maxlength="320" />
+          <TextField v-model="search" type="search" :label="t('services.search')" :maxlength="320" />
           <UiButton class="justify-self-start" type="submit" variant="outline">{{
-            t('services.search')
+            t('services.find')
           }}</UiButton>
         </form>
         <div v-if="preview.error.value">
@@ -90,6 +101,7 @@ const {
           v-for="item in page?.items"
           :key="item.id"
           class="grid min-w-0 gap-2 border-t pt-4 wrap-anywhere"
+          @keydown.esc="editing === item.id && !$event.isComposing && cancel()"
         >
           <h3 class="font-medium">{{ item.settings.name }}</h3>
           <p>{{ t('services.count', item.count) }}</p>
@@ -103,7 +115,10 @@ const {
             <li v-for="sender in item.senders" :key="sender">{{ sender }}</li>
           </ul>
           <form v-if="editing === item.id" class="grid max-w-2xl gap-2" @submit.prevent="saveEdit">
-            <label>{{ t('services.name') }}<UiInput v-model="change.name" maxlength="320" required /></label>
+            <label
+              >{{ t('services.name')
+              }}<UiInput id="service-name" v-model="change.name" maxlength="320" required
+            /></label>
             <SelectField v-model="change.kind" :options="kinds" :label="t('services.kind')" />
             <SelectField
               v-if="change.kind === 'service'"
@@ -112,10 +127,16 @@ const {
               :label="t('services.override')"
             />
             <UiButton type="submit">{{ t('services.save') }}</UiButton>
+            <UiButton type="button" variant="outline" @click="cancel">{{ t('dialog.cancel') }}</UiButton>
           </form>
-          <UiButton v-else class="justify-self-start" variant="outline" @click="edit(item)">{{
-            t('services.edit')
-          }}</UiButton>
+          <UiButton
+            v-else
+            :id="`edit-${item.id}`"
+            class="justify-self-start"
+            variant="outline"
+            @click="edit(item)"
+            >{{ t('services.edit') }}</UiButton
+          >
           <form v-if="editing === item.id" class="grid max-w-2xl gap-3" @submit.prevent="regroup">
             <fieldset class="grid gap-2">
               <legend>{{ t('services.senders') }}</legend>
@@ -135,11 +156,13 @@ const {
             }}</UiButton>
           </form>
         </article>
-        <UiButton v-if="page?.next_cursor" @click="cursor = page.next_cursor">{{
-          t('services.next')
-        }}</UiButton>
-        <UiButton v-if="cursor" @click="cursor = undefined">{{ t('services.first') }}</UiButton>
+        <UiButton v-if="page?.next_cursor" @click="turn(page.next_cursor)">{{ t('services.next') }}</UiButton>
+        <UiButton v-if="cursor" @click="turn()">{{ t('services.first') }}</UiButton>
       </template>
+      <div v-if="loading" role="status">
+        <span class="sr-only">{{ t('states.loading') }}</span>
+        <UiSkeleton class="h-16" />
+      </div>
     </div>
   </CustomPageFrame>
 </template>

@@ -44,6 +44,7 @@
     "minimum": "Minimum number of messages",
     "people": "Folder for personal mail",
     "search": "Search by service or sender",
+    "find": "Search",
     "save": "Save",
     "create": "New folder",
     "reuse": "Existing folder",

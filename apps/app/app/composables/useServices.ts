@@ -10,6 +10,7 @@ export function useServices() {
   const { $api } = useNuxtApp()
   const notify = useNotify()
   const { updateMailbox, changeService } = useMutations()
+  const localePath = useLocalePath()
   const boxes = useMailboxesQuery()
   const options = computed(() => (boxes.data.value ?? []).map((b) => ({ label: b.name, value: b.id })))
   const box = computed(
@@ -113,7 +114,13 @@ export function useServices() {
       .filter((s) => s.id !== editing.value)
       .map((s) => ({ value: s.id, label: s.settings.name })),
   ])
+  /** A service can be gone after a change. The heading of the preview always stands there. */
+  async function focus(id = 'services-preview') {
+    await nextTick()
+    document.getElementById(document.getElementById(id) ? id : 'services-preview')?.focus()
+  }
   async function regroup() {
+    if (changeService.isLoading.value) return
     try {
       await changeService.mutateAsync({
         mailbox_id: id.value,
@@ -125,6 +132,7 @@ export function useServices() {
       })
       editing.value = ''
       notify.success(t('services.saved'))
+      void focus()
     } catch (error) {
       notify.failure(error)
     }
@@ -139,20 +147,39 @@ export function useServices() {
     editing.value = item.id
     change.value = { ...item.settings }
     override.value = item.settings.folder_override ?? ''
+    void focus('service-name')
+  }
+  function close() {
+    const id = editing.value
+    editing.value = ''
+    void focus(`edit-${id}`)
+  }
+  /** Gives up what was typed. The next edit starts from the saved values. */
+  function cancel() {
+    if (!changeService.isLoading.value) close()
   }
   async function saveEdit() {
+    if (changeService.isLoading.value) return
     try {
       await changeService.mutateAsync({
         mailbox_id: id.value,
         service_id: editing.value,
         edit: { ...change.value, folder_override: change.value.kind === 'service' ? override.value : '' },
       })
-      editing.value = ''
+      close()
       notify.success(t('services.saved'))
     } catch (error) {
       notify.failure(error)
     }
   }
+  /** Another page starts at the heading, because the button that was used can be gone. */
+  function turn(next?: string) {
+    cursor.value = next
+    void focus()
+  }
+  const loading = computed(
+    () => boxes.status.value === 'pending' || (preview.isLoading.value && preview.status.value === 'pending'),
+  )
   function find() {
     void router.replace({
       query: route.query,
@@ -187,5 +214,9 @@ export function useServices() {
     groups,
     newName,
     cursor,
+    cancel,
+    turn,
+    loading,
+    connect: computed(() => localePath('/mailboxes?connect=1')),
   }
 }
