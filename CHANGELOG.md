@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.8.1](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.8.0...v0.8.1) (2027-01-02)
+
+### Bug Fixes
+
+- **app:** keep focus and fit 200 % text on Mailboxes and Clean up ([#59](https://github.com/ostendorf-cloud/inbox-agent/pull/59))
+- **app:** repair the faults of a second walk through the app ([#57](https://github.com/ostendorf-cloud/inbox-agent/pull/57))
+
 ## [v0.8.0](https://github.com/ostendorf-cloud/inbox-agent/compare/v0.7.0...v0.8.0) (2027-01-02)
 
 ### Features
