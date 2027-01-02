@@ -226,9 +226,17 @@ for (const [address, target] of [
     for (const locale of ['en-US', 'de-DE']) {
       await page.goto(`/${locale}/settings${address}`)
       await expect(page).toHaveURL(`/${locale}/${target}`)
-      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
-      if (target.includes('panel='))
+      if (target.includes('panel=')) {
         await expect(page.getByRole('dialog').locator('a[download]')).toBeVisible()
+        // An open modal panel hides `main` from role queries.
+        await expect(
+          page
+            .getByRole('main', { includeHidden: true })
+            .getByRole('heading', { level: 1, includeHidden: true }),
+        ).toBeVisible()
+      } else {
+        await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
+      }
     }
   })
 }
