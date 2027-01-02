@@ -714,6 +714,21 @@ test('a rule is moved step by step with the keyboard', async ({ page, request })
   expect(moves.map((call) => call.body.index)).toEqual([1, 2])
 })
 
+test('the finish panel tells a rule that proposes from one that moves', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/done`)
+  await request.post(`${apiOrigin}/__mock/held`)
+  await page.goto('/en-US/rules')
+  const rule = arrivals(page).getByRole('switch')
+  await rule.click()
+  await expect(rule).not.toBeChecked()
+  await page.goto('/en-US')
+  await page.getByRole('button', { name: 'Choose folder' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('switch', { name: /Remember for/ }).click()
+  await expect(dialog).toContainText('This deletes the rule that proposes Travel for this mail.')
+  await expect(dialog).not.toContainText('on arrival')
+})
+
 for (const kind of ['rule', 'remembered folder']) {
   test(`a deleted ${kind} hands the keyboard to the button of the page`, async ({ page, request }) => {
     // Without motion the panel is gone at once, and the question behind it closes last.

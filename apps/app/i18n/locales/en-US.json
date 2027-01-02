@@ -361,7 +361,7 @@
     "starttls": "STARTTLS (port 143)"
   },
   "mailboxes": {
-    "intro": "Connect up to 5 IMAP mailboxes. Your mail stays at your provider, and nothing moves before you confirm it.",
+    "intro": "Connect up to 5 IMAP mailboxes. Your mail stays at your provider. It only moves after you confirm it or switch on a rule.",
     "empty": {
       "title": "No mailbox connected yet",
       "text": "Connect a mailbox to see its mail by day. You need the IMAP server, your user name and your password."
@@ -824,6 +824,7 @@
     },
     "replacesFolder": "This replaces {folder}, which Done selects for this mail so far.",
     "replacesRule": "This deletes the rule that moves this mail to {folder} on arrival.",
+    "replacesProposal": "This deletes the rule that proposes {folder} for this mail.",
     "otherRule": "Another rule also matches this mail. Done selects {folder} until you change that rule.",
     "showRule": "Show rule",
     "savedFinish": "{folder} is now remembered for {owner}.",

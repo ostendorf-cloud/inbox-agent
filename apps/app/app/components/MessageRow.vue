@@ -40,9 +40,9 @@ watch(
       <p class="mr-auto min-w-0 truncate text-muted-foreground">
         <bdi>{{ message.sender_name || message.sender_address }}</bdi>
       </p>
-      <p class="shrink-0 text-muted-foreground">
+      <p class="max-w-3/5 shrink-0 text-right text-muted-foreground">
         <span v-if="!message.seen" class="mr-2 font-medium text-foreground">{{ t('message.unread') }}</span>
-        <time :datetime="message.received_at">{{ time(message.received_at) }}</time>
+        <time class="whitespace-nowrap" :datetime="message.received_at">{{ time(message.received_at) }}</time>
       </p>
     </div>
     <h3 :class="['min-w-0 text-base wrap-anywhere', message.seen ? 'font-normal' : 'font-semibold']">

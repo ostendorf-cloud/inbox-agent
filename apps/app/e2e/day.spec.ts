@@ -744,7 +744,43 @@ for (const locale of ['en-US', 'de-DE'] as const) {
       await expect(page.getByText(text)).toHaveCount(1)
     }
   })
+
+  test(`the day with Done fits double text size in ${locale}`, async ({ page, request }) => {
+    await request.post(apiOrigin + '/__mock/done')
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(`/${locale}`)
+    await page.getByRole('link', { name: 'Invoice 42' }).waitFor()
+    await page.getByRole('link', { name: 'Backup finished' }).waitFor()
+    await enlargeText(page)
+    await expectNoSidewaysScroll(page)
+  })
 }
+
+test('the finish panel takes the whole width of a phone and its own width above it', async ({
+  page,
+  request,
+}) => {
+  await request.post(apiOrigin + '/__mock/done')
+  for (const [width, panel] of [
+    [640, 640],
+    [720, 520],
+    [767, 520],
+    [768, 520],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/en-US')
+    const { dialog } = await pick(page, 'Invoice 42')
+    expect((await dialog.boundingBox())!.width).toBeCloseTo(panel, 1)
+  }
+})
+
+test('moving one mail by hand offers no trash', async ({ page }) => {
+  await page.goto('/en-US')
+  await page.getByRole('link', { name: 'Invoice 42' }).click()
+  const folder = page.getByLabel('Folder', { exact: true })
+  await expect(folder.getByRole('option', { name: 'Travel' })).toHaveCount(1)
+  await expect(folder.getByRole('option', { name: 'Trash' })).toHaveCount(0)
+})
 
 test('leaving the question of a bulk action returns to its button', async ({ page }) => {
   await page.goto('/en-US')
@@ -753,4 +789,14 @@ test('leaving the question of a bulk action returns to its button', async ({ pag
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(all).toBeFocused()
+})
+
+test('the next page of a group keeps the keyboard at its button', async ({ page }) => {
+  await page.goto('/en-US')
+  const newsletters = group(page, /^Newsletters/)
+  const more = newsletters.getByRole('button', { name: /^Load more/ })
+  await expect(newsletters.getByRole('heading', { level: 3 })).toHaveCount(50)
+  await more.press('Enter')
+  await expect(newsletters.getByRole('heading', { level: 3 })).toHaveCount(100)
+  await expect(more).toBeFocused()
 })

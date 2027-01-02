@@ -361,7 +361,7 @@
     "starttls": "STARTTLS (Port 143)"
   },
   "mailboxes": {
-    "intro": "Verbinde bis zu 5 IMAP-Postfächer. Deine Mail bleibt bei deinem Anbieter, und nichts wird verschoben, bevor du es bestätigst.",
+    "intro": "Verbinde bis zu 5 IMAP-Postfächer. Deine Mail bleibt bei deinem Anbieter und wird erst verschoben, wenn du es bestätigst oder eine Regel einschaltest.",
     "empty": {
       "title": "Noch kein Postfach verbunden",
       "text": "Verbinde ein Postfach, um seine Mail nach Tagen zu sehen. Du brauchst den IMAP-Server, deinen Benutzernamen und dein Passwort."
@@ -824,6 +824,7 @@
     },
     "replacesFolder": "Damit ersetzt du {folder}. Diesen Ordner hast du für solche Mails gemerkt.",
     "replacesRule": "Damit löschst du die Regel, die solche Mails sofort nach {folder} verschiebt.",
+    "replacesProposal": "Damit löschst du die Regel, die für solche Mails {folder} vorschlägt.",
     "otherRule": "Auf diese Mail passt auch eine andere Regel. Solange du sie nicht änderst, ist beim Erledigen {folder} ausgewählt.",
     "showRule": "Regel anzeigen",
     "savedFinish": "{folder} ist jetzt für {owner} gemerkt.",
