@@ -317,3 +317,97 @@ func TestDoneFolder(t *testing.T) {
 		})
 	}
 }
+
+// The rule that names the folder of Done is not always the first one that matches.
+func TestMover(t *testing.T) {
+	t.Parallel()
+	keep := rules.Rule{ID: uuid.New(), Action: rules.Keep}
+	exact := rules.Rule{ID: uuid.New(), Action: rules.Move, Folder: "X", Conditions: rules.Conditions{Sender: "a@example.org"}}
+	domain := rules.Rule{ID: uuid.New(), Action: rules.Move, Folder: "Y", Conditions: rules.Conditions{Sender: "example.org"}}
+	for name, tc := range map[string]struct {
+		sorting []rules.Rule
+		except  uuid.UUID
+		want    string
+	}{
+		"past a rule without a folder": {[]rules.Rule{keep, domain}, uuid.Nil, "Y"},
+		"only the excepted one":        {[]rules.Rule{keep, exact}, exact.ID, ""},
+		"the one after the excepted":   {[]rules.Rule{exact, domain}, exact.ID, "Y"},
+		"the first":                    {[]rules.Rule{exact, domain}, uuid.Nil, "X"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got, ok := rules.Mover(tc.sorting, rules.Mail{SenderAddress: "a@example.org"}, tc.except); got.Folder != tc.want || ok != (tc.want != "") {
+				t.Errorf("got %+v %v", got, ok)
+			}
+		})
+	}
+}
+
+func TestMailKey(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		list, sender string
+		want         rules.Key
+		ok           bool
+	}{
+		{" News.Example.ORG ", "a@example.org", rules.Key{Kind: rules.KeyList, Value: "news.example.org"}, true},
+		{"", " A@Example.org", rules.Key{Kind: rules.KeySender, Value: "a@example.org"}, true},
+		{"", "  ", rules.Key{Kind: rules.KeySender}, false},
+		{strings.Repeat("l", 256), "a@example.org", rules.Key{Kind: rules.KeyList, Value: strings.Repeat("l", 256)}, false},
+	} {
+		if got, ok := rules.MailKey(tc.list, tc.sender); got != tc.want || ok != tc.ok {
+			t.Errorf("%q %q: %v %v", tc.list, tc.sender, got, ok)
+		}
+	}
+}
+
+// A remembered folder becomes a rule for the same mail and back. A sender never becomes a domain.
+func TestRememberedRule(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		key      rules.Key
+		category string
+		want     string
+		ok       bool
+	}{
+		{rules.Key{Kind: rules.KeySender, Value: "a@example.org"}, "", "info", true},
+		{rules.Key{Kind: rules.KeyList, Value: "news.example.org"}, "", "automated", true},
+		{rules.Key{Kind: rules.KeySender, Value: "a@example.org"}, "needs_you", "needs_you", true},
+		{rules.Key{Kind: rules.KeySender, Value: "example.org"}, "", "", false},
+		{rules.Key{Kind: rules.KeySender, Value: "@example.org"}, "", "", false},
+		{rules.Key{Kind: rules.KeySender, Value: "a@"}, "", "", false},
+	} {
+		r, err := tc.key.Remembered(box, "Work", tc.category)
+		if (err == nil) != tc.ok || r.Category != tc.want {
+			t.Errorf("%v: %+v %v", tc.key, r, err)
+			continue
+		}
+		if key, ok := r.Key(); tc.ok && (!ok || key != tc.key) {
+			t.Errorf("%v comes back as %v", tc.key, key)
+		}
+	}
+	move := rules.Rule{MailboxID: box, Action: rules.Move, Folder: "Work", Conditions: rules.Conditions{Sender: "A@example.org"}}
+	with := func(change func(r *rules.Rule)) rules.Rule {
+		r := move
+		change(&r)
+		return r
+	}
+	others := []rules.Rule{
+		with(func(r *rules.Rule) { r.MailboxID = uuid.Nil }),
+		with(func(r *rules.Rule) { r.Action, r.Folder = rules.Archive, "" }),
+		with(func(r *rules.Rule) { r.Subject = "Bill" }),
+		with(func(r *rules.Rule) { r.ListID = "l" }),
+		with(func(r *rules.Rule) { r.Sender = "example.org" }),
+		with(func(r *rules.Rule) { r.Sender = "@example.org" }),
+		with(func(r *rules.Rule) { r.Sender, r.GithubOwner = "", "acme" }),
+	}
+	for _, r := range others {
+		if key, ok := r.Key(); ok {
+			t.Errorf("%+v says the same as %v", r.Conditions, key)
+		}
+	}
+	another := with(func(r *rules.Rule) { r.MailboxID = uuid.New() })
+	if same := rules.WithKey(append(others, another, move), box, rules.Key{Kind: rules.KeySender, Value: "a@example.org"}); len(same) != 1 || same[0] != move {
+		t.Errorf("rules with the key: %+v", same)
+	}
+}

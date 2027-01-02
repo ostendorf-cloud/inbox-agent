@@ -134,6 +134,6 @@ async function act(kind: ActionKind) {
         {{ t('rules.fromMessage') }}
       </UiButton>
     </div>
-    <RuleDialog v-if="ruling" v-model:open="ruling" :initial="rule" />
+    <RulePanel v-if="ruling" v-model:open="ruling" :initial="rule" />
   </section>
 </template>

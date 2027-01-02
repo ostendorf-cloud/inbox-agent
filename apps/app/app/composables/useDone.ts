@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { Message } from '@inbox-agent/api-client'
+import type { Message, Schemas } from '@inbox-agent/api-client'
 
 export function useDone() {
   const { $api } = useNuxtApp()
@@ -9,7 +9,7 @@ export function useDone() {
   const { t } = useI18n()
   const selected = inject(doneSelection, null)
   const pending = ref(false)
-  async function finish(messages: Message[], override?: string, remember = false) {
+  async function finish(messages: Message[]) {
     if (pending.value) return
     const refused = new Map<keyof typeof resultMessageKeys, number>()
     let refusedCount = 0
@@ -23,10 +23,10 @@ export function useDone() {
               kind: 'move',
               message_ids: batch.map((m) => m.id),
               done: batch.map((m) => ({
-                folder: override ?? m.done?.folder ?? '',
-                ...(override === undefined && m.done?.create ? { create: true } : {}),
-                override: override !== undefined,
-                remember,
+                folder: m.done?.folder ?? '',
+                ...(m.done?.create ? { create: true } : {}),
+                override: false,
+                remember: false,
               })),
             },
           }),
@@ -69,5 +69,34 @@ export function useDone() {
       }
     }
   }
-  return { pending, finish }
+
+  /**
+   * Finishes one mail with a folder the person chose, and remembers it when the choice says so.
+   * Gives the reason in words when the server refuses, for the form that still holds the choice.
+   */
+  async function choose(message: Message, choice: Schemas['DoneChoice'], owner: string): Promise<string> {
+    pending.value = true
+    try {
+      const [answer] = body(
+        await $api.POST('/v1/actions', {
+          body: { kind: 'move', message_ids: [message.id], done: [choice] },
+        }),
+      ).items
+      if (!answer) return t('errors.code.unknown')
+      if (answer.result === 'not_open') return t('done.notOpen', 1)
+      if (!taken(answer.result)) {
+        refresh('folders')
+        return t(resultMessageKeys[answer.result], 1)
+      }
+      selected?.delete(message.id)
+      if (answer.saved) notify.saved(answer.saved, owner, choice.folder)
+      return ''
+    } catch (error) {
+      return t(errorMessageKey(error))
+    } finally {
+      pending.value = false
+      refresh('messages', 'cleanup', 'rules', 'done-folders')
+    }
+  }
+  return { pending, finish, choose }
 }

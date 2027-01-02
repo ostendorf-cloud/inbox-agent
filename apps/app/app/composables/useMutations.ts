@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 
 import { useMutation, useQueryCache } from '@pinia/colada'
-import type { ActionKind, Schemas } from '@inbox-agent/api-client'
+import { ApiError, type ActionKind, type Schemas } from '@inbox-agent/api-client'
 
 /** Every change the app makes. A change refreshes the reads it touches. */
 export function useMutations() {
@@ -10,6 +10,11 @@ export function useMutations() {
 
   function refresh(...roots: string[]) {
     for (const root of roots) void cache.invalidateQueries({ key: [root] })
+  }
+
+  // The list of folders is kept for a while. A refusal tells that it is out of date.
+  function checkFolders(error: unknown) {
+    if (error instanceof ApiError && error.code === 'folder_unavailable') refresh('folders')
   }
 
   const updateMe = useMutation({
@@ -200,7 +205,7 @@ export function useMutations() {
   })
 
   // A change of the rules changes proposals and groups of stored mail.
-  const changedRules = () => refresh('rules', 'rule-suggestions', 'messages')
+  const changedRules = () => refresh('rules', 'rule-suggestions', 'messages', 'done-folders')
 
   const createRule = useMutation({
     mutation: async (input: Schemas['RuleCreate']) => body(await $api.POST('/v1/rules', { body: input })),
@@ -243,7 +248,57 @@ export function useMutations() {
           params: { path: { rule_id: input.id } },
         }),
       ),
+    onError: checkFolders,
     onSettled: changedRules,
+  })
+
+  const convertRule = useMutation({
+    mutation: async (input: { id: string; conversion: Schemas['Conversion'] }) =>
+      body(
+        await $api.POST('/v1/rules/{rule_id}/convert', {
+          params: { path: { rule_id: input.id } },
+          body: input.conversion,
+        }),
+      ),
+    onError: checkFolders,
+    onSettled: changedRules,
+  })
+
+  const updateDoneFolder = useMutation({
+    mutation: async (input: { id: string; changes: Schemas['DoneFolderUpdate'] }) =>
+      body(
+        await $api.PATCH('/v1/done-folders/{done_folder_id}', {
+          params: { path: { done_folder_id: input.id } },
+          body: input.changes,
+        }),
+      ),
+    onError: checkFolders,
+    onSettled: () => refresh('done-folders', 'messages', 'cleanup'),
+  })
+
+  // The entry itself is not read again: it is gone, and its panel is still closing.
+  function endedDoneFolder() {
+    void cache.invalidateQueries({ key: ['done-folders', 'list'] })
+    refresh('rules', 'rule-suggestions', 'messages', 'cleanup')
+  }
+
+  const deleteDoneFolder = useMutation({
+    mutation: async (id: string) => {
+      await $api.DELETE('/v1/done-folders/{done_folder_id}', { params: { path: { done_folder_id: id } } })
+    },
+    onSettled: endedDoneFolder,
+  })
+
+  const convertDoneFolder = useMutation({
+    mutation: async (input: { id: string; conversion: Schemas['Conversion'] }) =>
+      body(
+        await $api.POST('/v1/done-folders/{done_folder_id}/convert', {
+          params: { path: { done_folder_id: input.id } },
+          body: input.conversion,
+        }),
+      ),
+    onError: checkFolders,
+    onSettled: endedDoneFolder,
   })
 
   const createRuleRun = useMutation({
@@ -322,6 +377,10 @@ export function useMutations() {
     moveRule,
     dismissSuggestion,
     switchRule,
+    convertRule,
+    updateDoneFolder,
+    deleteDoneFolder,
+    convertDoneFolder,
     createRuleRun,
     changeRuleRun,
     undoActions,

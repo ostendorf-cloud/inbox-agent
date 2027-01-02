@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: Elastic-2.0
 
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { ownLists } from './data.ts'
-import { apiOrigin, expect, expectAccessible, expectNoSidewaysScroll, signIn, test } from './fixtures.ts'
+import {
+  apiOrigin,
+  enlargeText,
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  signIn,
+  test,
+} from './fixtures.ts'
 
 test.beforeEach(async ({ context }) => {
   await signIn(context)
@@ -12,6 +20,17 @@ async function calls(request: APIRequestContext) {
   const response = await request.get(`${apiOrigin}/__mock/calls`)
   return (await response.json()) as { method: string; path: string; body: Record<string, unknown> }[]
 }
+
+/** Everything that adds a rule is behind the one button of the page. */
+async function add(page: Page, item: string | RegExp) {
+  await page.getByRole('button', { name: 'New rule' }).click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
+const own = 'Create your own rule'
+const arrivals = (page: Page) =>
+  page.getByRole('list', { name: 'At once, when a mail arrives' }).getByRole('listitem')
+const remembered = (page: Page) =>
+  page.getByRole('list', { name: 'When you click Done' }).getByRole('listitem')
 
 test('a rule from a mail shows what it matches and creates a folder', async ({ page, request }) => {
   await page.goto('/en-US')
@@ -23,7 +42,7 @@ test('a rule from a mail shows what it matches and creates a folder', async ({ p
   await expect(dialog).toContainText('mails of the last 7 days match.')
 
   await dialog.getByLabel('Then').selectOption('move')
-  await dialog.getByRole('button', { name: 'New folder' }).click()
+  await dialog.getByLabel('Folder', { exact: true }).selectOption({ label: 'New folder' })
   await dialog.getByLabel('Name of the new folder').fill('Bills')
   await dialog.getByLabel('Inside').selectOption('Archive')
   // Nothing is created while typing.
@@ -49,7 +68,7 @@ test('rules are added, put in order, changed and deleted', async ({ page }) => {
   await expectAccessible(page)
 
   for (const subject of ['first', '<img src=x onerror="alert(1)">']) {
-    await page.getByRole('button', { name: 'New rule' }).click()
+    await add(page, own)
     const dialog = page.getByRole('dialog', { name: 'New rule' })
     await dialog.getByRole('button', { name: 'Save rule' }).click()
     await expect(dialog.getByRole('alert')).toContainText('Fill in at least one condition.')
@@ -57,24 +76,32 @@ test('rules are added, put in order, changed and deleted', async ({ page }) => {
     await dialog.getByRole('button', { name: 'Save rule' }).click()
     await expect(dialog).toBeHidden()
   }
-  const rules = page.getByRole('list', { name: 'Your rules' }).getByRole('listitem')
+  const rules = arrivals(page)
   await expect(rules).toHaveCount(2)
   // A condition is text.
   await expect(rules.nth(1)).toContainText('<img src=x onerror="alert(1)">')
   await expect(rules.locator('img')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Move rule 2 up' }).click()
-  await expect(rules.nth(1)).toContainText('first')
-  await page.getByRole('button', { name: 'Edit rule 2' }).click()
+  await rules.nth(1).getByRole('button').click()
   const dialog = page.getByRole('dialog', { name: 'Change rule' })
+  await expect(dialog).toContainText('Place 2 of 2.')
+  await dialog.getByRole('button', { name: 'Up', exact: true }).click()
+  await expect(dialog).toContainText('Place 1 of 2.')
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(rules.nth(1)).toContainText('first')
+  await rules.nth(1).getByRole('button').click()
   await dialog.getByLabel('Subject contains').fill('second')
   await dialog.getByRole('button', { name: 'Save rule' }).click()
   await expect(rules.nth(1)).toContainText('second')
   await expectAccessible(page)
 
-  await page.getByRole('button', { name: 'Delete rule 1' }).click()
+  await rules.nth(0).getByRole('button').click()
+  await dialog.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
   await expect(rules).toHaveCount(1)
+  await expect(dialog).toBeHidden()
 })
 
 test.describe('failures', () => {
@@ -99,7 +126,7 @@ test.describe('failures', () => {
 
 test('the trash is no folder for a rule', async ({ page }) => {
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'New rule' }).click()
+  await add(page, own)
   const dialog = page.getByRole('dialog', { name: 'New rule' })
   await dialog.getByLabel('Sender').fill('jamie@example.com')
   await dialog.getByLabel('Mailbox').selectOption({ index: 1 })
@@ -107,7 +134,7 @@ test('the trash is no folder for a rule', async ({ page }) => {
   const folder = dialog.getByLabel('Folder', { exact: true })
   await expect(folder.getByRole('option', { name: 'Invoices' })).toBeAttached()
   await expect(folder.getByRole('option', { name: 'Trash' })).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'New folder' }).click()
+  await dialog.getByLabel('Folder', { exact: true }).selectOption({ label: 'New folder' })
   await expect(dialog.getByLabel('Inside').getByRole('option', { name: 'Trash' })).toHaveCount(0)
 })
 
@@ -118,18 +145,19 @@ for (const [button, message, left] of [
   test(`a suggested rule: ${button}`, async ({ page, request }) => {
     await request.post(`${apiOrigin}/__mock/suggest`)
     await page.goto('/en-US/rules')
+    await add(page, 'Suggested rules (1)')
     await expect(page.getByText('You decided this way 5 times:')).toBeVisible()
     await expectAccessible(page)
     await page.getByRole('button', { name: button }).click()
     await expect(page.getByText(message)).toBeVisible()
     if (left === 0) await expect(page.getByText('No rules yet')).toBeVisible()
-    else await expect(page.getByRole('list', { name: 'Your rules' }).getByRole('listitem')).toHaveCount(left)
+    else await expect(arrivals(page)).toHaveCount(left)
   })
 }
 
 test('the GitHub rules are shown before they are added', async ({ page, request }) => {
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'Set up GitHub' }).click()
+  await add(page, 'Rules for GitHub mail')
   const dialog = page.getByRole('dialog', { name: 'Rules for GitHub mail' })
   await dialog.getByLabel('Your own accounts').fill('acme, other')
   await dialog.getByLabel('Folder', { exact: true }).selectOption('Travel')
@@ -147,7 +175,7 @@ test('the GitHub rules are shown before they are added', async ({ page, request 
 
 test('more accounts than the GitHub rules take are named as the problem', async ({ page }) => {
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'Set up GitHub' }).click()
+  await add(page, 'Rules for GitHub mail')
   const dialog = page.getByRole('dialog', { name: 'Rules for GitHub mail' })
   await dialog.getByLabel('Your own accounts').fill('a b c d e f g h i j k')
   await dialog.getByLabel('Folder', { exact: true }).selectOption('Travel')
@@ -158,7 +186,7 @@ test('more accounts than the GitHub rules take are named as the problem', async 
 test('without moving, the GitHub rules say why they cannot be used', async ({ page, request }) => {
   await request.post(`${apiOrigin}/__mock/no-move`)
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'Set up GitHub' }).click()
+  await add(page, 'Rules for GitHub mail')
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('cannot move mail')
   await expect(dialog.getByRole('button', { name: 'Add these rules' })).toBeDisabled()
@@ -182,9 +210,9 @@ test('one click confirms a group with several lists', async ({ page, request }) 
   expect((await calls(request)).map((call) => call.path)).toEqual(['/v1/actions/confirm'])
 })
 
-for (const [locale, title, button] of [
-  ['de-DE', 'Regeln', 'Neue Regel'],
-  ['en-US', 'Rules', 'New rule'],
+for (const [locale, title, button, item] of [
+  ['de-DE', 'Regeln', 'Neue Regel', 'Eigene Regel anlegen'],
+  ['en-US', 'Rules', 'New rule', own],
 ] as const) {
   test.describe('at 360 px', () => {
     test.use({ viewport: { width: 360, height: 800 } })
@@ -196,6 +224,8 @@ for (const [locale, title, button] of [
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
       await page.getByRole('button', { name: button }).click()
+      await expectAccessible(page)
+      await page.getByRole('menuitem', { name: item }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
       await expectNoSidewaysScroll(page)
       await expectAccessible(page)
@@ -206,26 +236,27 @@ for (const [locale, title, button] of [
 test('a rule of another mailbox keeps its folder when it is changed', async ({ page, request }) => {
   await request.post(`${apiOrigin}/__mock/two-mailboxes`)
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'Edit rule 1' }).click()
+  await arrivals(page).nth(0).getByRole('button').click()
   const dialog = page.getByRole('dialog', { name: 'Change rule' })
   await expect(dialog.getByLabel('Folder', { exact: true })).toHaveValue('Travel')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await page.getByRole('button', { name: 'Edit rule 2' }).click()
+  await expect(dialog).toBeHidden()
+  await arrivals(page).nth(1).getByRole('button').click()
   await expect(dialog.getByLabel('Folder', { exact: true })).toHaveValue('Invoices')
 })
 
 test('a rule is switched on after its preview, and off without a question', async ({ page, request }) => {
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'New rule' }).click()
+  await add(page, own)
   const form = page.getByRole('dialog', { name: 'New rule' })
   await form.getByLabel('Sender').fill('jamie@example.com')
   await form.getByLabel('Then').selectOption('archive')
   await form.getByLabel('Also mark the mail as read').check()
   await form.getByRole('button', { name: 'Save rule' }).click()
 
-  const rule = page.getByRole('list', { name: 'Your rules' }).getByRole('listitem')
-  await expect(rule).toContainText('Archive, also mark as read')
-  const toggle = page.getByRole('switch', { name: 'Act by itself, rule 1' })
+  const rule = arrivals(page)
+  await expect(rule).toContainText('Archive, also mark as read · Proposal only')
+  const toggle = page.getByRole('switch', { name: 'Act without a click: jamie@example.com' })
   await expect(toggle).not.toBeChecked()
   await toggle.click()
   const dialog = page.getByRole('dialog', { name: 'Let this rule act by itself?' })
@@ -236,7 +267,7 @@ test('a rule is switched on after its preview, and off without a question', asyn
   expect((await calls(request)).filter((call) => call.path.endsWith('/switch-on'))).toEqual([])
   await dialog.getByRole('button', { name: 'Switch on' }).click()
   await expect(toggle).toBeChecked()
-  await expect(rule).toContainText('changes without a click.')
+  await expect(rule).not.toContainText('Proposal only')
   await expectAccessible(page)
 
   await toggle.click()
@@ -252,18 +283,22 @@ for (const [button, switched] of [
   test(`a held rule: ${button}`, async ({ page, request }) => {
     await request.post(`${apiOrigin}/__mock/held`)
     await page.goto('/en-US/rules')
-    await expect(page.getByText('1,200 mails matched at once.')).toBeVisible()
+    await expect(arrivals(page)).toContainText('Waits for you, 1,200 mails at once')
+    await arrivals(page).getByRole('button').click()
+    const dialog = page.getByRole('dialog', { name: 'Change rule' })
+    await expect(dialog.getByText('1,200 mails matched at once.')).toBeVisible()
     await expectAccessible(page)
-    await page.getByRole('button', { name: button }).click()
-    await expect(page.getByText('matched at once')).toBeHidden()
-    const toggle = page.getByRole('switch', { name: 'Act by itself, rule 1' })
+    await dialog.getByRole('button', { name: button }).click()
+    await expect(dialog.getByText('matched at once')).toBeHidden()
+    await page.keyboard.press('Escape')
+    const toggle = page.getByRole('switch', { name: 'Act without a click: jamie@example.com' })
     await expect(toggle).toBeChecked({ checked: switched })
   })
 }
 
 test('a rule is applied to the inbox from the count to the undo', async ({ page, request }) => {
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'New rule' }).click()
+  await add(page, own)
   const form = page.getByRole('dialog', { name: 'New rule' })
   await form.getByLabel('Mailbox').selectOption({ index: 1 })
   await form.getByLabel('Sender').fill('jamie@example.com')
@@ -271,7 +306,8 @@ test('a rule is applied to the inbox from the count to the undo', async ({ page,
   await form.getByLabel('Folder', { exact: true }).selectOption('Travel')
   await form.getByRole('button', { name: 'Save rule' }).click()
 
-  await page.getByRole('button', { name: 'Apply to the inbox, rule 1' }).click()
+  await arrivals(page).nth(0).getByRole('button').click()
+  await page.getByRole('button', { name: 'Apply to the inbox' }).click()
   const dialog = page.getByRole('dialog', { name: 'Apply this rule to the inbox' })
   await dialog.getByRole('button', { name: 'Count mails' }).click()
   await expect(dialog.getByText('Change 3 mails?')).toBeVisible()
@@ -291,7 +327,8 @@ test('a rule is applied to the inbox from the count to the undo', async ({ page,
 test('a count that is not confirmed is deleted when the dialog closes', async ({ page, request }) => {
   await request.post(`${apiOrigin}/__mock/held`)
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'Apply to the inbox, rule 1' }).click()
+  await arrivals(page).nth(0).getByRole('button').click()
+  await page.getByRole('button', { name: 'Apply to the inbox' }).click()
   const dialog = page.getByRole('dialog', { name: 'Apply this rule to the inbox' })
   await dialog.getByRole('button', { name: 'Count mails' }).click()
   await expect(dialog.getByText('Change 3 mails?')).toBeVisible()
@@ -308,7 +345,7 @@ test('a count that answers after its dialog closed is stopped and belongs to no 
 }) => {
   await request.post(`${apiOrigin}/__mock/held`)
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'New rule' }).click()
+  await add(page, own)
   const form = page.getByRole('dialog', { name: 'New rule' })
   await form.getByLabel('Mailbox').selectOption({ index: 1 })
   await form.getByLabel('Subject contains').fill('invoice')
@@ -323,11 +360,14 @@ test('a count that answers after its dialog closed is stopped and belongs to no 
     await route.fulfill({ response })
   })
   const dialog = page.getByRole('dialog', { name: 'Apply this rule to the inbox' })
-  await page.getByRole('button', { name: 'Apply to the inbox, rule 1' }).click()
+  await arrivals(page).nth(0).getByRole('button').click()
+  await page.getByRole('button', { name: 'Apply to the inbox' }).click()
   await dialog.getByRole('button', { name: 'Count mails' }).click()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
-  await page.getByRole('button', { name: 'Apply to the inbox, rule 2' }).click()
+  await page.keyboard.press('Escape')
+  await arrivals(page).nth(1).getByRole('button').click()
+  await page.getByRole('button', { name: 'Apply to the inbox' }).click()
   answer.resolve(undefined)
   await expect
     .poll(async () => (await calls(request)).filter((call) => call.path.endsWith('/stop')).length)
@@ -339,6 +379,7 @@ test('a count that answers after its dialog closed is stopped and belongs to no 
 test('a run that stopped in its first batch can be undone', async ({ page, request }) => {
   await request.post(`${apiOrigin}/__mock/begun`)
   await page.goto('/en-US/rules')
+  await arrivals(page).nth(0).getByRole('button').click()
   const run = page.getByRole('region', { name: /^Last run in/ })
   await expect(run).toContainText('0 of 5 mails done')
   await run.getByRole('button', { name: /^Undo the run/ }).click()
@@ -395,11 +436,194 @@ test.describe('automatic rules at 360 px', () => {
 
 test('Done setup saves frequent senders without filing mail', async ({ page, request }) => {
   await page.goto('/en-US/rules')
-  await page.getByRole('button', { name: 'Choose Done folders for frequent senders' }).click()
+  await add(page, 'Folders for frequent senders')
   await page.getByRole('button', { name: 'Read inbox' }).click()
   await page.getByRole('checkbox', { name: /news@shop/ }).click()
   await page.getByLabel('Folder', { exact: true }).selectOption('Invoices')
   await page.getByRole('button', { name: 'Save selected folders (1)' }).click()
-  await expect(page.getByText(/news@shop.*Invoices/)).toBeVisible()
+  await expect(page.getByRole('dialog').getByText(/news@shop.*Invoices/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(remembered(page)).toContainText('To Invoices')
   expect((await calls(request)).some((c) => c.path === '/v1/actions' || c.path === '/v1/rules')).toBe(false)
 })
+
+test('an entry remembered earlier is listed, switched, changed and forgotten', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/legacy`)
+  await page.goto('/en-US/rules')
+  const row = remembered(page)
+  await expect(row).toContainText('jamie@example.com')
+  await expect(row).toContainText('To Travel')
+  const toggle = row.getByRole('switch', { name: 'Select on Done: jamie@example.com' })
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(row).toContainText('To Travel · Off')
+  // The switch opened no panel.
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await toggle.click()
+  await expect(toggle).toBeChecked()
+
+  // With the keyboard: the panel opens, and the focus comes back to the row.
+  await row.getByRole('button').focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Change remembered folder' })
+  await expect(dialog.getByLabel('Folder', { exact: true })).toHaveValue('Travel')
+  await expect(dialog.getByRole('radio', { name: /When I click Done/ })).toBeChecked()
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(row.getByRole('button')).toBeFocused()
+  await expect(page).toHaveURL(/\/rules$/)
+
+  await row.getByRole('button').click()
+  await dialog.getByLabel('Folder', { exact: true }).selectOption('Invoices')
+  await dialog.getByRole('button', { name: 'Save folder' }).click()
+  await expect(row).toContainText('To Invoices')
+  await row.getByRole('button').click()
+  await dialog.getByRole('button', { name: 'Delete' }).click()
+  const question = page.getByRole('alertdialog', { name: 'Forget the folder for jamie@example.com?' })
+  await expectAccessible(page)
+  await question.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('No rules yet')).toBeVisible()
+})
+
+test('news from the server leaves an open form alone', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/legacy`)
+  await request.post(`${apiOrigin}/__mock/held`)
+  await page.goto('/en-US/rules')
+  await remembered(page).getByRole('button').click()
+  const folder = page.getByRole('dialog').getByLabel('Folder', { exact: true })
+  await folder.selectOption('Invoices')
+  const entryRead = page.waitForResponse('**/v1/done-folders/*')
+  await request.post(`${apiOrigin}/__mock/arrive`)
+  await entryRead
+  await expect(folder).toHaveValue('Invoices')
+  await page.keyboard.press('Escape')
+
+  await arrivals(page).getByRole('button').click()
+  const sender = page.getByRole('dialog', { name: 'Change rule' }).getByLabel('Sender')
+  await sender.fill('sam@example.com')
+  const rulesRead = page.waitForResponse('**/v1/rules')
+  await request.post(`${apiOrigin}/__mock/arrive`)
+  await rulesRead
+  await expect(sender).toHaveValue('sam@example.com')
+})
+
+test('the time of an entry changes in both directions', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/legacy`)
+  await page.goto('/en-US/rules')
+  await remembered(page).getByRole('button').click()
+  const folder = page.getByRole('dialog', { name: 'Change remembered folder' })
+  await folder.getByRole('radio', { name: /At once/ }).check()
+  await folder.getByRole('button', { name: 'Save folder' }).click()
+  await expect(page.getByText('New mail from jamie@example.com now goes straight to Travel.')).toBeVisible()
+  await expect(arrivals(page)).toContainText('To Travel')
+  await expect(arrivals(page).getByRole('switch')).toBeChecked()
+  await expect(page.getByText('No folder is remembered yet.')).toBeVisible()
+
+  await arrivals(page).getByRole('button').click()
+  const rule = page.getByRole('dialog', { name: 'Change rule' })
+  await rule.getByRole('radio', { name: /When I click Done/ }).check()
+  await expect(rule).toContainText('The rule is deleted.')
+  await expect(rule.getByLabel('Sender')).toHaveCount(0)
+  await expectAccessible(page)
+  await rule.getByRole('button', { name: 'Save rule' }).click()
+  await expect(remembered(page)).toContainText('To Travel')
+  await expect(page.getByText('No rule acts on new mail yet.')).toBeVisible()
+})
+
+test.describe('refused changes', () => {
+  test.use({ allowStatuses: [401, 404, 409] })
+
+  test('an entry of the other time is only replaced after a second click', async ({ page, request }) => {
+    await request.post(`${apiOrigin}/__mock/legacy`)
+    await request.post(`${apiOrigin}/__mock/held`)
+    await page.goto('/en-US/rules')
+    await remembered(page).getByRole('button').click()
+    const dialog = page.getByRole('dialog', { name: 'Change remembered folder' })
+    await dialog.getByLabel('Folder', { exact: true }).selectOption('Invoices')
+    await dialog.getByRole('radio', { name: /At once/ }).check()
+    await dialog.getByRole('button', { name: 'Save folder' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('A rule already moves this mail')
+    await expect(dialog.getByLabel('Folder', { exact: true })).toHaveValue('Invoices')
+    await dialog.getByRole('button', { name: 'Save folder' }).click()
+    await expect(dialog).toBeHidden()
+    const sent = (await calls(request)).filter((call) => call.path.endsWith('/convert'))
+    expect(sent.map((call) => call.body)).toEqual([
+      { folder: 'Invoices' },
+      { folder: 'Invoices', replaces: '01945c6e-7b3a-7c1e-9d2f-000000070010' },
+    ])
+    await expect(arrivals(page)).toHaveCount(1)
+    await expect(arrivals(page)).toContainText('To Invoices')
+  })
+
+  test('a folder that is gone is named and never offered', async ({ page, request }) => {
+    await request.post(`${apiOrigin}/__mock/legacy`)
+    await request.post(`${apiOrigin}/__mock/rename-folder`)
+    await page.goto('/en-US/rules')
+    const row = remembered(page)
+    await row.getByRole('switch').click()
+    await expect(row.getByRole('switch')).not.toBeChecked()
+    await row.getByRole('switch').click()
+    const dialog = page.getByRole('dialog', { name: 'Change remembered folder' })
+    await expect(dialog.getByRole('alert')).toContainText('The folder Travel no longer exists')
+    const folder = dialog.getByLabel('Folder', { exact: true })
+    await expect(folder).toHaveValue('')
+    await expect(folder.getByRole('option', { name: 'Travel' })).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: 'Save folder' })).toBeDisabled()
+    await expectAccessible(page)
+    await folder.selectOption('Trips')
+    await dialog.getByRole('button', { name: 'Save folder' }).click()
+    await expect(row).toContainText('To Trips')
+  })
+
+  test('a link to an entry that is gone says so', async ({ page, request }) => {
+    await request.post(`${apiOrigin}/__mock/legacy`)
+    for (const query of ['rule', 'folder']) {
+      await page.goto(`/en-US/rules?${query}=01945c6e-7b3a-7c1e-9d2f-000000099999`)
+      await expect(page.getByRole('alert')).toContainText('This rule or folder no longer exists.')
+    }
+  })
+})
+
+test('a link leads to an entry that is not on the first page', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/legacy`)
+  await request.post(`${apiOrigin}/__mock/many-folders`)
+  await page.goto('/en-US/rules?folder=01945c6e-7b3a-7c1e-9d2f-000000071001')
+  const dialog = page.getByRole('dialog', { name: 'Change remembered folder' })
+  await expect(dialog).toContainText('jamie@example.com')
+  await page.reload()
+  await expect(dialog).toContainText('jamie@example.com')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await expect(remembered(page)).toHaveCount(50)
+  await page.getByRole('button', { name: 'Load more' }).click()
+  await expect(remembered(page)).toHaveCount(61)
+})
+
+test('a rule that leaves mail in the inbox has no switch', async ({ page }) => {
+  await page.goto('/en-US/rules')
+  await add(page, own)
+  const form = page.getByRole('dialog', { name: 'New rule' })
+  await form.getByLabel('Sender').fill('jamie@example.com')
+  await form.getByRole('button', { name: 'Save rule' }).click()
+  await expect(arrivals(page)).toContainText('Always on')
+  await expect(page.getByRole('switch')).toHaveCount(0)
+})
+
+for (const locale of ['de-DE', 'en-US'] as const) {
+  test(`both groups fit a phone and large text in ${locale}`, async ({ page, request }) => {
+    await request.post(`${apiOrigin}/__mock/example-rules?locale=${locale}`)
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto(`/${locale}/rules`)
+    await expect(page.getByRole('switch')).toHaveCount(5)
+    await expectNoSidewaysScroll(page)
+    await expectAccessible(page)
+    await page.getByRole('button', { name: 'billing@cloud.example' }).click()
+    await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(2)
+    await expectNoSidewaysScroll(page)
+    await page.keyboard.press('Escape')
+    await enlargeText(page)
+    await expectNoSidewaysScroll(page)
+    await page.getByRole('button', { name: 'billing@cloud.example' }).click()
+    await expectNoSidewaysScroll(page)
+  })
+}

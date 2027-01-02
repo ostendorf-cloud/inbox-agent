@@ -111,6 +111,8 @@ func content(t *testing.T, p *pgxpool.Pool) []string {
 			defaults = `{"target":null,"create_folder":false}`
 		case "actions":
 			defaults = `{"create_folder":false,"service_route":false}`
+		case "done_folders":
+			defaults = `{"enabled":true}`
 		}
 		for _, row := range column(t, p, "SELECT ($1::jsonb || to_jsonb(x))::text FROM "+table+" x ORDER BY 1", defaults) {
 			out = append(out, table+" "+row)

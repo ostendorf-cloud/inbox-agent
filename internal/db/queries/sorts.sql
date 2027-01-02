@@ -81,8 +81,8 @@ SELECT h.uid::bigint AS uid, dl.folder AS list_folder, ds.folder AS sender_folde
 FROM headers h
 LEFT JOIN service_senders ss ON ss.user_id = sqlc.arg(user_id) AND ss.mailbox_id = sqlc.arg(mailbox_id) AND ss.sender = lower(btrim(h.sender))
 LEFT JOIN services g ON g.user_id = sqlc.arg(user_id) AND g.mailbox_id = sqlc.arg(mailbox_id) AND g.id = ss.service_id
-LEFT JOIN done_folders dl ON dl.user_id = sqlc.arg(user_id) AND dl.mailbox_id = sqlc.arg(mailbox_id) AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(h.list_key))
-LEFT JOIN done_folders ds ON ds.user_id = sqlc.arg(user_id) AND ds.mailbox_id = sqlc.arg(mailbox_id) AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(h.sender))
+LEFT JOIN done_folders dl ON dl.user_id = sqlc.arg(user_id) AND dl.mailbox_id = sqlc.arg(mailbox_id) AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(h.list_key)) AND dl.enabled
+LEFT JOIN done_folders ds ON ds.user_id = sqlc.arg(user_id) AND ds.mailbox_id = sqlc.arg(mailbox_id) AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(h.sender)) AND ds.enabled
 ORDER BY h.uid LIMIT 100;
 
 -- name: SortSample :many

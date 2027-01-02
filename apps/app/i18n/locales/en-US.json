@@ -561,31 +561,26 @@
       "ruleLimit": "You have 200 rules, which is the most. Delete one first.",
       "pushOff": "Notifications are off on this server.",
       "pushSubscriptionLimit": "10 browsers get notifications already. Remove one under Settings first.",
-      "folderNotAllowed": "A rule cannot move mail into the trash or the junk folder by itself. Choose another folder.",
+      "folderNotAllowed": "Mail cannot go to the trash or the junk folder this way. Choose another folder.",
       "folderUnavailable": "The folder cannot be opened. It may have been renamed or deleted in your mail program.",
       "runOpen": "This mailbox still works on a run. Wait until it is done, or stop it.",
-      "runOutdated": "The server gave the mails of the inbox new numbers. Count the mails again."
+      "runOutdated": "The server gave the mails of the inbox new numbers. Count the mails again.",
+      "notConvertible": "Only a rule that moves the mail of one sender address or one mailing list can wait for Done.",
+      "savedEntryExists": "Another entry for the same mail exists. Check it under Rules and try again.",
+      "savedEntryAmbiguous": "Several rules move the same mail. Delete the extra ones under Rules and try again."
     }
   },
   "rules": {
-    "intro": "Sort mail by fixed conditions. A rule proposes, and you confirm. A rule that you switch on acts on new mail without a click.",
+    "intro": "What happens to your mail",
     "empty": {
       "title": "No rules yet",
-      "text": "A rule says what a mail is and what to propose for it. Add one, or start with the rules for GitHub mail."
+      "text": "A rule moves, archives or marks mail for you. Create one here, or finish a mail and remember its folder."
     },
     "new": "New rule",
-    "list": "Your rules",
-    "order": "The first rule that matches a mail decides.",
-    "number": "Rule {number}",
     "up": "Up",
-    "upNamed": "Move rule {number} up",
     "down": "Down",
-    "downNamed": "Move rule {number} down",
-    "edit": "Edit",
-    "editNamed": "Edit rule {number}",
     "delete": {
       "action": "Delete",
-      "named": "Delete rule {number}",
       "title": "Delete this rule?",
       "text": "Its open proposals for mail of the last 7 days no longer apply. Older proposals stay open. The rule no longer acts by itself. The mail in your mailbox stays where it is.",
       "done": "The rule is deleted."
@@ -639,7 +634,9 @@
       "notify": "Notify me",
       "notifyHint": "Get a notification with sender and subject when a new mail matches. It arrives in the browsers you switched on under Settings. Mail that is already read sends none.",
       "alsoMarkRead": "Also mark the mail as read",
-      "switchesOff": "This rule acts by itself. Saving a change switches that off."
+      "switchesOff": "This rule acts by itself. Saving a change switches that off.",
+      "becomesFolder": "The rule is deleted. Done selects the folder instead, and new mail stays in the inbox. Place, group and “mark as read” are lost.",
+      "replacesFolder": "Done already selects another folder for this mail, or its folder is switched off. Save again to replace it."
     },
     "preview": {
       "title": "Matching mail",
@@ -661,10 +658,10 @@
       "why": "You decided this way {count} times:",
       "add": "Add rule",
       "refuse": "Do not suggest again",
-      "refused": "This rule is not suggested again."
+      "refused": "This rule is not suggested again.",
+      "text": "They come from your earlier decisions."
     },
     "github": {
-      "action": "Set up GitHub",
       "title": "Rules for GitHub mail",
       "text": "Mail about your own repositories goes to a folder. Releases of others stay in the inbox.",
       "add": "Add these rules",
@@ -680,10 +677,7 @@
     },
     "notification": "Notification",
     "automatic": {
-      "label": "Act by itself",
-      "named": "Act by itself, rule {number}",
-      "on": "New mail that this rule matches changes without a click.",
-      "off": "This rule only proposes. Switch it on to let it change new mail without a click.",
+      "named": "Act without a click: {name}",
       "switchedOff": "The rule only proposes again.",
       "switchedOn": "The rule acts by itself from now on.",
       "title": "Let this rule act by itself?",
@@ -699,7 +693,6 @@
     },
     "run": {
       "action": "Apply to the inbox",
-      "named": "Apply to the inbox, rule {number}",
       "title": "Apply this rule to the inbox",
       "text": "@:app.name counts the mails of the inbox that this rule decides. Nothing changes before you confirm the number.",
       "count": "Count mails",
@@ -724,6 +717,50 @@
       "undone": "Undone: {count} mail is back. | Undone: {count} mails are back.",
       "lost": "{count} mail was not found. Look for it in your mail program. | {count} mails were not found. Look for them in your mail program.",
       "undoFailed": "The undo failed. Undo it again."
+    },
+    "menu": {
+      "own": "Create your own rule",
+      "senders": "Folders for frequent senders",
+      "suggestions": "Suggested rules ({count})"
+    },
+    "groups": {
+      "arrival": "At once, when a mail arrives",
+      "finish": "When you click Done",
+      "finishNote": "remembered when finishing",
+      "noArrival": "No rule acts on new mail yet. Create one with “New rule”.",
+      "noFinish": "No folder is remembered yet. Choose a folder when you finish a mail and remember it."
+    },
+    "name": {
+      "list": "List {value}",
+      "recipient": "To {value}",
+      "subject": "Subject contains “{value}”",
+      "subscribed": "only watching",
+      "reason": "Reason {value}",
+      "into": "To {folder}",
+      "notify": "{action}, notify me"
+    },
+    "state": {
+      "held": "Waits for you, {count} mails at once",
+      "proposes": "Proposal only",
+      "always": "Always on",
+      "off": "Off"
+    },
+    "gone": "This rule or folder no longer exists. It was deleted or changed in the meantime.",
+    "position": "Place {number} of {total}. The first rule that matches a mail decides.",
+    "folders": {
+      "title": "Change remembered folder",
+      "save": "Save folder",
+      "done": "The folder is saved.",
+      "deleted": "The folder is forgotten.",
+      "proposes": "The folder is now a rule that only proposes.",
+      "switchedOn": "Done selects the folder again.",
+      "switchedOff": "Done no longer selects the folder.",
+      "named": "Select on Done: {name}",
+      "off": "This folder is switched off, so Done does not select it.",
+      "offArrival": "This folder is switched off. The new rule only proposes until you switch it on.",
+      "replacesRule": "A rule already moves this mail to another folder or only proposes it. Save again to change that rule.",
+      "deleteTitle": "Forget the folder for {owner}?",
+      "deleteText": "Done then selects the archive or what another rule says. Mail that is already moved stays where it is."
     }
   },
   "undo": {
@@ -773,10 +810,24 @@
     "selectGroup": "Select all for Done",
     "save": "Save selected folders ({count})",
     "saved": "Folders saved for future Done clicks.",
-    "setup": "Choose Done folders for frequent senders",
-    "setupHint": "Select senders from the latest inbox scan. Saving changes where Done moves future mail. It moves nothing now and enables no rule.",
+    "setupHint": "Select senders from the latest inbox scan. Done then selects the folder for them. Saving moves no mail.",
     "cancel": "Cancel",
-    "read": "Mark mail as read on Done"
+    "read": "Mark mail as read on Done",
+    "rememberHint": "Creates a rule that you can change at any time.",
+    "timing": {
+      "label": "When the folder is used",
+      "finish": "When I click Done",
+      "finishHint": "The folder is already selected then.",
+      "arrival": "At once, when a mail arrives",
+      "arrivalHint": "It goes to the folder without a click and skips the inbox."
+    },
+    "replacesFolder": "This replaces {folder}, which Done selects for this mail so far.",
+    "replacesRule": "This deletes the rule that moves this mail to {folder} on arrival.",
+    "otherRule": "Another rule also matches this mail. Done selects {folder} until you change that rule.",
+    "showRule": "Show rule",
+    "savedFinish": "{folder} is now remembered for {owner}.",
+    "savedArrival": "New mail from {owner} now goes straight to {folder}.",
+    "missing": "The folder {folder} no longer exists or cannot be used here. Choose another one."
   },
   "ai": {
     "unknownLocation": "Location unknown",

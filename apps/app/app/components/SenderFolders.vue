@@ -19,7 +19,7 @@ async function save() {
       body: selected.value.map((s) => ({ id: s.id, folder: choices.value[s.id]! })),
     })
     choices.value = {}
-    refresh('cleanup', 'messages')
+    refresh('cleanup', 'messages', 'done-folders')
     notify.success(t('done.saved'))
   } catch (error) {
     notify.failure(error)
@@ -50,6 +50,7 @@ function toggle(id: string, folder?: string) {
       <FolderField
         v-if="Object.hasOwn(choices, sender.id)"
         v-model="choices[sender.id]!"
+        no-junk
         :mailbox-id="mailbox.id"
         :sender="sender.sender_name"
         :address="sender.sender_address"

@@ -233,6 +233,42 @@ func (e DoneSource) Valid() bool {
 	}
 }
 
+// Defines values for DoneFolderKeyKind.
+const (
+	DoneFolderKeyKindList   DoneFolderKeyKind = "list"
+	DoneFolderKeyKindSender DoneFolderKeyKind = "sender"
+)
+
+// Valid indicates whether the value is a known member of the DoneFolderKeyKind enum.
+func (e DoneFolderKeyKind) Valid() bool {
+	switch e {
+	case DoneFolderKeyKindList:
+		return true
+	case DoneFolderKeyKindSender:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DoneTiming.
+const (
+	Arrival DoneTiming = "arrival"
+	Finish  DoneTiming = "finish"
+)
+
+// Valid indicates whether the value is a known member of the DoneTiming enum.
+func (e DoneTiming) Valid() bool {
+	switch e {
+	case Arrival:
+		return true
+	case Finish:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GitHubKind.
 const (
 	Ci          GitHubKind = "ci"
@@ -437,6 +473,7 @@ const (
 	ProblemCodeDraftUnconfirmed      ProblemCode = "draft_unconfirmed"
 	ProblemCodeDraftsUnknown         ProblemCode = "drafts_unknown"
 	ProblemCodeFolderNotAllowed      ProblemCode = "folder_not_allowed"
+	ProblemCodeFolderUnavailable     ProblemCode = "folder_unavailable"
 	ProblemCodeForbidden             ProblemCode = "forbidden"
 	ProblemCodeHostNotAllowed        ProblemCode = "host_not_allowed"
 	ProblemCodeInboxUnavailable      ProblemCode = "inbox_unavailable"
@@ -452,6 +489,7 @@ const (
 	ProblemCodeModelUnavailable      ProblemCode = "model_unavailable"
 	ProblemCodeModelUnusable         ProblemCode = "model_unusable"
 	ProblemCodeMoveNotSupported      ProblemCode = "move_not_supported"
+	ProblemCodeNotConvertible        ProblemCode = "not_convertible"
 	ProblemCodeNotFound              ProblemCode = "not_found"
 	ProblemCodePushOff               ProblemCode = "push_off"
 	ProblemCodePushSubscriptionLimit ProblemCode = "push_subscription_limit"
@@ -459,6 +497,8 @@ const (
 	ProblemCodeRecipientUnknown      ProblemCode = "recipient_unknown"
 	ProblemCodeRuleLimit             ProblemCode = "rule_limit"
 	ProblemCodeRunOpen               ProblemCode = "run_open"
+	ProblemCodeSavedEntryAmbiguous   ProblemCode = "saved_entry_ambiguous"
+	ProblemCodeSavedEntryExists      ProblemCode = "saved_entry_exists"
 	ProblemCodeScanNeeded            ProblemCode = "scan_needed"
 	ProblemCodeSenderUnknown         ProblemCode = "sender_unknown"
 	ProblemCodeSignInFailed          ProblemCode = "sign_in_failed"
@@ -486,6 +526,8 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeDraftsUnknown:
 		return true
 	case ProblemCodeFolderNotAllowed:
+		return true
+	case ProblemCodeFolderUnavailable:
 		return true
 	case ProblemCodeForbidden:
 		return true
@@ -517,6 +559,8 @@ func (e ProblemCode) Valid() bool {
 		return true
 	case ProblemCodeMoveNotSupported:
 		return true
+	case ProblemCodeNotConvertible:
+		return true
 	case ProblemCodeNotFound:
 		return true
 	case ProblemCodePushOff:
@@ -530,6 +574,10 @@ func (e ProblemCode) Valid() bool {
 	case ProblemCodeRuleLimit:
 		return true
 	case ProblemCodeRunOpen:
+		return true
+	case ProblemCodeSavedEntryAmbiguous:
+		return true
+	case ProblemCodeSavedEntryExists:
 		return true
 	case ProblemCodeScanNeeded:
 		return true
@@ -689,6 +737,24 @@ func (e RuleRunUndoState) Valid() bool {
 	case RuleRunUndoStateFailed:
 		return true
 	case RuleRunUndoStateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SavedEntryKind.
+const (
+	SavedEntryKindDoneFolder SavedEntryKind = "done_folder"
+	SavedEntryKindRule       SavedEntryKind = "rule"
+)
+
+// Valid indicates whether the value is a known member of the SavedEntryKind enum.
+func (e SavedEntryKind) Valid() bool {
+	switch e {
+	case SavedEntryKindDoneFolder:
+		return true
+	case SavedEntryKindRule:
 		return true
 	default:
 		return false
@@ -1162,6 +1228,19 @@ type Content struct {
 	Truncated bool `json:"truncated"`
 }
 
+// Conversion How to change when a saved folder is used.
+type Conversion struct {
+	// Folder The new folder. Left out keeps the folder.
+	//
+	// Example: Archive/Invoices
+	Folder *string `json:"folder,omitempty"`
+
+	// Replaces The existing entry of the other timing that gets the folder.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
+	Replaces *openapi_types.UUID `json:"replaces,omitempty"`
+}
+
 // Day One day.
 type Day struct {
 	// Automatic What the rules did by themselves with the mail of the day, one entry per rule.
@@ -1279,6 +1358,9 @@ type Done struct {
 	// Example: Archive
 	ArchiveFolder *string `json:"archive_folder,omitempty"`
 
+	// ArrivalRule The one rule that moves new mail of exactly this sender or list in this mailbox.
+	ArrivalRule *DoneArrivalRule `json:"arrival_rule,omitempty"`
+
 	// Available A destination is configured and MOVE supported. Checked live before submission.
 	//
 	// Example: true
@@ -1298,6 +1380,12 @@ type Done struct {
 	//
 	// Example: true
 	MoveSupported *bool `json:"move_supported,omitempty"`
+
+	// OtherRule The first other rule that moves this mail, looking past arrival_rule. Without arrival_rule Done selects its folder and not the remembered one.
+	OtherRule *DoneOtherRule `json:"other_rule,omitempty"`
+
+	// Preference The remembered folder for the List-Id of the mail, or for its sender without one.
+	Preference *DonePreference `json:"preference,omitempty"`
 
 	// SortByService Use this preview for archive actions too.
 	//
@@ -1320,6 +1408,24 @@ type Done struct {
 // Example: rule
 type DoneSource string
 
+// DoneArrivalRule The one rule that moves new mail of exactly this sender or list in this mailbox.
+type DoneArrivalRule struct {
+	// Automatic The rule acts without a click.
+	//
+	// Example: true
+	Automatic bool `json:"automatic"`
+
+	// Folder Its folder.
+	//
+	// Example: Archive/Invoices
+	Folder string `json:"folder"`
+
+	// Id The id of the rule.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72
+	Id openapi_types.UUID `json:"id"`
+}
+
 // DoneChoice Expected destination or an explicit replacement.
 type DoneChoice struct {
 	// Create Whether filing requires a new service folder.
@@ -1341,7 +1447,117 @@ type DoneChoice struct {
 	//
 	// Example: false
 	Remember *bool `json:"remember,omitempty"`
+
+	// Replaces Only for one message with remember: the saved entry of the other timing for the same sender or list. It is removed.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+	Replaces *openapi_types.UUID `json:"replaces,omitempty"`
+
+	// Timing When a remembered folder is used. finish only selects it for Done and is the default. arrival moves new mail without a click.
+	//
+	// Example: finish
+	Timing *DoneTiming `json:"timing,omitempty"`
 }
+
+// DoneFolder A folder that Done selects for mail of one sender or list.
+type DoneFolder struct {
+	// Enabled Done selects the folder.
+	//
+	// Example: true
+	Enabled bool `json:"enabled"`
+
+	// Folder Destination. It can be missing at the server by now.
+	//
+	// Example: Archive/Invoices
+	Folder string `json:"folder"`
+
+	// Id The id.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+	Id openapi_types.UUID `json:"id"`
+
+	// KeyKind What the key is.
+	//
+	// Example: sender
+	KeyKind DoneFolderKeyKind `json:"key_kind"`
+
+	// KeyValue The address or the List-Id in lower case.
+	//
+	// Example: billing@example.com
+	KeyValue string `json:"key_value"`
+
+	// MailboxId The mailbox.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e6f
+	MailboxId openapi_types.UUID `json:"mailbox_id"`
+}
+
+// DoneFolderKeyKind What the key is.
+//
+// Example: sender
+type DoneFolderKeyKind string
+
+// DoneFolderPage A page of remembered folders.
+type DoneFolderPage struct {
+	// Items The remembered folders.
+	//
+	// Example: []
+	Items []DoneFolder `json:"items"`
+
+	// NextCursor Left out on the last page.
+	//
+	// Example: MDE5NDVjNmUtN2IzYS03YzFlLTlkMmYtMWEyYjNjNGQ1ZTc1
+	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// DoneFolderUpdate A change of a remembered folder. At least one field is set.
+type DoneFolderUpdate struct {
+	// Enabled Done selects the folder.
+	//
+	// Example: true
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// Folder The new folder.
+	//
+	// Example: Archive/Invoices
+	Folder *string `json:"folder,omitempty"`
+}
+
+// DoneOtherRule The first other rule that moves this mail, looking past arrival_rule. Without arrival_rule Done selects its folder and not the remembered one.
+type DoneOtherRule struct {
+	// Folder Its folder.
+	//
+	// Example: Archive/Cloud
+	Folder string `json:"folder"`
+
+	// Id The id of the rule.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73
+	Id openapi_types.UUID `json:"id"`
+}
+
+// DonePreference The remembered folder for the List-Id of the mail, or for its sender without one.
+type DonePreference struct {
+	// Enabled Done selects the folder.
+	//
+	// Example: true
+	Enabled bool `json:"enabled"`
+
+	// Folder Its folder.
+	//
+	// Example: Archive/Invoices
+	Folder string `json:"folder"`
+
+	// Id The id of the remembered folder.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+	Id openapi_types.UUID `json:"id"`
+}
+
+// DoneTiming When a remembered folder is used. finish only selects it for Done and is the default. arrival moves new mail without a click.
+//
+// Example: finish
+type DoneTiming string
 
 // Draft A saved draft.
 type Draft struct {
@@ -2049,6 +2265,9 @@ type Problem struct {
 	// Example: The mailbox is full.
 	Detail *string `json:"detail,omitempty"`
 
+	// Saved Identity of a saved choice. kind names the collection that holds the id.
+	Saved *SavedEntry `json:"saved,omitempty"`
+
 	// Status The HTTP status.
 	//
 	// Example: 404
@@ -2181,6 +2400,9 @@ type Result struct {
 	//
 	// Example: confirmed
 	Result ResultResult `json:"result"`
+
+	// Saved Identity of a saved choice. kind names the collection that holds the id.
+	Saved *SavedEntry `json:"saved,omitempty"`
 }
 
 // ResultResult not_open means that the proposal is already decided or gone.
@@ -2770,6 +2992,24 @@ type RuleSuggestionList struct {
 	Items []RuleSuggestion `json:"items"`
 }
 
+// SavedEntry Identity of a saved choice. kind names the collection that holds the id.
+type SavedEntry struct {
+	// Id The id in its collection.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e75
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind A remembered folder or a rule.
+	//
+	// Example: done_folder
+	Kind SavedEntryKind `json:"kind"`
+}
+
+// SavedEntryKind A remembered folder or a rule.
+//
+// Example: done_folder
+type SavedEntryKind string
+
 // Scan One reading of the whole inbox.
 type Scan struct {
 	// ErrorCode Why it failed.
@@ -2967,6 +3207,9 @@ type Unsubscribe struct {
 // CleanupID defines model for CleanupID.
 type CleanupID = openapi_types.UUID
 
+// DoneFolderID defines model for DoneFolderID.
+type DoneFolderID = openapi_types.UUID
+
 // MailboxID defines model for MailboxID.
 type MailboxID = openapi_types.UUID
 
@@ -2978,6 +3221,15 @@ type RuleID = openapi_types.UUID
 
 // RunID defines model for RunID.
 type RunID = openapi_types.UUID
+
+// ListDoneFoldersParams defines parameters for ListDoneFolders.
+type ListDoneFoldersParams struct {
+	// Limit The most entries of one answer.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor The next_cursor of the answer before.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
 
 // ListSendersParams defines parameters for ListSenders.
 type ListSendersParams struct {
@@ -3026,6 +3278,12 @@ type DismissActionsJSONRequestBody = ActionIDs
 
 // UndoActionsJSONRequestBody defines body for UndoActions for application/json ContentType.
 type UndoActionsJSONRequestBody = ActionIDs
+
+// UpdateDoneFolderJSONRequestBody defines body for UpdateDoneFolder for application/json ContentType.
+type UpdateDoneFolderJSONRequestBody = DoneFolderUpdate
+
+// ConvertDoneFolderJSONRequestBody defines body for ConvertDoneFolder for application/json ContentType.
+type ConvertDoneFolderJSONRequestBody = Conversion
 
 // CreateMailboxJSONRequestBody defines body for CreateMailbox for application/json ContentType.
 type CreateMailboxJSONRequestBody = MailboxCreate
@@ -3084,6 +3342,9 @@ type PreviewRuleJSONRequestBody = RulePreviewRequest
 // UpdateRuleJSONRequestBody defines body for UpdateRule for application/json ContentType.
 type UpdateRuleJSONRequestBody = RuleInput
 
+// ConvertRuleJSONRequestBody defines body for ConvertRule for application/json ContentType.
+type ConvertRuleJSONRequestBody = Conversion
+
 // MoveRuleJSONRequestBody defines body for MoveRule for application/json ContentType.
 type MoveRuleJSONRequestBody = RuleMove
 
@@ -3116,6 +3377,21 @@ type ServerInterface interface {
 	// GetDay One day
 	// (GET /v1/days/{date})
 	GetDay(w http.ResponseWriter, r *http.Request, date openapi_types.Date)
+	// ListDoneFolders The remembered folders for Done
+	// (GET /v1/done-folders)
+	ListDoneFolders(w http.ResponseWriter, r *http.Request, params ListDoneFoldersParams)
+	// DeleteDoneFolder Forget a remembered folder
+	// (DELETE /v1/done-folders/{done_folder_id})
+	DeleteDoneFolder(w http.ResponseWriter, r *http.Request, doneFolderId DoneFolderID)
+	// GetDoneFolder One remembered folder
+	// (GET /v1/done-folders/{done_folder_id})
+	GetDoneFolder(w http.ResponseWriter, r *http.Request, doneFolderId DoneFolderID)
+	// UpdateDoneFolder Change or switch a remembered folder
+	// (PATCH /v1/done-folders/{done_folder_id})
+	UpdateDoneFolder(w http.ResponseWriter, r *http.Request, doneFolderId DoneFolderID)
+	// ConvertDoneFolder Move new mail into the remembered folder at once
+	// (POST /v1/done-folders/{done_folder_id}/convert)
+	ConvertDoneFolder(w http.ResponseWriter, r *http.Request, doneFolderId DoneFolderID)
 	// ListMailboxes The connected mailboxes
 	// (GET /v1/mailboxes)
 	ListMailboxes(w http.ResponseWriter, r *http.Request)
@@ -3281,6 +3557,9 @@ type ServerInterface interface {
 	// ContinueRule Carry out what a held rule waits with
 	// (POST /v1/rules/{rule_id}/continue)
 	ContinueRule(w http.ResponseWriter, r *http.Request, ruleId RuleID)
+	// ConvertRule Use the folder of a rule only for Done
+	// (POST /v1/rules/{rule_id}/convert)
+	ConvertRule(w http.ResponseWriter, r *http.Request, ruleId RuleID)
 	// MoveRule Change the order
 	// (POST /v1/rules/{rule_id}/move)
 	MoveRule(w http.ResponseWriter, r *http.Request, ruleId RuleID)
@@ -3461,6 +3740,156 @@ func (siw *ServerInterfaceWrapper) GetDay(w http.ResponseWriter, r *http.Request
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetDay(w, r, date)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDoneFolders operation middleware
+func (siw *ServerInterfaceWrapper) ListDoneFolders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDoneFoldersParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDoneFolders(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteDoneFolder operation middleware
+func (siw *ServerInterfaceWrapper) DeleteDoneFolder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "done_folder_id" -------------
+	var doneFolderId DoneFolderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "done_folder_id", r.PathValue("done_folder_id"), &doneFolderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "done_folder_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteDoneFolder(w, r, doneFolderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDoneFolder operation middleware
+func (siw *ServerInterfaceWrapper) GetDoneFolder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "done_folder_id" -------------
+	var doneFolderId DoneFolderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "done_folder_id", r.PathValue("done_folder_id"), &doneFolderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "done_folder_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDoneFolder(w, r, doneFolderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateDoneFolder operation middleware
+func (siw *ServerInterfaceWrapper) UpdateDoneFolder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "done_folder_id" -------------
+	var doneFolderId DoneFolderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "done_folder_id", r.PathValue("done_folder_id"), &doneFolderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "done_folder_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateDoneFolder(w, r, doneFolderId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConvertDoneFolder operation middleware
+func (siw *ServerInterfaceWrapper) ConvertDoneFolder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "done_folder_id" -------------
+	var doneFolderId DoneFolderID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "done_folder_id", r.PathValue("done_folder_id"), &doneFolderId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "done_folder_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConvertDoneFolder(w, r, doneFolderId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4843,6 +5272,32 @@ func (siw *ServerInterfaceWrapper) ContinueRule(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ConvertRule operation middleware
+func (siw *ServerInterfaceWrapper) ConvertRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule_id" -------------
+	var ruleId RuleID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule_id", r.PathValue("rule_id"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConvertRule(w, r, ruleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MoveRule operation middleware
 func (siw *ServerInterfaceWrapper) MoveRule(w http.ResponseWriter, r *http.Request) {
 
@@ -5167,12 +5622,18 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/actions/confirm", wrapper.ConfirmActions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/actions/dismiss", wrapper.DismissActions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/actions/undo", wrapper.UndoActions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/done-folders", wrapper.ListDoneFolders)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/done-folders/{done_folder_id}", wrapper.DeleteDoneFolder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/done-folders/{done_folder_id}", wrapper.GetDoneFolder)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/done-folders/{done_folder_id}", wrapper.UpdateDoneFolder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/done-folders/{done_folder_id}/convert", wrapper.ConvertDoneFolder)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/rules", wrapper.ListRules)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/rules", wrapper.CreateRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/rules/preview", wrapper.PreviewRule)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/rules/{rule_id}", wrapper.DeleteRule)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/rules/{rule_id}", wrapper.UpdateRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/rules/{rule_id}/move", wrapper.MoveRule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/rules/{rule_id}/convert", wrapper.ConvertRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/rules/{rule_id}/preview", wrapper.PreviewRuleSwitch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/rules/{rule_id}/switch-on", wrapper.SwitchRuleOn)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/rules/{rule_id}/switch-off", wrapper.SwitchRuleOff)
@@ -5489,6 +5950,197 @@ type GetDaydefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetDaydefaultApplicationProblemPlusJSONResponse) VisitGetDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDoneFoldersRequestObject struct {
+	Params ListDoneFoldersParams
+}
+
+type ListDoneFoldersResponseObject interface {
+	VisitListDoneFoldersResponse(w http.ResponseWriter) error
+}
+
+type ListDoneFolders200JSONResponse DoneFolderPage
+
+func (response ListDoneFolders200JSONResponse) VisitListDoneFoldersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDoneFoldersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDoneFoldersdefaultApplicationProblemPlusJSONResponse) VisitListDoneFoldersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteDoneFolderRequestObject struct {
+	DoneFolderId DoneFolderID `json:"done_folder_id"`
+}
+
+type DeleteDoneFolderResponseObject interface {
+	VisitDeleteDoneFolderResponse(w http.ResponseWriter) error
+}
+
+type DeleteDoneFolder204Response struct {
+}
+
+func (response DeleteDoneFolder204Response) VisitDeleteDoneFolderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteDoneFolderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteDoneFolderdefaultApplicationProblemPlusJSONResponse) VisitDeleteDoneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDoneFolderRequestObject struct {
+	DoneFolderId DoneFolderID `json:"done_folder_id"`
+}
+
+type GetDoneFolderResponseObject interface {
+	VisitGetDoneFolderResponse(w http.ResponseWriter) error
+}
+
+type GetDoneFolder200JSONResponse DoneFolder
+
+func (response GetDoneFolder200JSONResponse) VisitGetDoneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDoneFolderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDoneFolderdefaultApplicationProblemPlusJSONResponse) VisitGetDoneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDoneFolderRequestObject struct {
+	DoneFolderId DoneFolderID `json:"done_folder_id"`
+	Body         *UpdateDoneFolderJSONRequestBody
+}
+
+type UpdateDoneFolderResponseObject interface {
+	VisitUpdateDoneFolderResponse(w http.ResponseWriter) error
+}
+
+type UpdateDoneFolder200JSONResponse DoneFolder
+
+func (response UpdateDoneFolder200JSONResponse) VisitUpdateDoneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateDoneFolderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateDoneFolderdefaultApplicationProblemPlusJSONResponse) VisitUpdateDoneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertDoneFolderRequestObject struct {
+	DoneFolderId DoneFolderID `json:"done_folder_id"`
+	Body         *ConvertDoneFolderJSONRequestBody
+}
+
+type ConvertDoneFolderResponseObject interface {
+	VisitConvertDoneFolderResponse(w http.ResponseWriter) error
+}
+
+type ConvertDoneFolder200JSONResponse SavedEntry
+
+func (response ConvertDoneFolder200JSONResponse) VisitConvertDoneFolderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertDoneFolderdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ConvertDoneFolderdefaultApplicationProblemPlusJSONResponse) VisitConvertDoneFolderResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7584,6 +8236,46 @@ func (response ContinueRuledefaultApplicationProblemPlusJSONResponse) VisitConti
 	return err
 }
 
+type ConvertRuleRequestObject struct {
+	RuleId RuleID `json:"rule_id"`
+	Body   *ConvertRuleJSONRequestBody
+}
+
+type ConvertRuleResponseObject interface {
+	VisitConvertRuleResponse(w http.ResponseWriter) error
+}
+
+type ConvertRule200JSONResponse SavedEntry
+
+func (response ConvertRule200JSONResponse) VisitConvertRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertRuledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ConvertRuledefaultApplicationProblemPlusJSONResponse) VisitConvertRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MoveRuleRequestObject struct {
 	RuleId RuleID `json:"rule_id"`
 	Body   *MoveRuleJSONRequestBody
@@ -7846,6 +8538,21 @@ type StrictServerInterface interface {
 	// GetDay One day
 	// (GET /v1/days/{date})
 	GetDay(ctx context.Context, request GetDayRequestObject) (GetDayResponseObject, error)
+	// ListDoneFolders The remembered folders for Done
+	// (GET /v1/done-folders)
+	ListDoneFolders(ctx context.Context, request ListDoneFoldersRequestObject) (ListDoneFoldersResponseObject, error)
+	// DeleteDoneFolder Forget a remembered folder
+	// (DELETE /v1/done-folders/{done_folder_id})
+	DeleteDoneFolder(ctx context.Context, request DeleteDoneFolderRequestObject) (DeleteDoneFolderResponseObject, error)
+	// GetDoneFolder One remembered folder
+	// (GET /v1/done-folders/{done_folder_id})
+	GetDoneFolder(ctx context.Context, request GetDoneFolderRequestObject) (GetDoneFolderResponseObject, error)
+	// UpdateDoneFolder Change or switch a remembered folder
+	// (PATCH /v1/done-folders/{done_folder_id})
+	UpdateDoneFolder(ctx context.Context, request UpdateDoneFolderRequestObject) (UpdateDoneFolderResponseObject, error)
+	// ConvertDoneFolder Move new mail into the remembered folder at once
+	// (POST /v1/done-folders/{done_folder_id}/convert)
+	ConvertDoneFolder(ctx context.Context, request ConvertDoneFolderRequestObject) (ConvertDoneFolderResponseObject, error)
 	// ListMailboxes The connected mailboxes
 	// (GET /v1/mailboxes)
 	ListMailboxes(ctx context.Context, request ListMailboxesRequestObject) (ListMailboxesResponseObject, error)
@@ -8011,6 +8718,9 @@ type StrictServerInterface interface {
 	// ContinueRule Carry out what a held rule waits with
 	// (POST /v1/rules/{rule_id}/continue)
 	ContinueRule(ctx context.Context, request ContinueRuleRequestObject) (ContinueRuleResponseObject, error)
+	// ConvertRule Use the folder of a rule only for Done
+	// (POST /v1/rules/{rule_id}/convert)
+	ConvertRule(ctx context.Context, request ConvertRuleRequestObject) (ConvertRuleResponseObject, error)
 	// MoveRule Change the order
 	// (POST /v1/rules/{rule_id}/move)
 	MoveRule(ctx context.Context, request MoveRuleRequestObject) (MoveRuleResponseObject, error)
@@ -8294,6 +9004,150 @@ func (sh *strictHandler) GetDay(w http.ResponseWriter, r *http.Request, date ope
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDayResponseObject); ok {
 		if err := validResponse.VisitGetDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDoneFolders operation middleware
+func (sh *strictHandler) ListDoneFolders(w http.ResponseWriter, r *http.Request, params ListDoneFoldersParams) {
+	var request ListDoneFoldersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDoneFolders(ctx, request.(ListDoneFoldersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDoneFolders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDoneFoldersResponseObject); ok {
+		if err := validResponse.VisitListDoneFoldersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteDoneFolder operation middleware
+func (sh *strictHandler) DeleteDoneFolder(w http.ResponseWriter, r *http.Request, doneFolderId DoneFolderID) {
+	var request DeleteDoneFolderRequestObject
+
+	request.DoneFolderId = doneFolderId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteDoneFolder(ctx, request.(DeleteDoneFolderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteDoneFolder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteDoneFolderResponseObject); ok {
+		if err := validResponse.VisitDeleteDoneFolderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDoneFolder operation middleware
+func (sh *strictHandler) GetDoneFolder(w http.ResponseWriter, r *http.Request, doneFolderId DoneFolderID) {
+	var request GetDoneFolderRequestObject
+
+	request.DoneFolderId = doneFolderId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDoneFolder(ctx, request.(GetDoneFolderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDoneFolder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDoneFolderResponseObject); ok {
+		if err := validResponse.VisitGetDoneFolderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateDoneFolder operation middleware
+func (sh *strictHandler) UpdateDoneFolder(w http.ResponseWriter, r *http.Request, doneFolderId DoneFolderID) {
+	var request UpdateDoneFolderRequestObject
+
+	request.DoneFolderId = doneFolderId
+
+	var body UpdateDoneFolderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateDoneFolder(ctx, request.(UpdateDoneFolderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateDoneFolder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateDoneFolderResponseObject); ok {
+		if err := validResponse.VisitUpdateDoneFolderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConvertDoneFolder operation middleware
+func (sh *strictHandler) ConvertDoneFolder(w http.ResponseWriter, r *http.Request, doneFolderId DoneFolderID) {
+	var request ConvertDoneFolderRequestObject
+
+	request.DoneFolderId = doneFolderId
+
+	var body ConvertDoneFolderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConvertDoneFolder(ctx, request.(ConvertDoneFolderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConvertDoneFolder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConvertDoneFolderResponseObject); ok {
+		if err := validResponse.VisitConvertDoneFolderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -9827,6 +10681,39 @@ func (sh *strictHandler) ContinueRule(w http.ResponseWriter, r *http.Request, ru
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ContinueRuleResponseObject); ok {
 		if err := validResponse.VisitContinueRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConvertRule operation middleware
+func (sh *strictHandler) ConvertRule(w http.ResponseWriter, r *http.Request, ruleId RuleID) {
+	var request ConvertRuleRequestObject
+
+	request.RuleId = ruleId
+
+	var body ConvertRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ConvertRule(ctx, request.(ConvertRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConvertRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConvertRuleResponseObject); ok {
+		if err := validResponse.VisitConvertRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -149,6 +149,7 @@ test('the subscription of another person ends', async ({ page }) => {
 test('the rule dialog offers the switch only for keep', async ({ page, request }) => {
   await page.goto('/en-US/rules')
   await page.getByRole('button', { name: 'New rule' }).click()
+  await page.getByRole('menuitem', { name: 'Create your own rule' }).click()
   const dialog = page.getByRole('dialog', { name: 'New rule' })
   const toggle = dialog.getByRole('switch', { name: 'Notify me' })
   await expect(toggle).not.toBeChecked()
@@ -159,7 +160,9 @@ test('the rule dialog offers the switch only for keep', async ({ page, request }
   await toggle.click()
   await expectAccessible(page)
   await dialog.getByRole('button', { name: 'Save rule' }).click()
-  await expect(page.getByRole('list', { name: 'Your rules' })).toContainText('Notify me')
+  await expect(page.getByRole('list', { name: 'At once, when a mail arrives' })).toContainText(
+    'Leave in the inbox, notify me',
+  )
   const sent = (await calls(request)).find((call) => call.path === '/v1/rules')
   expect(sent?.body).toMatchObject({ action: 'keep', notify: true })
 })
@@ -172,6 +175,7 @@ test('without a key there is no card and no switch', async ({ page, request }) =
   await expect(page.getByRole('main').getByRole('link', { name: 'General', exact: true })).toHaveCount(0)
   await page.goto('/en-US/rules')
   await page.getByRole('button', { name: 'New rule' }).click()
+  await page.getByRole('menuitem', { name: 'Create your own rule' }).click()
   await expect(page.getByRole('dialog', { name: 'New rule' }).getByLabel('Then')).toBeVisible()
   await expect(page.getByRole('switch')).toHaveCount(0)
 })

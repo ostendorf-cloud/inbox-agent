@@ -3,14 +3,13 @@
 import { CircleAlert, ListChecks, Undo2 } from '@lucide/vue'
 import type { Mailbox, Rule, RuleRun } from '@inbox-agent/api-client'
 
-// Whether a rule acts by itself, what it waits with and its last run over an inbox.
-const props = defineProps<{ rule: Rule; number: number; runs: RuleRun[]; mailboxes: Mailbox[] }>()
-const emit = defineEmits<{ switchOn: []; apply: [] }>()
+// What a rule waits with, and its last run over an inbox.
+const props = defineProps<{ rule: Rule; runs: RuleRun[]; mailboxes: Mailbox[] }>()
+const emit = defineEmits<{ apply: [] }>()
 const { t } = useI18n()
 const { number: formatted } = useFormat()
 const notify = useNotify()
 const { switchRule, changeRuleRun } = useMutations()
-const id = useId()
 
 const shown = computed(() => lastRuns(props.runs, props.rule.id))
 const mailbox = (run: RuleRun) => props.mailboxes.find((box) => box.id === run.mailbox_id)?.name ?? ''
@@ -50,25 +49,7 @@ async function changeRun(run: RuleRun, kind: 'stop' | 'undo') {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-3 border-t pt-3">
-    <!-- On a wide screen the switch stays near its label. -->
-    <div class="flex max-w-3xl items-center justify-between gap-3">
-      <div class="flex min-w-0 flex-col">
-        <UiLabel :for="id">{{ t('rules.automatic.label') }}</UiLabel>
-        <p class="text-sm text-muted-foreground">
-          {{ rule.automatic ? t('rules.automatic.on') : t('rules.automatic.off') }}
-        </p>
-      </div>
-      <!-- At least 24 px high, the least a target may be. -->
-      <UiSwitch
-        :id="id"
-        class="h-6 w-11 [&>span]:size-5"
-        :model-value="rule.automatic"
-        :disabled="switchRule.isLoading.value"
-        :aria-label="t('rules.automatic.named', { number })"
-        @update:model-value="(on: boolean) => (on ? emit('switchOn') : switchOff())"
-      />
-    </div>
+  <div class="flex min-w-0 flex-col gap-3">
     <UiAlert v-if="rule.held_count" role="alert">
       <CircleAlert />
       <UiAlertDescription>
@@ -94,7 +75,6 @@ async function changeRun(run: RuleRun, kind: 'stop' | 'undo') {
         size="sm"
         variant="outline"
         class="h-auto min-h-8 whitespace-normal max-md:min-h-11"
-        :aria-label="t('rules.run.named', { number })"
         @click="emit('apply')"
       >
         <ListChecks aria-hidden="true" />

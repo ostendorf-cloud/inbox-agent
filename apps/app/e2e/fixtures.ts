@@ -55,6 +55,15 @@ export async function expectAccessible(page: Page) {
   }
 }
 
+/**
+ * Doubles the text size. A switch grows over 150 ms while its thumb has the new size at once and sticks
+ * out, so a width is only right after the transitions.
+ */
+export async function enlargeText(page: Page) {
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+}
+
 /** The page does not scroll sideways. */
 export async function expectNoSidewaysScroll(page: Page) {
   const width = await page.evaluate(() => document.documentElement.scrollWidth)

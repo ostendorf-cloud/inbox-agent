@@ -220,7 +220,7 @@ SELECT m.id, m.mailbox_id, m.uid_validity, m.uid, m.message_id_hash, m.sender_na
        (SELECT count(*) FROM service_senders members JOIN service_observations obs
         ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
         WHERE members.user_id = m.user_id AND members.mailbox_id = m.mailbox_id AND members.service_id = g.id) AS service_count,
-       b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
+       b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder, dp.id AS preference_id, dp.folder AS preference_folder, dp.enabled AS preference_enabled, m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id,
        m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
        coalesce(a.proposed_by, '') AS proposed_by, coalesce(a.state, '') AS action_state, a.error_code,
@@ -230,8 +230,11 @@ FROM messages m
 JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
 LEFT JOIN service_senders ss ON b.sort_by_service AND ss.user_id = m.user_id AND ss.mailbox_id = m.mailbox_id AND ss.sender = lower(btrim(m.sender_address))
 LEFT JOIN services g ON g.user_id = m.user_id AND g.mailbox_id = m.mailbox_id AND g.id = ss.service_id
-LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
-LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
+LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id)) AND dl.enabled
+LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address)) AND ds.enabled
+LEFT JOIN done_folders dp ON dp.user_id = m.user_id AND dp.mailbox_id = m.mailbox_id
+    AND dp.key_kind = CASE WHEN m.list_id <> '' THEN 'list' ELSE 'sender' END
+    AND dp.key_value = lower(btrim(CASE WHEN m.list_id <> '' THEN m.list_id ELSE m.sender_address END))
 LEFT JOIN LATERAL (
     SELECT x.id, x.is_done_action, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
            x.undo_state, x.undo_error_code, x.rule_id FROM actions x
@@ -247,51 +250,55 @@ type GetMessageParams struct {
 }
 
 type GetMessageRow struct {
-	ID             uuid.UUID
-	MailboxID      uuid.UUID
-	UidValidity    int64
-	Uid            int64
-	MessageIDHash  []byte
-	SenderName     string
-	SenderAddress  string
-	Subject        string
-	ReceivedAt     time.Time
-	Seen           bool
-	InInbox        bool
-	Answered       bool
-	SortByService  bool
-	PeopleFolder   *string
-	ServiceMinimum int32
-	FolderOverride *string
-	ServiceKind    string
-	ServiceName    string
-	ServiceCount   int64
-	ArchiveFolder  *string
-	MoveSupported  bool
-	ListFolder     *string
-	SenderFolder   *string
-	ListID         string
-	GithubReason   string
-	GithubKind     string
-	Recipients     []string
-	RuleID         *uuid.UUID
-	State          string
-	Category       *string
-	Summary        string
-	Model          string
-	ActionID       uuid.UUID
-	ActionKind     string
-	TargetFolder   *string
-	ProposedBy     string
-	ActionState    string
-	ErrorCode      *string
-	IsDoneAction   bool
-	Automatic      bool
-	AlsoMarkRead   bool
-	UndoState      *string
-	UndoErrorCode  *string
+	ID                uuid.UUID
+	MailboxID         uuid.UUID
+	UidValidity       int64
+	Uid               int64
+	MessageIDHash     []byte
+	SenderName        string
+	SenderAddress     string
+	Subject           string
+	ReceivedAt        time.Time
+	Seen              bool
+	InInbox           bool
+	Answered          bool
+	SortByService     bool
+	PeopleFolder      *string
+	ServiceMinimum    int32
+	FolderOverride    *string
+	ServiceKind       string
+	ServiceName       string
+	ServiceCount      int64
+	ArchiveFolder     *string
+	MoveSupported     bool
+	ListFolder        *string
+	SenderFolder      *string
+	PreferenceID      *uuid.UUID
+	PreferenceFolder  *string
+	PreferenceEnabled *bool
+	ListID            string
+	GithubReason      string
+	GithubKind        string
+	Recipients        []string
+	RuleID            *uuid.UUID
+	State             string
+	Category          *string
+	Summary           string
+	Model             string
+	ActionID          uuid.UUID
+	ActionKind        string
+	TargetFolder      *string
+	ProposedBy        string
+	ActionState       string
+	ErrorCode         *string
+	IsDoneAction      bool
+	Automatic         bool
+	AlsoMarkRead      bool
+	UndoState         *string
+	UndoErrorCode     *string
 }
 
+// What the picker would save for this mail, also when it is switched off.
 func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (GetMessageRow, error) {
 	row := q.db.QueryRow(ctx, getMessage, arg.UserID, arg.ID)
 	var i GetMessageRow
@@ -319,6 +326,9 @@ func (q *Queries) GetMessage(ctx context.Context, arg GetMessageParams) (GetMess
 		&i.MoveSupported,
 		&i.ListFolder,
 		&i.SenderFolder,
+		&i.PreferenceID,
+		&i.PreferenceFolder,
+		&i.PreferenceEnabled,
 		&i.ListID,
 		&i.GithubReason,
 		&i.GithubKind,
@@ -461,7 +471,7 @@ SELECT m.id, m.mailbox_id, m.sender_name, m.sender_address, m.subject, m.receive
        (SELECT count(*) FROM service_senders members JOIN service_observations obs
         ON obs.user_id = members.user_id AND obs.mailbox_id = members.mailbox_id AND obs.sender_id = members.id
         WHERE members.user_id = m.user_id AND members.mailbox_id = m.mailbox_id AND members.service_id = g.id) AS service_count,
-       b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder,
+       b.archive_folder, b.move_supported, dl.folder AS list_folder, ds.folder AS sender_folder, dp.id AS preference_id, dp.folder AS preference_folder, dp.enabled AS preference_enabled,
        m.list_id, m.github_reason, m.github_kind, m.recipients, m.rule_id, m.state, m.category, m.summary, m.model,
        coalesce(a.id, '00000000-0000-0000-0000-000000000000'::uuid) AS action_id, coalesce(a.kind, '') AS action_kind, a.target_folder,
        coalesce(a.proposed_by, '') AS proposed_by, coalesce(a.state, '') AS action_state, a.error_code,
@@ -471,8 +481,11 @@ FROM messages m
 JOIN mailboxes b ON b.user_id = m.user_id AND b.id = m.mailbox_id
 LEFT JOIN service_senders ss ON b.sort_by_service AND ss.user_id = m.user_id AND ss.mailbox_id = m.mailbox_id AND ss.sender = lower(btrim(m.sender_address))
 LEFT JOIN services g ON g.user_id = m.user_id AND g.mailbox_id = m.mailbox_id AND g.id = ss.service_id
-LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id))
-LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address))
+LEFT JOIN done_folders dl ON dl.user_id = m.user_id AND dl.mailbox_id = m.mailbox_id AND dl.key_kind = 'list' AND dl.key_value = lower(btrim(m.list_id)) AND dl.enabled
+LEFT JOIN done_folders ds ON ds.user_id = m.user_id AND ds.mailbox_id = m.mailbox_id AND ds.key_kind = 'sender' AND ds.key_value = lower(btrim(m.sender_address)) AND ds.enabled
+LEFT JOIN done_folders dp ON dp.user_id = m.user_id AND dp.mailbox_id = m.mailbox_id
+    AND dp.key_kind = CASE WHEN m.list_id <> '' THEN 'list' ELSE 'sender' END
+    AND dp.key_value = lower(btrim(CASE WHEN m.list_id <> '' THEN m.list_id ELSE m.sender_address END))
 LEFT JOIN LATERAL (
     SELECT x.id, x.is_done_action, x.kind, x.target_folder, x.proposed_by, x.state, x.error_code, x.automatic, x.also_mark_read,
            x.undo_state, x.undo_error_code, x.rule_id FROM actions x
@@ -510,49 +523,53 @@ type ListMessagesParams struct {
 }
 
 type ListMessagesRow struct {
-	ID             uuid.UUID
-	MailboxID      uuid.UUID
-	SenderName     string
-	SenderAddress  string
-	Subject        string
-	ReceivedAt     time.Time
-	Seen           bool
-	InInbox        bool
-	Answered       bool
-	SortByService  bool
-	PeopleFolder   *string
-	ServiceMinimum int32
-	FolderOverride *string
-	ServiceKind    string
-	ServiceName    string
-	ServiceCount   int64
-	ArchiveFolder  *string
-	MoveSupported  bool
-	ListFolder     *string
-	SenderFolder   *string
-	ListID         string
-	GithubReason   string
-	GithubKind     string
-	Recipients     []string
-	RuleID         *uuid.UUID
-	State          string
-	Category       *string
-	Summary        string
-	Model          string
-	ActionID       uuid.UUID
-	ActionKind     string
-	TargetFolder   *string
-	ProposedBy     string
-	ActionState    string
-	ErrorCode      *string
-	IsDoneAction   bool
-	Automatic      bool
-	AlsoMarkRead   bool
-	UndoState      *string
-	UndoErrorCode  *string
+	ID                uuid.UUID
+	MailboxID         uuid.UUID
+	SenderName        string
+	SenderAddress     string
+	Subject           string
+	ReceivedAt        time.Time
+	Seen              bool
+	InInbox           bool
+	Answered          bool
+	SortByService     bool
+	PeopleFolder      *string
+	ServiceMinimum    int32
+	FolderOverride    *string
+	ServiceKind       string
+	ServiceName       string
+	ServiceCount      int64
+	ArchiveFolder     *string
+	MoveSupported     bool
+	ListFolder        *string
+	SenderFolder      *string
+	PreferenceID      *uuid.UUID
+	PreferenceFolder  *string
+	PreferenceEnabled *bool
+	ListID            string
+	GithubReason      string
+	GithubKind        string
+	Recipients        []string
+	RuleID            *uuid.UUID
+	State             string
+	Category          *string
+	Summary           string
+	Model             string
+	ActionID          uuid.UUID
+	ActionKind        string
+	TargetFolder      *string
+	ProposedBy        string
+	ActionState       string
+	ErrorCode         *string
+	IsDoneAction      bool
+	Automatic         bool
+	AlsoMarkRead      bool
+	UndoState         *string
+	UndoErrorCode     *string
 }
 
 // Newest first. Without list_id the messages of lists are left out of their category.
+// What the picker would save for this mail, also when it is switched off.
 func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]ListMessagesRow, error) {
 	rows, err := q.db.Query(ctx, listMessages,
 		arg.UserID,
@@ -595,6 +612,9 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]L
 			&i.MoveSupported,
 			&i.ListFolder,
 			&i.SenderFolder,
+			&i.PreferenceID,
+			&i.PreferenceFolder,
+			&i.PreferenceEnabled,
 			&i.ListID,
 			&i.GithubReason,
 			&i.GithubKind,
