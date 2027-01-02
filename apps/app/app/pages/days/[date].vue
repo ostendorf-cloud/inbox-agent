@@ -22,6 +22,7 @@ useHead({ title })
 const query = useDayQuery(date)
 const day = computed(() => (query.data.value?.date === date.value ? query.data.value : undefined))
 const total = computed(() => Object.values(day.value?.counts ?? {}).reduce((sum, n) => sum + n, 0))
+const { track } = useActionFocus(day)
 const connected = computed(() => (day.value?.mailboxes.length ?? 0) > 0)
 const status = computed(() =>
   day.value
@@ -114,7 +115,7 @@ watch(date, () => selected.clear())
       </p>
       <div class="flex flex-col gap-10">
         <DoneSelection />
-        <DoneHistory v-if="day?.finished?.length" :items="day.finished" />
+        <DoneHistory v-if="day?.finished?.length" :items="day.finished" @act="track" />
         <AutomaticSection v-if="day && day.automatic.length > 0" :date="date" :entries="day.automatic" />
         <MessageGroup
           v-for="group in shown"

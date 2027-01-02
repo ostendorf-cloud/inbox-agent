@@ -76,7 +76,11 @@ function unsubscribe(value: Sender) {
         <CleanupList :mailbox-id="mailbox.id" />
         <template v-if="finished">
           <div>
-            <UiButton variant="outline" class="max-md:h-11" @click="clean(null)">
+            <UiButton
+              variant="outline"
+              class="h-auto min-h-9 max-w-full shrink py-1 whitespace-normal max-md:min-h-11"
+              @click="clean(null)"
+            >
               {{ t('cleanup.older') }}
             </UiButton>
           </div>

@@ -178,6 +178,24 @@ test('the GitHub rules are shown before they are added', async ({ page, request 
   ])
 })
 
+test('leaving the GitHub rules leads back to the button of the menu', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/held`)
+  await page.goto('/en-US/rules')
+  const trigger = page.getByRole('button', { name: 'New rule' })
+  await trigger.press('Enter')
+  const entry = page.getByRole('menuitem', { name: 'Rules for GitHub mail' })
+  await page.keyboard.press('ArrowDown')
+  await expect(entry).toBeFocused()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Rules for GitHub mail' })
+  await expect(dialog).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(arrivals(page).first().getByRole('button')).toBeFocused()
+})
+
 test('more accounts than the GitHub rules take are named as the problem', async ({ page }) => {
   await page.goto('/en-US/rules')
   await add(page, 'Rules for GitHub mail')
@@ -442,7 +460,12 @@ test.describe('automatic rules at 360 px', () => {
 test('Done setup saves frequent senders without filing mail', async ({ page, request }) => {
   await page.goto('/en-US/rules')
   await add(page, 'Folders for frequent senders')
-  await page.getByRole('button', { name: 'Read inbox' }).click()
+  await page.getByRole('button', { name: 'Read inbox' }).press('Enter')
+  await expect(page.getByRole('checkbox', { name: /news@shop/ })).toBeVisible()
+  // The button changed its place, and the panel keeps the focus.
+  await expect
+    .poll(() => page.getByRole('dialog').evaluate((panel) => panel.contains(document.activeElement)))
+    .toBe(true)
   await page.getByRole('checkbox', { name: /news@shop/ }).click()
   await page.getByLabel('Folder', { exact: true }).selectOption('Invoices')
   await page.getByRole('button', { name: 'Save selected folders (1)' }).click()

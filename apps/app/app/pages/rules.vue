@@ -106,6 +106,11 @@ const folderOpen = computed({
 
 const creating = ref(false)
 const githubOpen = ref(false)
+// The entry of the menu that opened the dialog is gone. The button of the menu is still there.
+function leaveGitHub(event: Event) {
+  event.preventDefault()
+  focusPage()
+}
 const sendersOpen = ref(false)
 const suggestionsOpen = ref(false)
 const switched = ref<Rule | null>(null)
@@ -159,7 +164,7 @@ async function enable(entry: DoneFolder, enabled: boolean) {
       <template #filters>
         <UiDropdownMenu v-if="status === 'content' || status === 'empty'" :modal="false">
           <UiDropdownMenuTrigger as-child>
-            <UiButton data-page-action class="max-md:h-11">{{ t('rules.new') }}</UiButton>
+            <UiButton data-page-action="beside" class="max-md:h-11">{{ t('rules.new') }}</UiButton>
           </UiDropdownMenuTrigger>
           <UiDropdownMenuContent align="end">
             <UiDropdownMenuItem class="min-h-9 max-md:min-h-11" @select="creating = true">
@@ -287,7 +292,7 @@ async function enable(entry: DoneFolder, enabled: boolean) {
         >
           <SenderFolders v-for="box in mailboxes" :key="box.id" :mailbox="box" />
         </SidePanel>
-        <GitHubRulesDialog v-model:open="githubOpen" />
+        <GitHubRulesDialog v-model:open="githubOpen" @close-auto-focus="leaveGitHub" />
         <AutomaticDialog v-model:open="switching" :rule="switched" />
       </template>
     </ViewFrame>

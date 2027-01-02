@@ -4,6 +4,7 @@ import { CircleAlert } from '@lucide/vue'
 import type { RuleCreate } from '@inbox-agent/api-client'
 
 // The ready-made rules for GitHub mail. They are shown before they are added, one after the other.
+const emit = defineEmits<{ closeAutoFocus: [event: Event] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const notify = useNotify()
@@ -68,9 +69,11 @@ async function submit() {
     :title="t('rules.github.title')"
     :description="t('rules.github.text')"
     :submit-label="t('rules.github.add')"
-    :busy="createRule.isLoading.value || mailbox?.move_supported !== true"
+    :busy="mailbox?.move_supported !== true"
+    :sending="createRule.isLoading.value"
     :failure="failure"
     @submit="submit"
+    @close-auto-focus="emit('closeAutoFocus', $event)"
   >
     <UiAlert v-if="problem" variant="destructive" role="alert">
       <CircleAlert />
