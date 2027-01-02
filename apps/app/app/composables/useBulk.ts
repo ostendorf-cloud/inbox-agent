@@ -41,6 +41,14 @@ export function useBulk() {
   const plan = ref<BulkPlan | null>(null)
   const open = ref(false)
 
+  /** The button was disabled while counting and lost the focus. */
+  async function release(button: Element | null) {
+    if (!busy.value) return
+    busy.value = false
+    await nextTick()
+    if (button instanceof HTMLElement && document.activeElement === document.body) button.focus()
+  }
+
   async function prepare(count: () => Promise<BulkPlan>, nothing: string) {
     if (busy.value) return
     const button = document.activeElement
@@ -53,15 +61,13 @@ export function useBulk() {
         return
       }
       plan.value = next
-      // The button was disabled while counting and lost the focus. The dialog gives it back there.
-      busy.value = false
-      await nextTick()
-      if (button instanceof HTMLElement && document.activeElement === document.body) button.focus()
+      // The dialog gives the focus back to the button, so the button needs it first.
+      await release(button)
       open.value = true
     } catch (error) {
       notify.failure(error)
     } finally {
-      busy.value = false
+      await release(button)
     }
   }
 

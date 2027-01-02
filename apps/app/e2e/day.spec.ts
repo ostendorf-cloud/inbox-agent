@@ -791,6 +791,26 @@ test('leaving the question of a bulk action returns to its button', async ({ pag
   await expect(all).toBeFocused()
 })
 
+test('a bulk action that could not count its mails returns to its button', async ({
+  page,
+  allowStatuses,
+}) => {
+  allowStatuses.push(500)
+  await page.goto('/en-US')
+  const all = group(page, /^Newsletters/).getByRole('button', { name: /^Confirm all/ })
+  await expect(all).toBeVisible()
+  await page.route('**/v1/messages?*', (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/problem+json',
+      json: { title: 'Internal error', status: 500, code: 'internal' },
+    }),
+  )
+  await all.press('Enter')
+  await expect(page.locator('[data-sonner-toast][data-type=error]')).toBeVisible()
+  await expect(all).toBeFocused()
+})
+
 test('the next page of a group keeps the keyboard at its button', async ({ page }) => {
   await page.goto('/en-US')
   const newsletters = group(page, /^Newsletters/)
