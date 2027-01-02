@@ -25,17 +25,35 @@ const suggestions = computed(() => suggestionsQuery.data.value ?? [])
 const mailboxes = computed(() => mailboxesQuery.data.value ?? [])
 // "No rules yet" is only true when every list is read.
 const status = computed<ViewStatus>(() => {
-  const states = [rulesQuery, foldersQuery].map((query) => query.status.value)
-  if (states.includes('error')) return 'error'
-  if (states.includes('pending')) return 'loading'
+  const read = [rulesQuery, foldersQuery]
+  // A failed refresh or next page keeps what is there.
+  if (read.some((query) => query.status.value === 'error' && !query.data.value)) return 'error'
+  if (read.some((query) => query.status.value === 'pending')) return 'loading'
   if (rules.value.length + folders.value.length > 0) return 'content'
   return pickViewStatus(suggestionsQuery.status.value, 0)
 })
-const error = computed(() => queries.map((query) => query.error.value).find(Boolean))
+// Folders that are there show their error below the list, where the next page is asked for.
+const foldersError = computed(() => (folders.value.length > 0 ? foldersQuery.error.value : undefined))
+const error = computed(() =>
+  queries
+    .filter((query) => query !== foldersQuery || !foldersError.value)
+    .map((query) => query.error.value)
+    .find(Boolean),
+)
+function loadMore() {
+  if (!foldersQuery.isLoading.value) void foldersQuery.loadNextPage()
+}
 
 function retry() {
   for (const query of queries) void query.refetch()
 }
+
+// A panel gives the focus back to its row, which a deleted rule then takes along.
+watch([rules, folders], async () => {
+  const focused = document.activeElement
+  await nextTick()
+  if (focused && !focused.isConnected && document.activeElement === document.body) focusPage()
+})
 
 // The address names the open entry, so a link leads to its panel, also after a reload.
 const ruleId = computed(() => String(route.query.rule ?? ''))
@@ -212,13 +230,18 @@ async function enable(entry: DoneFolder, enabled: boolean) {
         <p v-else class="rounded-lg border bg-card p-4.5 text-sm text-muted-foreground">
           {{ t('rules.groups.noFinish') }}
         </p>
+        <UiAlert v-if="foldersError" variant="destructive" role="alert">
+          <CircleAlert />
+          <UiAlertDescription>{{ t(errorMessageKey(foldersError)) }}</UiAlertDescription>
+        </UiAlert>
         <div v-if="foldersQuery.hasNextPage.value">
+          <!-- A disabled button loses the focus. -->
           <UiButton
             variant="outline"
             size="sm"
-            class="max-md:h-11"
-            :disabled="foldersQuery.isLoading.value"
-            @click="foldersQuery.loadNextPage()"
+            class="aria-disabled:opacity-50 max-md:h-11"
+            :aria-disabled="foldersQuery.isLoading.value"
+            @click="loadMore"
           >
             {{ t('day.group.loadMore') }}
           </UiButton>

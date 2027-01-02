@@ -627,3 +627,109 @@ for (const locale of ['de-DE', 'en-US'] as const) {
     await expectNoSidewaysScroll(page)
   })
 }
+
+test('frequent senders can be chosen from an earlier scan, and only with a folder that exists', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/en-US/cleanup')
+  await page.getByRole('button', { name: 'Read inbox' }).click()
+  await expect(page.getByRole('heading', { name: 'Senders' })).toBeVisible()
+  // A fresh page: nothing but the click itself draws the list again.
+  await page.goto('/en-US/rules')
+  await add(page, 'Folders for frequent senders')
+  const sender = page.getByRole('checkbox', { name: /news@shop/ })
+  await sender.press('Space')
+  await expect(sender).toBeChecked()
+  const folder = page.getByLabel('Folder', { exact: true })
+  const save = page.getByRole('button', { name: 'Save selected folders (1)' })
+  await folder.selectOption('Travel')
+  await expect(save).toBeEnabled()
+  await folder.selectOption({ label: 'New folder' })
+  await expect(save).toBeDisabled()
+  await folder.selectOption('Travel')
+  await save.click()
+  await expect(page.getByText('Folders saved for future Done clicks.')).toBeVisible()
+  await expect(sender).not.toBeChecked()
+
+  await request.post(`${apiOrigin}/__mock/rename-folder`)
+  await page.reload()
+  await add(page, 'Folders for frequent senders')
+  await sender.click()
+  await expect(page.getByText('The folder Travel no longer exists')).toBeVisible()
+  await expect(save).toBeDisabled()
+  await folder.selectOption('Trips')
+  await expect(save).toBeEnabled()
+  await sender.click()
+  await expect(save).toBeHidden()
+})
+
+test('a failed next page keeps the remembered folders and is asked again', async ({
+  page,
+  request,
+  allowStatuses,
+}) => {
+  allowStatuses.push(500)
+  await request.post(`${apiOrigin}/__mock/many-folders`)
+  let refuse = true
+  await page.route('**/v1/done-folders?*cursor=*', (route) =>
+    refuse
+      ? route.fulfill({
+          status: 500,
+          contentType: 'application/problem+json',
+          json: { title: 'Internal error', status: 500, code: 'internal' },
+        })
+      : route.fallback(),
+  )
+  await page.goto('/en-US/rules')
+  await expect(remembered(page)).toHaveCount(50)
+  const more = page.getByRole('button', { name: 'Load more' })
+  await more.press('Enter')
+  await expect(page.getByRole('alert')).toContainText('The API reports an error.')
+  await expect(remembered(page)).toHaveCount(50)
+  refuse = false
+  await more.press('Enter')
+  await expect(remembered(page)).toHaveCount(60)
+  await expect(page.getByRole('alert')).toBeHidden()
+  expect(new Set(await remembered(page).getByRole('button').allInnerTexts()).size).toBe(60)
+})
+
+test('a rule is moved step by step with the keyboard', async ({ page, request }) => {
+  await request.post(`${apiOrigin}/__mock/two-mailboxes`)
+  await request.post(`${apiOrigin}/__mock/held`)
+  await page.goto('/en-US/rules')
+  await arrivals(page).first().getByRole('button').click()
+  const dialog = page.getByRole('dialog')
+  const down = dialog.getByRole('button', { name: 'Down' })
+  await down.press('Enter')
+  await expect(dialog).toContainText('Place 2 of 3.')
+  await expect(down).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toContainText('Place 3 of 3.')
+  await expect(down).toBeFocused()
+  await expect(down).toBeDisabled()
+  // The end of the list is no further step.
+  await page.keyboard.press('Enter')
+  const moves = (await calls(request)).filter((call) => call.path.endsWith('/move'))
+  expect(moves.map((call) => call.body.index)).toEqual([1, 2])
+})
+
+for (const kind of ['rule', 'remembered folder']) {
+  test(`a deleted ${kind} hands the keyboard to the button of the page`, async ({ page, request }) => {
+    // Without motion the panel is gone at once, and the question behind it closes last.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await request.post(`${apiOrigin}/__mock/${kind === 'rule' ? 'held' : 'many-folders'}`)
+    await page.goto('/en-US/rules')
+    const row = (kind === 'rule' ? arrivals(page) : remembered(page)).first().getByRole('button')
+    const name = await row.innerText()
+    await row.press('Enter')
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).press('Enter')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).press('Enter')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('alertdialog')).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('button', { name, exact: true })).toHaveCount(0)
+    // Each of the two closing dialogs moves the focus, so only the place where it stays counts.
+    await page.waitForTimeout(500)
+    await expect(page.getByRole('button', { name: 'New rule' })).toBeFocused({ timeout: 1 })
+  })
+}

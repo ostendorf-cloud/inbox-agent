@@ -9,6 +9,8 @@ const { refresh } = useMutations()
 const query = useSendersQuery(() => props.mailbox.id)
 const senders = computed(() => query.data.value?.pages[0]?.items.slice(0, 10) ?? [])
 const choices = ref<Record<string, string>>({})
+/** The senders whose chosen folder exists and is not just being named. */
+const ready = ref<Record<string, boolean>>({})
 const saving = ref(false)
 const selected = computed(() => senders.value.filter((s) => Object.hasOwn(choices.value, s.id)))
 async function save() {
@@ -27,10 +29,10 @@ async function save() {
     saving.value = false
   }
 }
-function toggle(id: string, folder?: string) {
-  if (Object.hasOwn(choices.value, id))
-    choices.value = Object.fromEntries(Object.entries(choices.value).filter(([key]) => key !== id))
-  else choices.value[id] = folder ?? ''
+// Always a new object: Vue does not see a key that is only added when the reader asks with hasOwn.
+function toggle(id: string, folder = '') {
+  const { [id]: chosen, ...others } = choices.value
+  choices.value = chosen === undefined ? { ...others, [id]: folder } : others
 }
 </script>
 <template>
@@ -50,6 +52,7 @@ function toggle(id: string, folder?: string) {
       <FolderField
         v-if="Object.hasOwn(choices, sender.id)"
         v-model="choices[sender.id]!"
+        v-model:ready="ready[sender.id]"
         no-junk
         :mailbox-id="mailbox.id"
         :sender="sender.sender_name"
@@ -57,11 +60,8 @@ function toggle(id: string, folder?: string) {
         :archive="mailbox.archive_folder"
       />
     </div>
-    <UiButton
-      v-if="selected.length"
-      :disabled="saving || selected.some((s) => !choices[s.id])"
-      @click="save"
-      >{{ t('done.save', { count: selected.length }) }}</UiButton
-    >
+    <UiButton v-if="selected.length" :disabled="saving || selected.some((s) => !ready[s.id])" @click="save">{{
+      t('done.save', { count: selected.length })
+    }}</UiButton>
   </div>
 </template>

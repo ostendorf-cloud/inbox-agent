@@ -15,6 +15,12 @@ function confirm() {
   emit('confirm')
   open.value = false
 }
+
+// After a deletion the panel that holds the button closes too. It has already given the focus back to
+// the page, and the button is about to be gone.
+function leaveFocus(event: Event) {
+  if (document.activeElement?.closest('main')) event.preventDefault()
+}
 </script>
 
 <template>
@@ -22,7 +28,7 @@ function confirm() {
     <UiAlertDialogTrigger v-if="$slots.trigger" as-child>
       <slot name="trigger" />
     </UiAlertDialogTrigger>
-    <UiAlertDialogContent class="max-h-dvh overflow-y-auto">
+    <UiAlertDialogContent class="max-h-dvh overflow-y-auto" @close-auto-focus="leaveFocus">
       <UiAlertDialogHeader class="min-w-0">
         <UiAlertDialogTitle class="wrap-anywhere">{{ title }}</UiAlertDialogTitle>
         <UiAlertDialogDescription>{{ description }}</UiAlertDialogDescription>
