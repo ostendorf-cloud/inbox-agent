@@ -2525,6 +2525,20 @@ export interface components {
              */
             automatic: boolean;
         };
+        /** @description The first other rule that moves this mail, looking past arrival_rule. Without arrival_rule Done selects its folder and not the remembered one. */
+        DoneOtherRule: {
+            /**
+             * Format: uuid
+             * @description The id of the rule.
+             * @example 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73
+             */
+            id: string;
+            /**
+             * @description Its folder.
+             * @example Archive/Cloud
+             */
+            folder: string;
+        };
         /** @description Current destination for Done. */
         Done: {
             /**
@@ -2570,6 +2584,7 @@ export interface components {
             warning: boolean;
             preference?: components["schemas"]["DonePreference"];
             arrival_rule?: components["schemas"]["DoneArrivalRule"];
+            other_rule?: components["schemas"]["DoneOtherRule"];
         };
         /** @description A completed Done action. */
         Finished: {

@@ -40,10 +40,15 @@ func destination(sorting []rules.Rule, m sqlcgen.GetMessageRow, live filing) *ge
 	if m.PreferenceID != nil {
 		out.Preference = &gen.DonePreference{Id: *m.PreferenceID, Folder: value(m.PreferenceFolder), Enabled: m.PreferenceEnabled != nil && *m.PreferenceEnabled}
 	}
+	arrival := uuid.Nil
 	if key, ok := rules.MailKey(m.ListID, m.SenderAddress); ok {
 		if same := rules.WithKey(sorting, m.MailboxID, key); len(same) == 1 {
+			arrival = same[0].ID
 			out.ArrivalRule = &gen.DoneArrivalRule{Id: same[0].ID, Folder: same[0].Folder, Automatic: same[0].Automatic}
 		}
+	}
+	if other, ok := rules.Mover(sorting, worker.ConditionsOf(m), arrival); ok {
+		out.OtherRule = &gen.DoneOtherRule{Id: other.ID, Folder: other.Folder}
 	}
 	return out
 }

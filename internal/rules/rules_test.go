@@ -318,6 +318,31 @@ func TestDoneFolder(t *testing.T) {
 	}
 }
 
+// The rule that names the folder of Done is not always the first one that matches.
+func TestMover(t *testing.T) {
+	t.Parallel()
+	keep := rules.Rule{ID: uuid.New(), Action: rules.Keep}
+	exact := rules.Rule{ID: uuid.New(), Action: rules.Move, Folder: "X", Conditions: rules.Conditions{Sender: "a@example.org"}}
+	domain := rules.Rule{ID: uuid.New(), Action: rules.Move, Folder: "Y", Conditions: rules.Conditions{Sender: "example.org"}}
+	for name, tc := range map[string]struct {
+		sorting []rules.Rule
+		except  uuid.UUID
+		want    string
+	}{
+		"past a rule without a folder": {[]rules.Rule{keep, domain}, uuid.Nil, "Y"},
+		"only the excepted one":        {[]rules.Rule{keep, exact}, exact.ID, ""},
+		"the one after the excepted":   {[]rules.Rule{exact, domain}, exact.ID, "Y"},
+		"the first":                    {[]rules.Rule{exact, domain}, uuid.Nil, "X"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got, ok := rules.Mover(tc.sorting, rules.Mail{SenderAddress: "a@example.org"}, tc.except); got.Folder != tc.want || ok != (tc.want != "") {
+				t.Errorf("got %+v %v", got, ok)
+			}
+		})
+	}
+}
+
 func TestMailKey(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

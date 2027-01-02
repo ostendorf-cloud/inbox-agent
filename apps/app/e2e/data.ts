@@ -297,6 +297,22 @@ export function addMovingRule(state: State, values: Partial<Rule> = {}) {
   })
 }
 
+/** The rules that match Invoice 42 once the mock knows Done: the first keeps it, the second names a folder. */
+export function addMatchingRules(state: State) {
+  state.rules.push(
+    { id: id(70_999), subject: '42', category: 'needs_you', action: 'keep', automatic: false },
+    {
+      id: id(70_998),
+      subject: 'Invoice',
+      mailbox_id: mailboxId,
+      target_folder: 'Invoices',
+      category: 'info',
+      action: 'move',
+      automatic: false,
+    },
+  )
+}
+
 /** A run that was stopped in its first batch: nothing is counted as done, five mails were begun. */
 export function addBegunRun(state: State) {
   addMovingRule(state)

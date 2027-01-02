@@ -1381,6 +1381,9 @@ type Done struct {
 	// Example: true
 	MoveSupported *bool `json:"move_supported,omitempty"`
 
+	// OtherRule The first other rule that moves this mail, looking past arrival_rule. Without arrival_rule Done selects its folder and not the remembered one.
+	OtherRule *DoneOtherRule `json:"other_rule,omitempty"`
+
 	// Preference The remembered folder for the List-Id of the mail, or for its sender without one.
 	Preference *DonePreference `json:"preference,omitempty"`
 
@@ -1518,6 +1521,19 @@ type DoneFolderUpdate struct {
 	//
 	// Example: Archive/Invoices
 	Folder *string `json:"folder,omitempty"`
+}
+
+// DoneOtherRule The first other rule that moves this mail, looking past arrival_rule. Without arrival_rule Done selects its folder and not the remembered one.
+type DoneOtherRule struct {
+	// Folder Its folder.
+	//
+	// Example: Archive/Cloud
+	Folder string `json:"folder"`
+
+	// Id The id of the rule.
+	//
+	// Example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73
+	Id openapi_types.UUID `json:"id"`
 }
 
 // DonePreference The remembered folder for the List-Id of the mail, or for its sender without one.

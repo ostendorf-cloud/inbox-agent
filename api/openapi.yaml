@@ -2331,6 +2331,15 @@ components:
         id: { type: string, format: uuid, description: The id of the rule., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e72 }
         folder: { type: string, description: Its folder., example: Archive/Invoices }
         automatic: { type: boolean, description: The rule acts without a click., example: true }
+    DoneOtherRule:
+      type: object
+      description: >-
+        The first other rule that moves this mail, looking past arrival_rule. Without arrival_rule
+        Done selects its folder and not the remembered one.
+      required: [id, folder]
+      properties:
+        id: { type: string, format: uuid, description: The id of the rule., example: 01945c6e-7b3a-7c1e-9d2f-1a2b3c4d5e73 }
+        folder: { type: string, description: Its folder., example: Archive/Cloud }
     Done:
       type: object
       description: Current destination for Done.
@@ -2346,6 +2355,7 @@ components:
         warning: { type: boolean, description: No reply detected for mail needing attention., example: false }
         preference: { $ref: "#/components/schemas/DonePreference" }
         arrival_rule: { $ref: "#/components/schemas/DoneArrivalRule" }
+        other_rule: { $ref: "#/components/schemas/DoneOtherRule" }
     Finished:
       type: object
       description: A completed Done action.

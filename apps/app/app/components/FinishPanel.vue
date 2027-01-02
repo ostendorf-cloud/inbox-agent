@@ -36,14 +36,8 @@ watch(
 )
 
 const choice = computed(() => finishChoice(props.message, folder.value, remember.value, timing.value))
-// Another rule that matches first keeps selecting its own folder.
-const earlier = computed(
-  () =>
-    remember.value &&
-    timing.value === 'finish' &&
-    props.message.done?.source === 'rule' &&
-    props.message.rule_id !== rule.value?.id,
-)
+// A rule that stays keeps selecting its own folder. A rule for arrival goes first and has no such rule.
+const other = computed(() => (timing.value === 'finish' ? props.message.done?.other_rule : undefined))
 
 async function submit() {
   if (pending.value || !ready.value) return
@@ -90,10 +84,10 @@ async function submit() {
             : t('done.replacesRule', { folder: rule?.folder })
         }}
       </p>
-      <p v-if="earlier" class="text-sm">
-        {{ t('done.earlierRule', { folder: message.done?.folder }) }}
+      <p v-if="other" class="text-sm">
+        {{ t('done.otherRule', { folder: other.folder }) }}
         <NuxtLink
-          :to="localePath({ path: '/rules', query: { rule: message.rule_id } })"
+          :to="localePath({ path: '/rules', query: { rule: other.id } })"
           class="underline underline-offset-4"
           >{{ t('done.showRule') }}</NuxtLink
         >

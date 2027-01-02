@@ -166,7 +166,12 @@ func ReapplyRules(ctx context.Context, q *sqlcgen.Queries, userID uuid.UUID, now
 
 // Destination resolves the current default from the same fields used for triage.
 func Destination(sorting []rules.Rule, m sqlcgen.GetMessageRow) (string, string) {
-	return rules.DoneFolder(sorting, rules.Mail{MailboxID: m.MailboxID, SenderAddress: m.SenderAddress, Recipients: m.Recipients, Subject: m.Subject, ListID: m.ListID, GithubReason: m.GithubReason, GithubKind: m.GithubKind}, deref(m.ListFolder), deref(m.SenderFolder), deref(m.ArchiveFolder))
+	return rules.DoneFolder(sorting, ConditionsOf(m), deref(m.ListFolder), deref(m.SenderFolder), deref(m.ArchiveFolder))
+}
+
+// ConditionsOf is what the rules look at to find the folder of Done.
+func ConditionsOf(m sqlcgen.GetMessageRow) rules.Mail {
+	return rules.Mail{MailboxID: m.MailboxID, SenderAddress: m.SenderAddress, Recipients: m.Recipients, Subject: m.Subject, ListID: m.ListID, GithubReason: m.GithubReason, GithubKind: m.GithubKind}
 }
 
 // ArchiveDestination combines header-based filing preferences and live folders.

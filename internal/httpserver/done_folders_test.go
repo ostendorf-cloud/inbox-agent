@@ -4,6 +4,7 @@ package httpserver_test
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -188,6 +189,63 @@ func TestRememberForArrival(t *testing.T) {
 	}
 	c.finish("Bill 5", choice(folderGitHub, map[string]any{"timing": "arrival", "replaces": m.Done.Preference.Id}))
 	c.wantSaved("rule billing@cloud.example GitHub true", "rule Bill  false")
+}
+
+// Done names the rule that decides its folder once the rule for arrival is gone. The rule of the mail
+// can be another one, which matches first and names no folder.
+func TestOtherRuleOfDone(t *testing.T) {
+	t.Parallel()
+	move := func(sender, folder string) map[string]any {
+		return map[string]any{"sender": sender, "action": "move", "target_folder": folder}
+	}
+	keep := map[string]any{"subject": "Bill", "action": "keep", "notify": true}
+	for name, tc := range map[string]struct {
+		rules          []map[string]any
+		arrival, other int
+		// after is what Done selects for the next mail, once a folder was remembered.
+		after string
+	}{
+		"a rule that keeps, then a domain":     {[]map[string]any{keep, move("cloud.example", folderGitHub)}, -1, 1, folderGitHub},
+		"a rule that keeps, then the sender":   {[]map[string]any{keep, move(billing, folderGitHub)}, 1, -1, mailstub.Archive},
+		"the sender, then a rule for a domain": {[]map[string]any{move(billing, mailstub.Archive), move("cloud.example", folderGitHub)}, 0, 1, folderGitHub},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAutomated(t, options{})
+			e, c := a.e, a.c
+			// A new rule goes to the end.
+			ids := []uuid.UUID{}
+			for _, r := range tc.rules {
+				r = maps.Clone(r)
+				r["mailbox_id"], r["category"] = a.box.Id, "info"
+				ids = append(ids, c.rule(r).Id)
+			}
+			e.letter(billing, "", "Bill 1")
+			e.sync()
+			m := c.messages()["Bill 1"]
+			if m.RuleId == nil || *m.RuleId != ids[0] {
+				t.Errorf("the rule of the mail: %v", m.RuleId)
+			}
+			want := choice(mailstub.Archive, map[string]any{"timing": "finish"})
+			switch d := m.Done; {
+			case (d.ArrivalRule != nil) != (tc.arrival >= 0), (d.OtherRule != nil) != (tc.other >= 0):
+				t.Fatalf("arrival %+v, other %+v", d.ArrivalRule, d.OtherRule)
+			case d.ArrivalRule != nil && d.ArrivalRule.Id != ids[tc.arrival]:
+				t.Errorf("arrival %+v", d.ArrivalRule)
+			case d.OtherRule != nil && (d.OtherRule.Id != ids[tc.other] || d.OtherRule.Folder != folderGitHub):
+				t.Errorf("other %+v", d.OtherRule)
+			}
+			if m.Done.ArrivalRule != nil {
+				want["replaces"] = m.Done.ArrivalRule.Id
+			}
+			c.finish("Bill 1", want)
+			e.letter(billing, "", "Bill 2")
+			e.sync()
+			if d := c.messages()["Bill 2"].Done; d.Folder != tc.after {
+				t.Errorf("Done selects %q, want %q", d.Folder, tc.after)
+			}
+		})
+	}
 }
 
 // What cannot be saved leaves no action behind either.

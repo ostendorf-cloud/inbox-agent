@@ -263,12 +263,21 @@ func Normalize(r Rule) (Rule, error) {
 	return r, nil
 }
 
-// DoneFolder looks past matching rules that do not name a destination.
-func DoneFolder(sorting []Rule, m Mail, list, sender, archive string) (folder, source string) {
+// Mover is the first matching rule that names a folder. It looks past matching rules that do not,
+// and past the rule with the id except.
+func Mover(sorting []Rule, m Mail, except uuid.UUID) (Rule, bool) {
 	for _, r := range sorting {
-		if r.Action == Move && r.Folder != "" && r.matches(m) {
-			return r.Folder, "rule"
+		if r.Action == Move && r.Folder != "" && (except == uuid.Nil || r.ID != except) && r.matches(m) {
+			return r, true
 		}
+	}
+	return Rule{}, false
+}
+
+// DoneFolder is the folder that Done selects, and what named it.
+func DoneFolder(sorting []Rule, m Mail, list, sender, archive string) (folder, source string) {
+	if r, ok := Mover(sorting, m, uuid.Nil); ok {
+		return r.Folder, "rule"
 	}
 	if list != "" {
 		return list, "list"

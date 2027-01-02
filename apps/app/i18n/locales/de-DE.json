@@ -823,9 +823,9 @@
     },
     "replacesFolder": "Damit ersetzt du {folder}. Diesen Ordner hast du für solche Mails gemerkt.",
     "replacesRule": "Damit löschst du die Regel, die solche Mails sofort nach {folder} verschiebt.",
-    "earlierRule": "Auf diese Mail passt zuerst eine andere Regel. Solange du sie nicht änderst, bleibt beim Erledigen {folder} ausgewählt.",
+    "otherRule": "Auf diese Mail passt auch eine andere Regel. Solange du sie nicht änderst, ist beim Erledigen {folder} ausgewählt.",
     "showRule": "Regel anzeigen",
-    "savedFinish": "Beim Erledigen ist für {owner} jetzt {folder} ausgewählt.",
+    "savedFinish": "{folder} ist jetzt für {owner} gemerkt.",
     "savedArrival": "Neue Mail von {owner} landet jetzt sofort in {folder}.",
     "missing": "Den Ordner {folder} gibt es nicht mehr, oder er geht hier nicht. Wähle einen anderen."
   },

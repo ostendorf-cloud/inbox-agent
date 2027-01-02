@@ -823,9 +823,9 @@
     },
     "replacesFolder": "This replaces {folder}, which Done selects for this mail so far.",
     "replacesRule": "This deletes the rule that moves this mail to {folder} on arrival.",
-    "earlierRule": "Another rule matches this mail first. Done keeps selecting {folder} until you change that rule.",
+    "otherRule": "Another rule also matches this mail. Done selects {folder} until you change that rule.",
     "showRule": "Show rule",
-    "savedFinish": "Done now selects {folder} for {owner}.",
+    "savedFinish": "{folder} is now remembered for {owner}.",
     "savedArrival": "New mail from {owner} now goes straight to {folder}.",
     "missing": "The folder {folder} no longer exists or cannot be used here. Choose another one."
   },

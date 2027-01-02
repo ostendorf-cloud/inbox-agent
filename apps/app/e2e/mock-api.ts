@@ -23,6 +23,7 @@ import {
   addFiled,
   addGitHubLists,
   addBegunRun,
+  addMatchingRules,
   addMovingRule,
   addSecondMailbox,
   id,
@@ -275,6 +276,8 @@ createServer(async (request, response) => {
           available: true,
           move_supported: true,
           warning: m.subject === 'Invoice 42',
+          // Not the rule of the mail: that one is the first to match and names no folder.
+          ...(m.subject === 'Invoice 42' ? { other_rule: { id: id(70_998), folder: 'Invoices' } } : {}),
         }
       }
     }
@@ -284,8 +287,10 @@ createServer(async (request, response) => {
       }
     }
     if (action === 'change-folder') {
-      state.messages.find((m) => m.subject === 'Invoice 42')!.done!.folder = 'Travel'
+      const changed = state.messages.find((m) => m.subject === 'Invoice 42')!.done!
+      changed.folder = changed.other_rule!.folder = 'Travel'
     }
+    if (action === 'matching-rules') addMatchingRules(state)
     if (action === 'github') addGitHubLists(state)
     if (action === 'example') {
       state = exampleDay(url.searchParams.get('locale') === 'de-DE' ? 'de-DE' : 'en-US')
@@ -333,7 +338,15 @@ createServer(async (request, response) => {
         action: undefined,
         rule_id: undefined,
         ...(first.done
-          ? { done: { ...first.done, folder: 'Archive', source: 'archive', warning: false } }
+          ? {
+              done: {
+                ...first.done,
+                folder: 'Archive',
+                source: 'archive',
+                warning: false,
+                other_rule: undefined,
+              },
+            }
           : {}),
       }
       const rule = ruleFor(arrived.mailbox_id, keyOf(arrived))

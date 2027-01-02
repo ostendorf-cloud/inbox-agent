@@ -532,7 +532,7 @@ test('a remembered folder is selected by the next Done, and its link opens the e
     .getByRole('listitem')
     .filter({ hasText: 'Just arrived' })
   await expect(next.getByRole('button', { name: 'Done, into Travel' })).toBeVisible()
-  await expect(page.getByText('Done now selects Travel for jamie@example.com.')).toBeVisible()
+  await expect(page.getByText('Travel is now remembered for jamie@example.com.')).toBeVisible()
   await page.getByRole('link', { name: 'Show rule' }).click()
   await expect(page).toHaveURL(/\/en-US\/rules\?folder=/)
   const entry = page.getByRole('dialog', { name: 'Change remembered folder' })
@@ -586,14 +586,36 @@ test('only the explicit choice lets new mail skip the inbox', async ({ page, req
   await expect(page.getByRole('dialog', { name: 'Change rule' })).toContainText('jamie@example.com')
 })
 
-test('the panel names a rule that decides first', async ({ page, request }) => {
+test('the panel names the rule that gives the folder, not the first one that matches', async ({
+  page,
+  request,
+}) => {
   await request.post(apiOrigin + '/__mock/done')
+  await request.post(apiOrigin + '/__mock/matching-rules')
   await page.goto('/en-US')
   const { dialog } = await pick(page, 'Invoice 42')
   await dialog.getByRole('switch', { name: /Remember for/ }).click()
-  await expect(dialog).toContainText('Another rule matches this mail first. Done keeps selecting Invoices')
+  await expect(dialog).toContainText('Another rule also matches this mail. Done selects Invoices until')
   await dialog.getByRole('radio', { name: /At once/ }).check()
-  await expect(dialog).not.toContainText('Another rule matches this mail first.')
+  await expect(dialog).not.toContainText('Another rule also matches this mail.')
+  await dialog.getByRole('radio', { name: /When I click Done/ }).check()
+  await dialog.getByRole('link', { name: 'Show rule' }).click()
+  const entry = page.getByRole('dialog', { name: 'Change rule' })
+  await expect(entry.getByLabel('Folder', { exact: true })).toHaveValue('Invoices')
+})
+
+test('the panel names the rule that decides once the rule for arrival is gone', async ({ page, request }) => {
+  await request.post(apiOrigin + '/__mock/done')
+  await request.post(apiOrigin + '/__mock/held')
+  await page.goto('/en-US')
+  const { row, dialog } = await pick(page, 'Invoice 42')
+  await expect(dialog.getByRole('radio', { name: /At once/ })).toBeChecked()
+  await dialog.getByRole('radio', { name: /When I click Done/ }).check()
+  await expect(dialog).toContainText('This deletes the rule that moves this mail to Travel')
+  await expect(dialog).toContainText('Done selects Invoices until you change that rule.')
+  await dialog.getByRole('button', { name: 'Mark as done' }).click()
+  await expect(row).toHaveCount(0)
+  await expect(page.getByText('Travel is now remembered for jamie@example.com.')).toBeVisible()
 })
 
 test('a refused choice stays in the panel until it is corrected', async ({ page, request }) => {
